@@ -173,6 +173,7 @@ describe('a plan whose tasks list their tests', () => {
       status: 'pending',
       attempts: '0',
       ownedFiles: ['- packages/main/src/index.ts'],
+      rules: ['- §1', '- §2', '- §4', '- §5', '- §6', '- §10'],
       command: 'pnpm typecheck:main && pnpm exec eslint packages/main/src/index.ts && pnpm test:main',
       expected: 'exit 0',
       context: '—',

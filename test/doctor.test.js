@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 
 import { corepackShim, installProgram, installScript, placeProgram, withPath } from './helpers/npm-shim.js';
 import { database } from './helpers/opencode-db.js';
-import { cleanup, commitAll, initRepo } from './helpers/repo-fixture.js';
+import { cleanup, commitAll, git, initRepo, seedReviewSkill, writeFiles } from './helpers/repo-fixture.js';
 import {
   GATE_PROBES,
   RETIRED_KEYS,
@@ -50,6 +50,7 @@ import {
   checkOpenCodeVersion,
   checkPermissions,
   checkPlugin,
+  checkReviewSkill,
   checkTools,
   diagnose,
   format,
@@ -2125,13 +2126,13 @@ describe('the models the agents and commands run on', () => {
 
     assert.equal(result.status, 'ok');
     assert.equal(result.level, 'optional');
-    assert.equal(result.detail, `35 agents and commands: 35 by their frontmatter; every model is in Open Code's catalog for ${DIR}; ${SESSION_ONLY}`);
+    assert.equal(result.detail, `31 agents and commands: 31 by their frontmatter; every model is in Open Code's catalog for ${DIR}; ${SESSION_ONLY}`);
     assert.deepEqual(asked, ['/api/config', '/api/agent', '/api/model']);
     assert.deepEqual(
       result.table.map((entry) => entry.id),
       [...agents.map((agent) => agent.id), ...skills.filter((skill) => skill.model !== null).map((skill) => `pd:${skill.name}`)],
     );
-    assert.equal(result.table.filter((entry) => entry.id.startsWith('pd-')).length, 14);
+    assert.equal(result.table.filter((entry) => entry.id.startsWith('pd-')).length, 10);
     assert.equal(result.table.filter((entry) => entry.id.startsWith('pd:')).length, 21);
     for (const entry of result.table) assert.deepEqual([entry.source, entry.catalog], ['frontmatter', 'in the catalog'], entry.id);
     // What the registrars give each, the doctor names.
@@ -2144,7 +2145,7 @@ describe('the models the agents and commands run on', () => {
     const { result } = await run(answers({ listed: catalog(MOCK) }));
 
     assert.equal(result.status, 'warn');
-    assert.match(result.detail, /; 35 not in Open Code's catalog for \/fork, as the table says — an agent on such a model fails when it is called, a command refuses to run;/);
+    assert.match(result.detail, /; 31 not in Open Code's catalog for \/fork, as the table says — an agent on such a model fails when it is called, a command refuses to run;/);
     assert.equal(row(result, 'pd-implementer').catalog, 'there is no model claude-agent/sonnet for this directory');
     assert.equal(row(result, 'pd:plan').catalog, 'there is no model openai/gpt-6-astra for this directory');
     assert.equal(row(result, 'pd:doctor').catalog, 'there is no model deepseek/deepseek-flash for this directory');
@@ -2157,23 +2158,23 @@ describe('the models the agents and commands run on', () => {
     assert.equal(result.status, 'warn');
     assert.deepEqual(row(result, 'pd-scout'), { id: 'pd-scout', model: 'mock/alpha#ultra', source: 'options.models', catalog: 'mock/alpha has no variant ultra, only low, high' });
     assert.deepEqual(row(result, 'pd:plan'), { id: 'pd:plan', model: 'mock/beta#max', source: 'options.models', catalog: 'mock/beta has no variant max, only low, high' });
-    assert.match(result.detail, new RegExp(`^35 agents and commands: 33 by their frontmatter, 2 by options\\.models in ${GLOBAL}; 2 not in Open Code's catalog for /fork, as the table says — `));
+    assert.match(result.detail, new RegExp(`^31 agents and commands: 29 by their frontmatter, 2 by options\\.models in ${GLOBAL}; 2 not in Open Code's catalog for /fork, as the table says — `));
   });
 
   test('agents.<id>.model of Open Code wins for an agent: the row says so, and a map entry it beats is named', async () => {
-    const config = { 'pd-review-synth': { model: { providerID: 'mock', model: 'beta', variant: 'low' } } };
-    const over = { 'pd-review-synth': { providerID: 'mock', id: 'beta', variant: 'low' } };
+    const config = { 'pd-upstream-review': { model: { providerID: 'mock', model: 'beta', variant: 'low' } } };
+    const over = { 'pd-upstream-review': { providerID: 'mock', id: 'beta', variant: 'low' } };
 
     const alone = (await run(answers({ project: { agents: config }, ran: registered({}, over) }))).result;
     assert.equal(alone.status, 'ok');
-    assert.deepEqual(row(alone, 'pd-review-synth'), { id: 'pd-review-synth', model: 'mock/beta#low', source: 'agents.<id>.model', catalog: 'in the catalog' });
-    assert.match(alone.detail, new RegExp(`^35 agents and commands: 34 by their frontmatter, 1 by agents\\.<id>\\.model in ${PROJECT};`));
+    assert.deepEqual(row(alone, 'pd-upstream-review'), { id: 'pd-upstream-review', model: 'mock/beta#low', source: 'agents.<id>.model', catalog: 'in the catalog' });
+    assert.match(alone.detail, new RegExp(`^31 agents and commands: 30 by their frontmatter, 1 by agents\\.<id>\\.model in ${PROJECT};`));
 
-    const models = { 'pd-review-synth': 'mock/alpha#high' };
+    const models = { 'pd-upstream-review': 'mock/alpha#high' };
     const beaten = (await run(answers({ models, config, ran: registered(models, over) }))).result;
     assert.equal(beaten.status, 'warn');
-    assert.equal(row(beaten, 'pd-review-synth').source, 'agents.<id>.model');
-    assert.match(beaten.detail, new RegExp(`; options\\.models\\.pd-review-synth does nothing: agents\\.pd-review-synth\\.model in ${GLOBAL} wins over it$`));
+    assert.equal(row(beaten, 'pd-upstream-review').source, 'agents.<id>.model');
+    assert.match(beaten.detail, new RegExp(`; options\\.models\\.pd-upstream-review does nothing: agents\\.pd-upstream-review\\.model in ${GLOBAL} wins over it$`));
   });
 
   test('a key that names nothing and a value not in the grammar are dropped, as the registrars drop them', async () => {
@@ -2212,7 +2213,7 @@ describe('the models the agents and commands run on', () => {
 
     assert.equal(result.status, 'warn');
     assert.deepEqual(row(result, 'pd-scout'), { id: 'pd-scout', model: 'mock/beta', source: 'unknown', catalog: 'in the catalog' });
-    assert.match(result.detail, /^35 agents and commands: 34 by their frontmatter, 1 by something after the plugin;/);
+    assert.match(result.detail, /^31 agents and commands: 30 by their frontmatter, 1 by something after the plugin;/);
     assert.match(
       result.detail,
       /; Open Code runs pd-scout on mock\/beta, not claude-agent\/sonnet#high from agents\/pd-scout\.md, and no config document sets agents\.pd-scout\.model — an agent file pd-scout\.md in an Open Code config directory, or another plugin, changed it$/,
@@ -2231,7 +2232,7 @@ describe('the models the agents and commands run on', () => {
     const { result } = await run(answers({ models: { 'pd:package-map': 'mock/alpha' } }));
 
     assert.equal(result.status, 'ok');
-    assert.equal(result.table.length, 36);
+    assert.equal(result.table.length, 32);
     assert.deepEqual(row(result, 'pd:package-map'), { id: 'pd:package-map', model: 'mock/alpha', source: 'options.models', catalog: 'in the catalog' });
     assert.match(result.detail, /; pd:upstream-rules, pd:worktree-kit set no model and run on the session's$/);
   });
@@ -2242,7 +2243,7 @@ describe('the models the agents and commands run on', () => {
 
     assert.equal(result.status, 'warn');
     assert.deepEqual(row(result, 'pd-scout'), { id: 'pd-scout', model: 'mock/beta#high', source: 'options.models', catalog: 'in the catalog' });
-    assert.match(result.detail, new RegExp(`^35 agents and commands: 34 by their frontmatter, 1 by options\\.models in ${PROJECT};`));
+    assert.match(result.detail, new RegExp(`^31 agents and commands: 30 by their frontmatter, 1 by options\\.models in ${PROJECT};`));
     assert.match(result.detail, new RegExp(`; the options of /src/opencode-pdkit in ${GLOBAL} are not read: ${PROJECT} names the same target later, and Open Code loads it with the options there$`));
   });
 
@@ -2286,7 +2287,7 @@ describe('the models the agents and commands run on', () => {
     const at = lines.findIndex((line) => line.startsWith('  ! models'));
     const rows = lines.slice(at + 1, at + 1 + result.table.length);
 
-    assert.equal(rows.length, 35);
+    assert.equal(rows.length, 31);
     for (const line of rows) assert.match(line, /^ {6}pd[-:]\S+ +\S+ +\S+ +\S/);
     assert.match(rows[0], /^ {6}pd-archaeologist +openai\/gpt-6\.1-sol#high +frontmatter +in the catalog$/);
     // Each column starts at one place in every row.
@@ -2316,7 +2317,9 @@ describe('the rules the agents end up with', () => {
   /** Open Code's own, after every agent's rules (opencode.browser, F340). */
   const BUILT_IN_TAIL = [rule('browser', '*', 'deny'), rule('skill', 'browser', 'deny')];
   /** The agents whose tools: give no Bash. */
-  const READ_ONLY = ['pd-plan-critic', 'pd-review-api-compat', 'pd-review-architecture', 'pd-review-product', 'pd-review-synth', 'pd-review-tests'];
+  const READ_ONLY = ['pd-plan-critic'];
+  /** The agents whose tools: give no Edit or Write. */
+  const NO_EDIT = ['pd-archaeologist', 'pd-auditor', 'pd-conflict-analyst', 'pd-plan-critic', 'pd-scout', 'pd-slicer', 'pd-upstream-review', 'pd-validator'];
   const SHELL = rule('shell', '*', 'allow');
   const GATE = "an agent let do more is still held by the gate, which does not go by an agent's rules: pre-bash refuses a push or a write upstream without its token, pre-write a write outside the active task's files";
   const KEPT = 'an agent kept from what its tools: give fails where its prompt needs it';
@@ -2362,7 +2365,7 @@ describe('the rules the agents end up with', () => {
       id: 'permissions',
       level: 'optional',
       status: 'ok',
-      detail: 'the 14 agents of opencode-pdkit registered for /fork have the rules pdkit builds from their tools, and what Open Code adds after them changes none of it',
+      detail: 'the 10 agents of opencode-pdkit registered for /fork have the rules pdkit builds from their tools, and what Open Code adds after them changes none of it',
     });
     assert.deepEqual(asked, ['/api/config', '/api/agent']);
   });
@@ -2380,7 +2383,7 @@ describe('the rules the agents end up with', () => {
     for (const row of result.table) {
       assert.deepEqual(row, { agent: row.agent, rule: 'shell * allow', from: GLOBAL, change: 'lets it use shell, which its tools: do not give' });
     }
-    assert.match(result.detail, /^6 rules after pdkit's change what 6 of its 14 agents may do, as the table says; /);
+    assert.match(result.detail, /^1 rule after pdkit's change what 1 of its 10 agents may do, as the table says; /);
     assert.ok(result.detail.includes(GATE), result.detail);
     assert.equal(result.detail.includes(KEPT), false);
     assert.match(result.detail, /remove the rule, or set the agent its own under agents\.<id>\.permissions$/);
@@ -2390,7 +2393,7 @@ describe('the rules the agents end up with', () => {
     const outside = rule('external_directory', '*', 'allow');
     const { result } = await run(answers({ project: { permissions: [outside] } }, registered(() => [outside])));
 
-    assert.equal(result.table.length, 14);
+    assert.equal(result.table.length, 10);
     for (const row of result.table) {
       assert.deepEqual([row.rule, row.from, row.change], ['external_directory * allow', PROJECT, "lets it into directories outside the project, the plugin's and $PDKIT_HOME"]);
     }
@@ -2404,7 +2407,7 @@ describe('the rules the agents end up with', () => {
     assert.deepEqual(result.table, [
       { agent: 'pd-auditor', rule: 'edit * allow', from: `${PROJECT} (agents.pd-auditor.permissions)`, change: 'lets it use edit, which its tools: do not give' },
     ]);
-    assert.match(result.detail, /^1 rule after pdkit's change what 1 of its 14 agents may do/);
+    assert.match(result.detail, /^1 rule after pdkit's change what 1 of its 10 agents may do/);
   });
 
   // An agent file's rules are in no answer of the server, only the directory
@@ -2479,7 +2482,7 @@ describe('the rules the agents end up with', () => {
     const ask = rule('external_directory', '*', 'ask');
     const { result } = await run(answers({ project: { permissions: [ask] } }, registered(() => [ask])));
 
-    assert.equal(result.table.length, 14);
+    assert.equal(result.table.length, 10);
     for (const row of result.table) {
       assert.equal(
         row.change,
@@ -2499,7 +2502,7 @@ describe('the rules the agents end up with', () => {
     const deny = rule('external_directory', '*', 'deny');
     const { result } = await run(answers({ global: { permissions: [deny] } }, registered(() => [deny])));
 
-    assert.equal(result.table.length, 14);
+    assert.equal(result.table.length, 10);
     assert.equal(
       rowsOf(result, 'pd-plan-critic')[0].change,
       "refuses it the plugin's own files, which pdkit lets it into, a deny the plugin's hook never sees; refuses it $PDKIT_HOME, which pdkit lets it into",
@@ -2507,13 +2510,14 @@ describe('the rules the agents end up with', () => {
   });
 
   test('a rule a later one overrules is not named; of two the same, the later one’s document is', async () => {
-    const deny = rule('shell', '*', 'deny');
-    const config = { global: { permissions: [SHELL] }, project: { permissions: [SHELL], agents: { 'pd-review-synth': { permissions: [deny] } } } };
-    const { result } = await run(answers(config, registered((id) => [SHELL, SHELL, ...(id === 'pd-review-synth' ? [deny] : [])])));
+    const edit = rule('edit', '*', 'allow');
+    const deny = rule('edit', '*', 'deny');
+    const config = { global: { permissions: [edit] }, project: { permissions: [edit], agents: { 'pd-scout': { permissions: [deny] } } } };
+    const { result } = await run(answers(config, registered((id) => [edit, edit, ...(id === 'pd-scout' ? [deny] : [])])));
 
     assert.deepEqual(
       result.table.map((row) => row.agent),
-      READ_ONLY.filter((id) => id !== 'pd-review-synth'),
+      NO_EDIT.filter((id) => id !== 'pd-scout'),
     );
     for (const row of result.table) assert.equal(row.from, PROJECT, row.agent);
   });
@@ -2536,8 +2540,10 @@ describe('the rules the agents end up with', () => {
     const spelled = [rule('read', `${USER}/x/*`, 'allow'), rule('edit', `${USER}/x/*`, 'allow')];
     const { result } = await run(answers(config, registered(() => spelled)));
 
-    assert.equal(result.table.length, 12);
-    assert.equal(rowsOf(result, 'pd-implementer').length, 0);
+    assert.deepEqual(
+      result.table.map((row) => row.agent),
+      NO_EDIT,
+    );
     for (const row of result.table) {
       assert.deepEqual([row.rule, row.from, row.change], [`edit ${USER}/x/* allow`, GLOBAL, `lets it use edit on ${USER}/x/*, which its tools: do not give`]);
     }
@@ -2547,7 +2553,7 @@ describe('the rules the agents end up with', () => {
     const all = rule('*', '*', 'allow');
     const { result } = await run(answers({ global: { permissions: [all] } }, registered(() => [all])));
 
-    assert.equal(result.table.length, 14);
+    assert.equal(result.table.length, 10);
     assert.equal(
       rowsOf(result, 'pd-scout')[0].change,
       "lets it use every action that fits *, beyond its tools:; lets it into directories outside the project, the plugin's and $PDKIT_HOME",
@@ -2584,12 +2590,13 @@ describe('the rules the agents end up with', () => {
   });
 
   test('an agent not registered is left to the models line', async () => {
-    const ran = registered(() => [SHELL]);
-    ran.data = ran.data.filter((agent) => agent.id !== 'pd-review-synth');
-    const { result } = await run(answers({ global: { permissions: [SHELL] } }, ran));
+    const edit = rule('edit', '*', 'allow');
+    const ran = registered(() => [edit]);
+    ran.data = ran.data.filter((agent) => agent.id !== 'pd-scout');
+    const { result } = await run(answers({ global: { permissions: [edit] } }, ran));
 
-    assert.equal(rowsOf(result, 'pd-review-synth').length, 0);
-    assert.match(result.detail, /^5 rules after pdkit's change what 5 of its 13 agents may do/);
+    assert.equal(rowsOf(result, 'pd-scout').length, 0);
+    assert.match(result.detail, /^7 rules after pdkit's change what 7 of its 9 agents may do/);
   });
 
   test('without a server, without the plugin, and without its agents in time: cannot tell', async () => {
@@ -2618,7 +2625,7 @@ describe('the rules the agents end up with', () => {
 
     assert.ok(at > 0, text);
     assert.deepEqual(
-      lines.slice(at + 1, at + 7).map((line) => line.trim().split(/\s+/)[0]),
+      lines.slice(at + 1, at + 1 + READ_ONLY.length).map((line) => line.trim().split(/\s+/)[0]),
       READ_ONLY,
     );
     assert.match(lines[at + 1], /^ {6}pd-plan-critic +shell \* allow +\/home\/u\/\.config\/opencode\/opencode\.json +lets it use shell, which its tools: do not give$/);
@@ -2974,4 +2981,72 @@ describe('doctor --gate-selftest without git', () => {
       assert.doesNotMatch(run.stderr, /git is not installed/);
     },
   );
+});
+
+// Upstream's review skill is what every stage that writes or judges code reads,
+// from upstream's base branch and nowhere else. Without it no review runs, so
+// the line is required; with it, the doctor says whether the sections the
+// plugin cites and the rules its grep enforces are still where upstream wrote
+// them.
+describe("upstream's review skill", () => {
+  let repo;
+
+  before(async () => {
+    repo = await initRepo('pdkit-doctor-review-skill-');
+    await writeFiles(repo, { 'README.md': 'x\n' });
+    await commitAll(repo, 'chore: start');
+  });
+
+  after(async () => {
+    await cleanup(repo);
+  });
+
+  test('outside a repository: no line', async () => {
+    assert.deepEqual(await checkReviewSkill({ repoRoot: null, config: {} }), []);
+  });
+
+  test('no upstream/main, or one without the skill: a required failure that says how to get it', async () => {
+    const [unfetched] = await checkReviewSkill({ repoRoot: repo, config: {} });
+    assert.deepEqual([unfetched.id, unfetched.level, unfetched.status], ['review-skill', 'required', 'fail']);
+    assert.match(unfetched.detail, /^upstream\/main does not resolve in .*: run `git fetch upstream`$/);
+
+    await seedReviewSkill(repo, { without: true });
+    const [old] = await checkReviewSkill({ repoRoot: repo, config: {} });
+    assert.equal(old.status, 'fail');
+    assert.match(old.detail, /^upstream\/main has no \.agents\/skills\/review-podman-desktop, so there are no rules to review against/);
+  });
+
+  test('the skill where the plugin expects it: ok, with its version and its sections', async () => {
+    const upstream = await seedReviewSkill(repo);
+    const [found] = await checkReviewSkill({ repoRoot: repo, config: {} });
+    assert.deepEqual(found, {
+      id: 'review-skill',
+      level: 'required',
+      status: 'ok',
+      detail: `review-podman-desktop at upstream/main ${upstream.slice(0, 12)}: 12 sections, where the plugin cites them`,
+    });
+  });
+
+  test('a section renumbered and a rule reworded upstream: a warning that names both', async () => {
+    await seedReviewSkill(repo);
+    const side = join(dirname(repo), `${basename(repo)}-drifted`);
+    await git(['worktree', 'add', '-q', '--detach', side, 'upstream/main'], repo);
+    try {
+      const rules = join(side, '.agents', 'skills', 'review-podman-desktop', 'references', 'rules.md');
+      const text = await readFile(rules, 'utf8');
+      await writeFile(rules, text.replace('## 6. Main process, DI (Inversify) and IPC', '## 6. Packaging').replace('No `vi.spyOn`', 'Avoid spies'));
+      const drifted = await commitAll(side, 'docs(agents): reword the rules');
+      await git(['update-ref', 'refs/remotes/upstream/drifted', drifted], repo);
+
+      const [found] = await checkReviewSkill({ repoRoot: repo, config: { repo: { base_branch: 'drifted' } } });
+      assert.equal(found.status, 'warn');
+      assert.equal(found.level, 'required');
+      assert.equal(
+        found.detail,
+        `review-podman-desktop at upstream/drifted ${drifted.slice(0, 12)}: §6 is now "Packaging"; the grep enforces 1 rule(s) rules.md no longer words: vi.spyOn — \`pdkit rules check\` says what each means`,
+      );
+    } finally {
+      await git(['worktree', 'remove', '--force', side], repo).catch(() => {});
+    }
+  });
 });

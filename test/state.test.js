@@ -55,7 +55,7 @@ import { write } from '../lib/preflight/record.js';
 import { ENTRY_RULES } from '../lib/state/entry.js';
 import * as selfReview from '../lib/self-review.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
-import { auditReviewed } from './helpers/audit-review.js';
+import { auditReviewed, skillReport } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 
 let home;
@@ -562,80 +562,113 @@ describe('adopting work that predates the plugin', () => {
   });
 });
 
-// `audited` read as whatever a session typed. The audit's reading of the code is
-// the four review axes on the whole branch now, once, before it is cut — and a
-// state the slicing starts from should not be reachable by skipping it, nor
-// straight after a review that found something nobody fixed.
-describe('audited has to be earned', () => {
+// `implemented` and `audited` read as whatever a session typed. Both now rest
+// on upstream's own review skill run on the whole branch: /pd:exec runs it once
+// every task has its receipt and fixes what it rejects, /pd:audit reads the
+// branch again and only reports. Neither state is reachable by skipping the
+// review, nor with a review that left something open, nor with a review of a
+// commit the branch no longer stands on.
+describe('implemented and audited have to be earned', () => {
   const SHA = 'a'.repeat(40);
   const LATER = 'b'.repeat(40);
 
-  /** Walk to `validated`, the state the audit runs in. */
-  async function atValidated(issue) {
+  /** Walk to `plan-approved`, the state /pd:exec runs in. */
+  async function atApproved(issue) {
     await approvablePlan(issue, { home });
-    for (const to of ['triaged', 'planned', 'plan-approved', 'implemented', 'validated']) {
+    for (const to of ['triaged', 'planned', 'plan-approved']) {
       const result = await transition(issue, to, { home });
       assert.ok(result.ok, `${to}: ${result.error}`);
     }
   }
 
-  const review = (issue, findings) => selfReview.record({ issue, audit: true, sha: SHA, axes: [...selfReview.AXES], findings, home });
+  /** Walk to `validated`, the state the audit runs in, on a clean review of SHA. */
+  async function atValidated(issue) {
+    await atApproved(issue);
+    await review(issue);
+    for (const to of ['implemented', 'validated']) {
+      const result = await transition(issue, to, { home, head: SHA });
+      assert.ok(result.ok, `${to}: ${result.error}`);
+    }
+  }
 
-  test('typing the name of the state is refused until the branch was reviewed', async () => {
-    await atValidated(720);
+  const review = (issue, options = {}, sha = SHA) => selfReview.record({ issue, whole: true, sha, report: skillReport(options), home });
+
+  test('implemented is refused until upstream\'s skill reviewed the branch, and says how', async () => {
+    await atApproved(719);
+
+    const result = await transition(719, 'implemented', { home, head: SHA });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /issue 719: the whole branch has not been reviewed by upstream's skill \(\/pd:exec, once every task has its receipt\)/);
+    assert.match(result.error, /pdkit self-review target --issue 719 --whole/);
+    assert.match(result.error, /pdkit self-review record --issue 719 --whole --report/);
+    assert.equal((await read(719, { home })).state, 'plan-approved');
+  });
+
+  test('audited is refused until the branch was reviewed', async () => {
+    await atApproved(720);
+    await review(720);
+    assert.ok((await transition(720, 'implemented', { home, head: SHA })).ok);
+    assert.ok((await transition(720, 'validated', { home })).ok);
+    await writeFile(join(home, 'issues', '720', 'self-review.json'), '{"issue":720,"entries":{}}\n');
 
     const result = await transition(720, 'audited', { home, head: SHA });
     assert.equal(result.ok, false);
-    assert.match(result.error, /issue 720: the branch has not been reviewed/);
-    assert.match(result.error, /pdkit self-review target --issue 720 --audit/);
-    assert.match(result.error, /pdkit self-review record --issue 720 --audit --findings/);
-    assert.equal((await read(720, { home })).state, 'validated');
+    assert.match(result.error, /the whole branch has not been reviewed by upstream's skill \(\/pd:audit\)/);
   });
 
-  test('a review that left something open is refused while the branch still stands on its commit', async () => {
+  test('a review that left an issue open is refused, and the fix is /pd:exec\'s', async () => {
     await atValidated(721);
-    await review(721, [{ label: 'issue', text: 'logic in the component', section: 3 }, { label: 'question', text: 'why amd64?' }]);
+    await review(721, { findings: ['`packages/renderer/src/A.svelte:3` — issue: logic in the component', 'question: why amd64?'] });
 
     const result = await transition(721, 'audited', { home, head: SHA });
     assert.equal(result.ok, false);
-    assert.match(result.error, /the review of aaaaaaaa left 2 finding\(s\) open, and the branch is still at aaaaaaaa/);
-    assert.match(result.error, /\/pd:audit step 4/);
+    assert.match(result.error, /❌ Rejected — 1 blocker\(s\) on aaaaaaaa, 1 finding\(s\) open/);
+    assert.match(result.error, /Every change is made in \/pd:exec 721/);
   });
 
-  test("once the branch moved past it, the pull request's self-review is what confirms the fix", async () => {
+  test('a review of another commit than the one the branch stands on is refused', async () => {
     await atValidated(722);
-    await review(722, [{ label: 'issue', text: 'logic in the component', section: 3 }]);
 
     const result = await transition(722, 'audited', { home, head: LATER });
-    assert.equal(result.ok, true, result.error);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /the review read aaaaaaaa, and HEAD here is bbbbbbbb/);
   });
 
-  test('with nothing to say where the branch stands, an open review is refused', async () => {
+  test('a Rejected verdict with no blocker listed is refused all the same', async () => {
     await atValidated(723);
-    await review(723, [{ label: 'issue', text: 'x' }]);
+    await review(723, { verdict: '❌ Rejected — the diff does more than the body says', counts: { blockers: 0, nits: 0, questions: 0 }, scope: 'a drive-by rename' });
 
-    const result = await transition(723, 'audited', { home });
+    const result = await transition(723, 'audited', { home, head: SHA });
     assert.equal(result.ok, false);
-    assert.match(result.error, /no repository here to tell whether the branch moved since/);
+    assert.match(result.error, /1 finding\(s\) open/);
   });
 
-  test('a review that left nothing open earns it, nits and answered questions included', async () => {
+  test('a review that left nothing open earns it, nits and questions included', async () => {
     await atValidated(724);
-    await review(724, [
-      { label: 'nit', text: 'a name' },
-      { label: 'question', text: 'why amd64?', answer: 'plan.md:19, R3 decides it' },
-    ]);
+    await review(724, { findings: ['`packages/main/src/a.ts:1` — nit: a name', 'question: why amd64?'] });
 
-    assert.equal((await transition(724, 'audited', { home })).ok, true);
+    assert.equal((await transition(724, 'audited', { home, head: SHA })).ok, true);
   });
 
-  test("a pull request's self-review is not the audit's", async () => {
-    await atValidated(725);
-    await selfReview.record({ issue: 725, sha: SHA, body: 'x', axes: [...selfReview.AXES], findings: [], home });
+  test("a pull request's review is not the whole branch's", async () => {
+    await atApproved(725);
+    await selfReview.record({ issue: 725, sha: SHA, body: 'x', report: skillReport(), home });
 
-    const result = await transition(725, 'audited', { home, head: SHA });
+    const result = await transition(725, 'implemented', { home, head: SHA });
     assert.equal(result.ok, false);
-    assert.match(result.error, /the branch has not been reviewed/);
+    assert.match(result.error, /the whole branch has not been reviewed by upstream's skill/);
+  });
+
+  test('a review recorded before upstream\'s skill was the reviewer is not one', async () => {
+    await atApproved(726);
+    const dir = join(home, 'issues', '726');
+    await mkdir(dir, { recursive: true });
+    const old = { sha: SHA, bodyDigest: null, axes: ['architecture', 'api-compat', 'tests', 'product'], findings: [], recordedAt: '2026-11-20T00:00:00.000Z' };
+    await writeFile(join(dir, 'self-review.json'), `${JSON.stringify({ issue: 726, entries: { audit: old } })}\n`);
+
+    const result = await transition(726, 'implemented', { home, head: SHA });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /predates upstream's skill/);
   });
 });
 

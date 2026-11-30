@@ -1,6 +1,6 @@
 ---
 name: pr-sync
-description: "Process review feedback: triage threads, fix, reply, resolve."
+description: "Process review feedback: triage threads, fix, reply, resolve — and have upstream's review skill read the pull request before every push."
 argument-hint: "<pr-number>"
 disable-model-invocation: true
 model: claude-agent/opus#high
@@ -8,6 +8,12 @@ model: claude-agent/opus#high
 
 The reviewer spent their time. This command exists so it does not have to be
 spent twice.
+
+A maintainer runs upstream's own review skill, `review-podman-desktop`, on the
+pull request, and posts its verdict; Request changes is posted as a review
+that requests changes, and the pull request waits until a later run approves.
+So every round here ends the way `/pd:pr` does: the same skill, run on the
+commit and the body about to be pushed, leaving nothing open.
 
 ## Steps
 
@@ -37,10 +43,17 @@ spent twice.
    `cites`, with its slice or **unmapped**. A whole review can be one body
    with eight findings and no threads at all.
 
-   **Then what no reviewer has said yet.** Upstream's review agent reads the
-   whole diff of the pull request, not the last round. A violation of
-   `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md` that nobody has named will be named in the
-   next round, so find it in this one:
+   **A review upstream's skill wrote** — a review or a comment that opens with
+   `agent review:`, or a `## Review:` comment — is a review like any other,
+   posted by whoever ran it. `pdkit pr refresh` reads its verdict into the
+   record. Every `issue:` in it is a row in step 4, with the reviewer who
+   posted it as its source; its nits are rows too, and decided like any
+   reviewer's.
+
+   **Then what no reviewer has said yet.** Upstream's review reads the whole
+   diff of the pull request, not the last round. A violation of upstream's
+   rules that nobody has named will be named in the next round, so find it in
+   this one:
 
    ```
    pdkit preflight <n> [--slice <i>] --only maintainer-rules
@@ -50,28 +63,32 @@ spent twice.
    these rules existed it covers everything the pull request carries. The
    report's `base` line is the base that step 1a below diffs against.
 
-1a. **Adopted issue, first round: a self-review.** If `pdkit state <n>` shows
-   `adopted`, no plan critic and no slicer ever looked at this work. Section 1
-   violations are most likely here: several concerns in one PR, tests changed
-   together with their implementation, drive-by edits. A grep does not see
-   them. So, once per pull request, review it the way `/pd:review-pr` reviews
-   somebody else's:
-   - the four `pd-review-*` axes, in parallel, on `git diff <base>...HEAD` in
-     the local tree. Use the local tree, not `refs/pull/<k>/head`: after
-     `/pd:resume` the rebased branch is not pushed yet;
-   - wait for all four axis reports, then `pd-review-synth`, then
-     `pdkit review render <k> --values <f>`.
+1a. **Adopted issue, first round: upstream's review.** If `pdkit state <n>`
+   shows `adopted`, no plan critic, no slicer and no review of the branch ever
+   looked at this work. Section 1 violations are most likely here: several
+   concerns in one PR, tests changed together with their implementation,
+   drive-by edits. A grep does not see them. So, once per pull request, run
+   the review of step 8 now, on the local tree — not `refs/pull/<k>/head`:
+   after `/pd:resume` the rebased branch is not pushed yet — with the title
+   and the body the pull request has on GitHub. Its open findings are rows in
+   step 4, with source `self`.
 
-   No threads go to the axes or to the synthesis. The threads are already this
-   round's agenda, and the self-review exists to find what they missed.
-
-   The rendered `$PDKIT_HOME/reviews/<k>.md` is the record that it was done.
-   If that file exists, skip this step. Do it again only if the person asks.
+   No threads go to the review. The threads are already this round's agenda,
+   and the review exists to find what they missed. If the record of the
+   pull request already holds a review by upstream's skill, skip this step.
 
 2. **Bots.** Collapsed to one line with a link, never dropped. A thread the
    escalation words expanded is read in full, like a person's. If a collapsed
    line looks like it might matter, open the link: collapsing is about
    attention, not a decision that it was worthless.
+
+   **Except the review bots: every finding of theirs is answered.** Upstream's
+   rules make it an `issue:` to ask for a human review while an automated
+   review finding (CodeRabbit's) stands with neither a fix nor a reply saying
+   why it is wrong, and a maintainer's run of the review skill rejects the
+   pull request for it. `pdkit pr threads` marks those threads `answer`: each
+   is a row in step 4, decided `accept` or `reject` like a person's, and gets
+   its reply in step 9. Collapsed is for reading, not for answering.
 
 3. **Classify each open item**, and say which it is:
 
@@ -181,9 +198,9 @@ or into nothing at all.
 
    **Our own findings are rows too**, below the reviewers' ones, with the
    source `self (§n)`. They come from the `maintainer-rules` check in step 1
-   and from the step 1a self-review. They never merge into a reviewer's row:
-   nobody asked for them, and a reply must not present them as an answer to
-   someone.
+   and from upstream's review in step 1a or step 8. They never merge into a
+   reviewer's row: nobody asked for them, and a reply must not present them
+   as an answer to someone.
    - Propose `accept` when the fix stays inside the item's slice.
    - Mark ⚠ and propose `defer` when it does not, and for any section 1
      finding. Splitting an open pull request mid-review is a decision about
@@ -259,15 +276,25 @@ or into nothing at all.
    step 7.
 
    A `self` row goes to a `pd-implementer`, not to a resolver. Nobody asked
-   for it, so there is no reply to draft, and it is a rule of the
-   maintainer's, which the implementer reads whole before it writes. Brief it
-   as `/pd:pr` step 5 does — "A finding to fix" in
-   `${CLAUDE_PLUGIN_ROOT}/agents/pd-implementer.md` — under `pdkit task
-   start` for the task that owns the file when the issue has tasks, with
-   `pdkit receipt write` and `pdkit task stop` after it. Its fixes go in a
-   commit of their own, apart from the commits that answer reviewers. Upstream asks for review rounds to be
-   visible as new commits, and a reviewer reading "address review" should find
-   only what they asked for.
+   for it, so there is no reply to draft, and it is one of upstream's rules,
+   which the implementer reads whole before it writes. Brief it as "A finding
+   to fix" in `${CLAUDE_PLUGIN_ROOT}/agents/pd-implementer.md`, with the paths
+   `pdkit rules path` prints, under `pdkit task start` for the task that owns
+   the file when the issue has tasks, with `pdkit receipt write` and `pdkit
+   task stop` after it.
+
+   **The commits of a round.** Upstream's contributing guide asks for review
+   rounds to be visible as new commits, and for commits to be logical pieces
+   of work; upstream's review skill rejects a round commit that mixes concerns
+   or whose type says something other than what it changes — a `chore` that
+   changes behavior, a `test` that changes production code. So a round makes
+   one commit per concern, typed by what that commit changes and scoped like
+   the pull request, and never a catch-all "address review": a reviewer
+   reading it should find only what they asked for. The `self` rows' fixes go
+   in commits of their own, apart from the ones that answer reviewers. When a
+   reviewer asks for the history to be squashed, the slice's commits are
+   rebuilt from the working branch, `pdkit slice materialize --issue <n>
+   --slice <i> --force`, and pushed in step 9.
 
 7. **Cascade.** If a fix touched a slice something else is stacked on:
    `pdkit slice cascade --issue <n> --from <i>`. It rebases the dependants and
@@ -284,22 +311,23 @@ or into nothing at all.
    back to step 4 with it. Fixing it now without a decision is the unseen
    change step 4 exists to prevent, and pushing it is impossible.
 
-   Between the two passes, **the self-review**, exactly as `/pd:pr` step 5
-   runs it: `pdkit self-review target`, the four axes on the whole pull
-   request with what it prints — the issue as triage recorded it (`issue.md`)
-   and what the plan decided, as there — wait for all four axis reports, then
-   the synthesis, then
-   `pdkit self-review record` with the body pass two will read, in a file
-   under `$PDKIT_HOME/issues/<n>/`, where the axes can read it. When that
-   body is the one on GitHub, write it there first with
-   `gh pr view <k> --json body -q .body`. Upstream's agent reads
-   the whole pull request again after every push, not only this round's
-   commits, so ours does too. An open finding — an `issue:`, a `question:`
-   with no answer — is a new row for step 4, with source `self (§n)`; a
-   `nit:` is not, and stays in the record. The `self-review` check fails until
-   a review of the commit being pushed leaves nothing open. The rounds end as
-   in `/pd:pr` step 5: at `review.self_review_rounds` the next one is refused,
-   and you stop and ask the person.
+   Between the two passes, **upstream's review**, exactly as `/pd:pr` step 5
+   runs it: `pdkit self-review target --issue <n> [--slice <i>] --title
+   "<title>" --body <file>`, one `pd-upstream-review` on what it prints, its
+   comment saved to the `save:` file, then `pdkit self-review record` with
+   that file and the body pass two will read, in a file under
+   `$PDKIT_HOME/issues/<n>/`. When that body is the one on GitHub, write it
+   there first with `gh pr view <k> --json title,body`. A maintainer's run
+   reads the whole pull request again after every push, not only this round's
+   commits, so this one does too. An open finding is a new row for step 4,
+   with source `self (§n)`, decided and fixed like any row before the push —
+   this command changes code, by the person's decision; a `nit:` or a
+   `question:` is not, and stays in the record. A round that changed what the
+   pull request does changes its body too: the review rejects a body that no
+   longer describes the diff. The `self-review` check fails until a review of
+   the commit being pushed leaves nothing open. The rounds end as in `/pd:pr`
+   step 5: at `review.self_review_rounds` the next one is refused, and you
+   stop and ask the person.
 
 9. **Publish, in this order.** First show what the push would change:
 
@@ -333,6 +361,13 @@ or into nothing at all.
 
    Show every draft reply in full before asking. Not a summary: the point of the
    gate is that a person reads what is about to be published under their name.
+
+   **A reply names a commit only once it is pushed.** A force-push replaces
+   the commits a draft was written against, and a reply that cites one sends
+   the reviewer looking for a change under a sha that no longer exists —
+   upstream's review skill flags exactly that. So the push comes first, and the
+   drafts cite the commits it published; `pdkit pr reply` refuses a reply that
+   cites a commit the pull request's head does not contain.
 
 10. **Record.** `pdkit pr render <k>` writes `prs/<k>.md`, including what was
    done about each thread. A conversation with a reviewer outlives the

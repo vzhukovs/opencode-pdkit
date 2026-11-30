@@ -43,6 +43,18 @@ model: deepseek/deepseek-flash#low
    a finding would not change what a future run does, it is not knowledge, it is
    a diary entry.
 
+   **Where our review and the maintainers' disagreed** is the richest source
+   there is. Upstream's review skill read each pull request here before it was
+   published (`pdkit self-review show --issue <n> [--slice <i>]`), and a
+   maintainer ran the same skill on it after (`pdkit pr show <k>`: its latest
+   run is under `review.agent`; `pdkit journal --issue <n> --event
+   agent-review` lists every one, and `prs/<k>.md` what each said). A blocker
+   a maintainer's run raised that ours did not see is either a rule the plan
+   or the implementer did not hold, or a gap in what our run read: say which,
+   and propose the lesson — for `pitfalls.md` or `review-expectations.md`,
+   never as a rule of upstream's. A rule upstream ought to have is a draft for
+   the person to take upstream, not an entry here.
+
    Propose the additions and let the user approve them. `${CLAUDE_PLUGIN_ROOT}/knowledge/` ships with
    the plugin and is read by every later issue; growing it quietly is how it
    stops being read.

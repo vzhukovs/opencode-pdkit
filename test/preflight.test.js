@@ -1145,7 +1145,7 @@ describe('maintainer-rules', () => {
     assert.doesNotMatch(summary, /export function/);
   });
 
-  // A rule with no exception blocks: upstream's review agent raises every one
+  // A rule with no exception blocks: upstream's review skill raises every one
   // of these as an `issue:`, and a warning is what let them reach it before.
   test('fails on a rule with no exception, citing the section', async () => {
     const git = (args) => execFileAsync('git', args, { cwd: repo, encoding: 'utf8' });
@@ -1188,7 +1188,7 @@ describe('maintainer-rules', () => {
 
       assert.equal(result.status, 'warn');
       assert.match(result.summary, /^to judge: vi\.mock with a factory ×1 \(§2\)/);
-      assert.match(result.remedy, /self-review/);
+      assert.match(result.remedy, /The review decides each hit/);
     } finally {
       await cleanup(root);
     }

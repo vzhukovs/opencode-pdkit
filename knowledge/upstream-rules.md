@@ -43,8 +43,8 @@ and will be asked about in review.
 **A new file carries the current year only.** A header copied from a
 neighboring file brings that file's year, or a `2022-2024` range, with it, and
 the maintainer asks for it to be changed. This applies to GitHub workflow YAML
-as well. Nothing mechanical catches it. The source is maintainer review, see
-`maintainer-rules.md` section 1.
+as well. The `maintainer-rules` preflight check fails on a header with another
+year in the added lines. The source is upstream's review rules, section 1.
 
 ### Sign-off
 
@@ -133,10 +133,13 @@ Also from `CONTRIBUTING.md`:
   If an existing assertion was wrong, fix it in a pull request of its own.
   Otherwise a reviewer cannot tell which side was wrong: the code or the test
   that used to describe it. A new test for new behavior is not a change to an
-  existing test. Source: maintainer review, `maintainer-rules.md` section 1.
+  existing test. Source: upstream's review rules, section 1.
 - Changes made in response to review go in a **new commit**, so reviewers can
-  see what changed between rounds. Do not force-push a rewritten history
-  mid-review.
+  see what changed between rounds, and each such commit is a logical piece:
+  one concern, typed by what it changes. Upstream's review skill rejects a
+  round commit that mixes concerns or whose type says something else than what
+  it changes. Do not force-push a rewritten history mid-review unless a
+  reviewer asks for the squash.
 - One approval, two for a large code change. A large code PR needs proof of
   review or testing — a video or a screenshot.
 - Confirm a significant change works on macOS, Windows and Linux.
@@ -151,10 +154,12 @@ the e2e suite passed. Read the run.
 
 ## Beyond this file
 
-The maintainer's own review rules are a larger set: tests, Svelte 5,
-TypeScript, DI, imports and PR hygiene. Upstream's review agent applies them to
-every pull request. They live in `maintainer-rules.md`, because no machine
-enforces them.
+The maintainers' own review rules are a larger set: tests, Svelte 5,
+TypeScript, DI, imports and PR hygiene. They are upstream's, in the repository:
+the review skill `review-podman-desktop`, which a maintainer runs on every pull
+request. `pdkit rules path` prints where its `rules.md` is;
+`maintainer-rules.md` says where the plugin holds a change to more than
+it does.
 
 ## What to add here
 

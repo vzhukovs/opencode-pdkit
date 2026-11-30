@@ -122,6 +122,18 @@ read what the scouts read, you have paid twice for one answer.
 ≤ 3 files, nothing under `packages/extension-api`, no schema change, no new
 dependency. Anything else is `standard` or larger.
 
+**What upstream wants settled before any code.** `pdkit rules path` prints
+where upstream's review skill is kept; read section 1 of its `rules.md` and
+sections 7 and 9. They name what a maintainer's review rejects a pull request
+for having done without asking first: a change to the public extension API,
+a new extensibility domain, a new dependency — each needs an issue and a
+discussion before the code — and work that needs a platform's validation or a
+designer's approval. Name each one this issue would need, with what the
+issue thread already settles about it. One that nobody has settled goes
+under `## Open questions` in `issue.md`, for the person to decide — often by
+a comment on the issue that they post before planning. Found here it costs a
+question; found in review it costs the pull request.
+
 ## 4. Draft the requirements, with a source tag on every line
 
 - `[issue]` — stated in the issue, in its words

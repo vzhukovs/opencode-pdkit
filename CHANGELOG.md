@@ -14,6 +14,146 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+### Upgrading
+
+```bash
+opencode plugin update
+```
+
+Then, in the fork:
+
+```bash
+git fetch upstream
+pdkit doctor --gate-selftest
+```
+
+- **Fetch upstream first.** The plugin reads podman-desktop's own review
+  skill, `.agents/skills/review-podman-desktop`, from `upstream/main`, and
+  refuses to review without it rather than fall back on a copy. `pdkit doctor`
+  reports it on a new required line, `review-skill`, with the version it found.
+- **Renamed flags.** `pdkit self-review target --audit` and `record --audit`
+  are `--whole`; `record --findings <f.json>` is `--report <review.md>`, the
+  review as the skill wrote it; `target` for a pull request takes `--title <t>
+  --body <file>`. `pdkit review render --values <f>` is `--report <review.md>`.
+- **An issue at `plan-approved` reaches `implemented` only through upstream's
+  review of the whole branch**, recorded on the commit the branch stands on
+  with nothing open: the end of `/pd:exec` runs it. An issue at `validated`
+  reaches `audited` on the same condition. A review of the branch the review
+  axes recorded is refused as predating the skill, and `/pd:audit` reviews the
+  commit again. Issues at `implemented`, `audited` or later are not affected.
+- **An open pull request's next push**, in `/pd:pr` or `/pd:pr-sync`, needs a
+  review of that commit and body by upstream's skill: a self-review the axes
+  recorded fails the `self-review` check.
+- **`pd-review-architecture`, `pd-review-tests`, `pd-review-api-compat`,
+  `pd-review-product` and `pd-review-synth` are gone.** If the plugin's
+  `models` option, or `agents.<id>` of an Open Code config, names one, remove
+  it: `pdkit doctor` names each key that names nothing. Upstream's review runs
+  on `pd-upstream-review`, the key to map it by.
+- The plans and tasks of issues already under way are read as they were: a
+  task file with no `## Rules` is a warning of `pdkit plan check`, not a
+  refusal.
+
+MINOR rather than PATCH because `implemented`, `audited` and the `self-review`
+check start refusing what they used to accept, and three flags are renamed.
+
+### Added
+
+- **`pd-upstream-review` runs upstream's own review skill.** podman-desktop
+  keeps the review its maintainers run on every pull request in its
+  repository, `review-podman-desktop`: the rules, the procedure with its
+  verdict table and its calibration of what blocks in practice, and the format
+  of the comment. The agent reads it from `upstream/main` and follows it as
+  written, with what a maintainer's run reads and nothing else — the diff and
+  its commits, and for a pull request its title and body; not the plan and not
+  the triage record, since a review handed them predicts a review that will not
+  happen. Its comment is recorded as written: `pdkit self-review record` reads
+  the verdict, the counts and each finding out of it, and refuses a review
+  whose counts disagree with its own bullets.
+- **`pdkit rules`.** `path` prints where the skill is kept —
+  `$PDKIT_HOME/review-skill/<tree>/`, one directory per version, so a subagent
+  with no shell can be handed absolute paths — with its version, its sections
+  and what it calls blocking in practice; `for <path>…` the sections whose area
+  those files lie in; `check` where the rules no longer say what the plugin
+  cites them for: a section number that now heads something else, a rule the
+  `maintainer-rules` grep enforces whose wording is gone. `pdkit doctor` runs
+  the same check on its `review-skill` line.
+- **A task file says which of upstream's rules it answers to**, under `##
+  Rules`: a line per section, `- §n <what the design does about it>`, and at
+  least every section `pdkit rules for` the task's files names. `pdkit plan
+  check` refuses a list that leaves one out. `pd-implementer` reads those
+  sections twice, before it writes and before it reports, and says what it did
+  about each.
+- **A maintainer's posted run of the skill is read back.** `pdkit pr refresh`
+  reads the latest review or comment upstream's skill wrote on a pull request —
+  its verdict, its counts, the commit it was about, who posted it — into
+  `prs.json`, and the journal hears of a new one (`agent-review`). One that
+  wrote no verdict line, as earlier runs of the skill did, is read by the
+  first row of upstream's verdict table its findings match, and says so. While
+  a Rejected one stands on the commit the pull request stands on, `pdkit next`
+  names `/pd:pr-sync`.
+- **CodeRabbit's findings are owed an answer.** Upstream's rules make it an
+  `issue:` to ask for a human review while an automated finding stands with
+  neither a fix nor a reply. `pdkit pr threads` marks such a thread `answer
+  owed` until a person replies in it, collapsed or not, `pdkit pr list` counts
+  them, and `/pd:pr-sync` decides and answers each. `review.bots_answered`
+  names the bots, `[coderabbitai]` by default.
+- **`pdkit pr reply` refuses a reply that names a commit the pull request's
+  head does not contain.** A force-push replaces the commits a draft was
+  written against, and a reviewer sent to one finds nothing there; upstream's
+  review flags exactly that.
+
+### Changed
+
+- **Every change to the code is made in `/pd:exec`** — in `/pd:quickfix` on
+  its route, and in `/pd:pr-sync` after publication, by your decision.
+  `/pd:exec` ends by running upstream's review on the whole branch and fixing
+  what it rejects, each finding by a `pd-implementer` under the task that owns
+  its file, until nothing blocks; then `implemented`. A later phase that finds
+  something in the code sends the issue back for a round of fixes, and `pdkit
+  next` names it.
+- **`/pd:audit` reports and changes nothing.** `pd-auditor` holds the diff to
+  the plan and, again, to the rules the repository holds every change to:
+  upstream's `rules.md`, by section, and the plan's local rules. Upstream's
+  review reads the commit the branch stands on — again only when the branch
+  moved since `/pd:exec` reviewed it. What either finds goes to you; what is
+  fixed in the code goes back to `/pd:exec`, and the audit runs again after it.
+- **`/pd:pr` verifies, and changes no code.** Its step 5 runs upstream's review
+  on exactly what is about to be pushed: this commit, this title, this body. A
+  finding about the title, the body or a commit message is fixed there, since
+  `/pd:pr` writes them; a finding in the code stops the command and sends the
+  work to `/pd:exec` (`/pd:quickfix` on its route).
+- **`/pd:quickfix` reads upstream's rules before the fix, and runs the review
+  on the branch before it ends**, fixing what it rejects.
+- **`/pd:review-pr` is upstream's review.** `reviews/<k>.md` is the comment the
+  skill wrote, framed by its verdict, its counts, the commit it read and the
+  version of the skill. The report's own sections — confidence, requirement
+  fit — are gone with the axes that filled them.
+- **What blocks is upstream's verdict table.** A review is open while it lists
+  an `issue:`, or rejects with none listed; a `nit:` and a `question:` stay in
+  the record and block nothing, as upstream accepts a pull request with them. A
+  question used to block until it was answered.
+- **`/pd:plan`, `pd-plan-critic`, `pd-implementer` and `pd-auditor` read the
+  rules from upstream's skill**, not from a copy in the plugin.
+  `knowledge/maintainer-rules.md` keeps only where the plugin is stricter than
+  upstream — no comment in the code that a rule does not ask for, the scope
+  written in every commit, "style" waiving no rule — and the greppable part.
+- **Each slice of the plan names its type, its scope and its one concern**, as
+  upstream's review holds a pull request's title to what it does and a pull
+  request to one concern. A round of review fixes in `/pd:pr-sync` makes one
+  commit per concern, typed by what it changes, never a catch-all.
+
+### Removed
+
+- **The review axes and the synthesis**: `pd-review-architecture`,
+  `pd-review-tests`, `pd-review-api-compat`, `pd-review-product` and
+  `pd-review-synth`. They were a second reviewer beside the one a maintainer
+  runs, and the two disagreed: work the axes accepted came back from upstream's
+  run with Request changes.
+- **The plan in the review's brief.** `pdkit self-review target` no longer
+  prints the triage record, the plan's decisions or the tests each task owes.
+  What a reviewer has to know of the plan reaches them through the body, under
+  `## Body must disclose`, which the `body-must-disclose` check holds a body to.
+
 ## [0.17.1] - 2026-11-23
 
 ### Upgrading

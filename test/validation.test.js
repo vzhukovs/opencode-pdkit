@@ -36,6 +36,7 @@ import { platform, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { approvablePlan } from './helpers/approvable-plan.js';
+import { auditReviewed } from './helpers/audit-review.js';
 import { emits, exits } from './helpers/commands.js';
 import { capture } from '../lib/evidence.js';
 import { read as readJournal } from '../lib/journal.js';
@@ -425,6 +426,7 @@ describe('setting a step aside', () => {
     await transition(ISSUE, 'triaged', { home });
     await transition(ISSUE, 'planned', { home });
     await transition(ISSUE, 'plan-approved', { home });
+    await auditReviewed(ISSUE, { home });
     await transition(ISSUE, 'implemented', { home });
 
     const { red, green } = await twoRuns();
@@ -820,6 +822,7 @@ describe('finishing', () => {
     await transition(issue, 'triaged', { home });
     await transition(issue, 'planned', { home });
     await transition(issue, 'plan-approved', { home });
+    await auditReviewed(issue, { home });
     await transition(issue, 'implemented', { home });
 
     await validation.attach({ issue, home, title: 'the spec passes', run: await capture({ command: emits('ok\n') }) });
@@ -837,6 +840,7 @@ describe('finishing', () => {
     await transition(issue, 'triaged', { home });
     await transition(issue, 'planned', { home });
     await transition(issue, 'plan-approved', { home });
+    await auditReviewed(issue, { home });
     await transition(issue, 'implemented', { home });
 
     await validation.attach({ issue, home, title: 'needs a real container engine' });
@@ -855,6 +859,7 @@ describe('finishing', () => {
     await transition(issue, 'triaged', { home });
     await transition(issue, 'planned', { home });
     await transition(issue, 'plan-approved', { home });
+    await auditReviewed(issue, { home });
     await transition(issue, 'implemented', { home });
 
     await validation.attach({ issue, home, title: 'the spec passes', run: await capture({ command: exits(2) }) });

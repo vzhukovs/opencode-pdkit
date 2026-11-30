@@ -37,6 +37,10 @@ import { join } from 'node:path';
 import * as pr from '../lib/pr.js';
 import * as slice from '../lib/slice.js';
 import { read as readJournal } from '../lib/journal.js';
+import { nextContext } from '../lib/next-context.js';
+import { nextStep } from '../lib/state.js';
+import { skillReview } from './helpers/audit-review.js';
+import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
 const ISSUE = 7101;
 
@@ -982,5 +986,178 @@ describe('the branches open pull requests are on', () => {
 
   test('nothing registered is an empty answer, not a refusal', async () => {
     assert.deepEqual(await pr.openBranches(ISSUE, { home }), []);
+  });
+});
+
+// A maintainer runs upstream's review skill on a pull request and posts what
+// it says, usually as a review that requests changes. That verdict holds the
+// pull request until a later run approves, so it is read on every refresh,
+// put beside the head it was about, and — while it still stands on that head
+// — named by `pdkit next` as the review round /pd:pr-sync answers.
+describe("upstream's review skill on a pull request", () => {
+  const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+  const NEXT_HEAD = 'ffff0000eeee1111dddd2222cccc3333bbbb4444';
+  const rejected = skillReview({ commit: HEAD, findings: ['`packages/main/src/a.ts:3` — issue: an exported function', '`packages/main/src/a.spec.ts:9` — issue: vi.spyOn in a new test'] });
+  const interactive = ['agent review:', '', '> **Verdict:** Request changes', '>', '> - `packages/main/src/a.ts:3` — issue: an exported function', '> - nit: a name', ''].join('\n');
+
+  describe('read from what was posted', () => {
+    test('none of it the skill: nothing', () => {
+      assert.equal(pr.agentReviewOf({ reviews: [{ author: 'maintainer1', state: 'APPROVED', body: 'LGTM', at: '2026-11-01T00:00:00Z' }], comments: [] }), null);
+      assert.equal(pr.agentReviewOf(null), null);
+    });
+
+    test('the newest wins, review or comment; the commit is the review\'s own before the one its text names', () => {
+      const agent = pr.agentReviewOf({
+        reviews: [
+          { author: 'maintainer1', state: 'CHANGES_REQUESTED', body: interactive, at: '2026-11-01T00:00:00Z', url: 'u1', commit: 'oldold0' },
+          { author: 'maintainer1', state: 'CHANGES_REQUESTED', body: rejected, at: '2026-11-03T00:00:00Z', url: 'u2', commit: HEAD },
+        ],
+        comments: [{ author: 'contributor3', body: 'I pushed a fix', at: '2026-11-02T00:00:00Z' }],
+      });
+      assert.deepEqual(agent, {
+        verdict: 'rejected',
+        verdictText: '❌ Rejected — 2 blocker(s)',
+        derived: false,
+        blockers: 2,
+        nits: 0,
+        questions: 0,
+        commit: HEAD,
+        author: 'maintainer1',
+        at: '2026-11-03T00:00:00Z',
+        url: 'u2',
+        kind: 'review',
+        state: 'CHANGES_REQUESTED',
+      });
+
+      const comment = pr.agentReviewOf({ reviews: [], comments: [{ author: 'maintainer1', body: rejected, at: '2026-11-04T00:00:00Z' }] });
+      assert.equal(comment.kind, 'comment');
+      assert.equal(comment.commit, HEAD.slice(0, 7), 'a comment has no commit of its own: the one the review names');
+    });
+
+    test('the interactive format has no counts: they are its bullets', () => {
+      const agent = pr.agentReviewOf({ reviews: [{ author: 'maintainer1', state: 'CHANGES_REQUESTED', body: interactive, at: '2026-11-01T00:00:00Z' }], comments: [] });
+      assert.deepEqual([agent.verdict, agent.blockers, agent.nits, agent.derived], ['rejected', 1, 1, false]);
+    });
+
+    test('one the skill wrote before its verdict line settled is read leniently, and says its verdict is derived', () => {
+      const older = 'agent review:\n\n> 1. `a.ts:1` — issue: x\n';
+      const agent = pr.agentReviewOf({ reviews: [{ author: 'maintainer1', state: 'CHANGES_REQUESTED', body: older, at: '2026-11-01T00:00:00Z' }], comments: [] });
+      assert.deepEqual([agent.verdict, agent.derived, agent.blockers], ['rejected', true, 1]);
+    });
+
+    test('a short sha and a whole one name the same commit; an unknown side names none', () => {
+      assert.equal(pr.sameCommit(HEAD.slice(0, 7), HEAD), true);
+      assert.equal(pr.sameCommit(HEAD, HEAD.slice(0, 12)), true);
+      assert.equal(pr.sameCommit(NEXT_HEAD.slice(0, 7), HEAD), false);
+      assert.equal(pr.sameCommit(null, HEAD), false);
+      assert.equal(pr.sameCommit(HEAD, null), false);
+    });
+  });
+
+  describe('on refresh, and in what runs next', () => {
+    const CONFIG = { repo: { upstream: 'podman-desktop/podman-desktop', fork: 'contributor3/podman-desktop' } };
+
+    /** gh, answering by the query each call carries; the discussion and the threads are both GraphQL. */
+    function fakeGh({ head, reviews = [], threads = [] }) {
+      return (file, args, options, callback) => {
+        const argv = args.join(' ');
+        const body = argv.includes('reviewThreads')
+          ? { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: threads } } } } }
+          : argv.includes('reviews(first')
+            ? { data: { repository: { pullRequest: { reviews: { nodes: reviews }, comments: { nodes: [] } } } } }
+            : argv.includes('check-runs')
+              ? { check_runs: [] }
+              : { number: 19001, state: 'OPEN', headRefOid: head, headRefName: 'DESKTOP-7101/fix', statusCheckRollup: [] };
+        queueMicrotask(() => callback(null, JSON.stringify(body), ''));
+        return { stdin: { end: () => {} } };
+      };
+    }
+
+    const posted = { author: { login: 'maintainer1', __typename: 'User' }, state: 'CHANGES_REQUESTED', body: rejected, submittedAt: '2026-11-03T00:00:00Z', url: 'https://example/r', commit: { oid: HEAD } };
+    const rabbit = (id, replies = []) => ({
+      id,
+      isResolved: false,
+      isOutdated: false,
+      path: 'packages/main/src/a.ts',
+      line: 3,
+      comments: { nodes: [{ author: { login: 'coderabbitai', __typename: 'Bot' }, body: 'nit: x', createdAt: '2026-11-02T00:00:00Z', url: 'u' }, ...replies] },
+    });
+
+    test('the verdict, the commit, and the findings of the automated review nobody answered are stored; the journal hears once', async () => {
+      await pr.register({ issue: ISSUE, number: 19001, slice: null, home });
+      const answered = { author: { login: 'contributor3', __typename: 'User' }, body: 'fixed in the next push', createdAt: '2026-11-02T01:00:00Z', url: 'v' };
+      const exec = fakeGh({ head: HEAD, reviews: [posted], threads: [rabbit('t1'), rabbit('t2', [answered])] });
+
+      const record = await pr.refresh({ issue: ISSUE, number: 19001, config: CONFIG, home, exec, peers: false });
+      assert.equal(record.review.agent.verdict, 'rejected');
+      assert.equal(record.review.agent.commit, HEAD);
+      assert.equal(record.review.agent.blockers, 2);
+      assert.equal(record.review.answersOwed, 1);
+
+      await pr.refresh({ issue: ISSUE, number: 19001, config: CONFIG, home, exec, peers: false });
+      const heard = await readJournal({ issue: ISSUE, event: 'agent-review' }, { home });
+      assert.deepEqual(
+        heard.map((entry) => entry.detail),
+        [`#19001: ❌ Rejected — 2 blocker(s) on ${HEAD.slice(0, 8)} by maintainer1`],
+      );
+    });
+
+    test('pdkit next sends a rejection on the head to /pd:pr-sync, and lets one on an older head go', async () => {
+      await pr.register({ issue: ISSUE, number: 19001, slice: null, home });
+      await pr.refresh({ issue: ISSUE, number: 19001, config: CONFIG, home, exec: fakeGh({ head: HEAD, reviews: [posted] }), peers: false });
+
+      const record = { issue: ISSUE, state: 'pr-open', route: 'standard' };
+      const context = await nextContext(record, { home });
+      assert.deepEqual(context.agentReview, { number: 19001, verdictText: '❌ Rejected — 2 blocker(s)', blockers: 2, commit: HEAD, author: 'maintainer1' });
+      assert.equal(
+        nextStep(record, context),
+        `/pd:pr-sync 19001 — upstream's review skill, run by maintainer1, requested changes on ${HEAD.slice(0, 8)}: 2 blocker(s), ❌ Rejected — 2 blocker(s)`,
+      );
+
+      await pr.refresh({ issue: ISSUE, number: 19001, config: CONFIG, home, exec: fakeGh({ head: NEXT_HEAD, reviews: [posted] }), peers: false });
+      const after = await nextContext(record, { home });
+      assert.equal(after.agentReview, null, 'the push after it is the answer, and the next run is the maintainer\'s');
+      assert.equal(nextStep(record, after), '/pd:pr-status');
+    });
+  });
+
+  // A reply drafted before a force-push names commits the push replaced; a
+  // reviewer sent to them finds nothing, and upstream's skill reports exactly
+  // that. So a reply is held to the head it is posted on.
+  describe('a reply that names commits', () => {
+    let repo;
+    let onHead;
+    let offHead;
+
+    before(async () => {
+      repo = await initRepo('pdkit-pr-cites-');
+      await writeFiles(repo, { 'a.ts': 'export const a = 1;\n' });
+      onHead = await commitAll(repo, 'fix(main): a');
+      await git(['checkout', '-q', '-b', 'old'], repo);
+      await writeFiles(repo, { 'a.ts': 'export const a = 2;\n' });
+      offHead = await commitAll(repo, 'fix(main): a, before the force-push');
+      await git(['checkout', '-q', 'main'], repo);
+    });
+
+    after(async () => {
+      await cleanup(repo);
+    });
+
+    test('names the ones the head does not contain, and leaves alone a hex word that is no commit', async () => {
+      const body = `Fixed in ${onHead.slice(0, 7)} and ${offHead.slice(0, 10)}; the color is #deadbeef, and cafe123 is no commit.`;
+      const found = await pr.citesOffHead({ body, head: onHead, cwd: repo });
+      assert.deepEqual(found, { stale: [offHead.slice(0, 10)], unchecked: null });
+    });
+
+    test('a reply that names no commit has nothing to check', async () => {
+      assert.deepEqual(await pr.citesOffHead({ body: 'Renamed, thanks.', head: onHead, cwd: repo }), { stale: [], unchecked: null });
+    });
+
+    test('a head this clone does not have, or none: said, not guessed about', async () => {
+      const missing = await pr.citesOffHead({ body: `Fixed in ${onHead.slice(0, 7)}.`, head: 'abcdef0123456789abcdef0123456789abcdef01', cwd: repo });
+      assert.deepEqual(missing, { stale: [], unchecked: 'the commits it names were not checked: the head abcdef01 is not in this clone' });
+      const none = await pr.citesOffHead({ body: `Fixed in ${onHead.slice(0, 7)}.`, head: null, cwd: repo });
+      assert.equal(none.unchecked, 'the commits it names were not checked: the head of the pull request was not read');
+    });
   });
 });

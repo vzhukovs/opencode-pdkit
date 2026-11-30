@@ -69,7 +69,7 @@ Therefore:
 
 ## Over-engineering checklist
 
-The whole of it, used by `pd-plan-critic` and `pd-review-architecture`. It lives
+The whole of it, used by `pd-plan-critic`. It lives
 here, in this repository's own words, rather than being pulled from somewhere at
 run time: a checklist a reviewer cannot read before the review is a checklist
 nobody agreed to.

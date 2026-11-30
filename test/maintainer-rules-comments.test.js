@@ -324,7 +324,7 @@ describe('maintainer-rules reads each changed file at the ref', () => {
       assert.match(result.output, /^a comment — §4, made strict by agents\/pd-implementer\.md$/m);
       assert.match(result.remedy, /the plugin's own rule \(agents\/pd-implementer\.md\)/);
       assert.match(result.remedy, /delete it, and say why the code changed in the commit message and the PR body/);
-      assert.doesNotMatch(result.remedy, /upstream's review agent raises each of these/, 'no upstream rule broke');
+      assert.doesNotMatch(result.remedy, /upstream's review skill raises each of these/, 'no upstream rule broke');
     } finally {
       await cleanup(root);
     }
@@ -351,7 +351,7 @@ describe('maintainer-rules reads each changed file at the ref', () => {
       assert.equal(moved.status, 'fail');
       assert.deepEqual(moved.hits.filter((hit) => hit.label === COMMENT), [], 'moved with its code');
       assert.equal(moved.summary, 'any ×1 (§4)');
-      assert.match(moved.remedy, /^upstream's review agent raises each of these as an `issue:`/);
+      assert.match(moved.remedy, /^upstream's review skill raises each of these as an `issue:`/);
       assert.doesNotMatch(moved.remedy, /agents\/pd-implementer\.md/, 'no comment broke the rule, so nothing is said of it');
 
       await writeFiles(root, { 'packages/renderer/src/lib/cards.ts': cards('  // sorted by name\n') });
@@ -359,7 +359,7 @@ describe('maintainer-rules reads each changed file at the ref', () => {
 
       const both = await run({ base: 'main', ref: 'HEAD', repoRoot: root }, { year: 2026 });
       assert.equal(both.summary, 'any ×1 (§4), a comment ×1 (§4)');
-      assert.match(both.remedy, /^upstream's review agent raises each of these as an `issue:`/);
+      assert.match(both.remedy, /^upstream's review skill raises each of these as an `issue:`/);
       assert.match(both.remedy, /the plugin's own rule \(agents\/pd-implementer\.md\)/);
       assert.match(both.remedy, /fix the code, then run preflight again$/);
     } finally {

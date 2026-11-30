@@ -81,6 +81,13 @@ another archive's is read there.
 **The traps.** `${CLAUDE_PLUGIN_ROOT}/knowledge/pitfalls.md` holds traps this
 repository has set before, each with where it lives.
 
+**The rules the code will be reviewed by.** `pdkit rules path` reads
+upstream's own review skill from the base branch and prints where it is kept:
+`rules.md`, the rules a maintainer's review holds every pull request to, and
+`procedure.md`, how they are applied and what really blocks. Read both whole
+now: phase 3 decides the design by them. If it refuses, the base branch does
+not carry the skill — do what it says before going on.
+
 **What triage mapped.** Triage's scouts asked three questions — where the
 behavior lives, what already resembles the fix, how the area is tested — and
 their maps are in `research.md`. Read it before sending anyone. A question it
@@ -208,15 +215,15 @@ rather than patched:
    task with no requirement are both errors.
 7. **`Upstream compliance` is filled in** from `${CLAUDE_PLUGIN_ROOT}/knowledge/upstream-rules.md`:
    SPDX on new files, schemas touched, `extension-api.d.ts` touched, commit
-   scope. The plan must also not contradict section 1 of
-   `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md`:
+   scope. The plan must also not contradict section 1 of upstream's
+   `rules.md`:
    - existing tests are not changed in the same slice as the implementation
      they test;
    - prerequisite refactors are planned as their own task, ahead of the change
      that needs them;
    - no drive-by renames or moves.
 
-   Upstream's review agent rejects all three.
+   Upstream's review skill rejects all three.
 8. **`e2e coverage:` is decided here** — `required`, `optional` or `no` with a
    reason. Deciding afterwards produces a test for what was built rather than
    for what was required.
@@ -238,6 +245,15 @@ rather than patched:
    header's count unless the slicer says why. So the count in the header is a
    number, and the reasoning under the heading is written for somebody who will
    see only the diff.
+
+   **Each slice names its pull request's type and scope, and one concern** —
+   `fix(main)`, `refactor(renderer)`, `test(extensions/podman)`. Upstream's
+   review reads the title before the code and holds the semantic type to
+   what the pull request does (`fix` for a feature is an `issue:`), and it
+   holds a pull request to one concern: an API change, an extension change,
+   a UI change, a refactor, docs and a bug fix are reviewed apart, and a
+   prerequisite refactor lands first, alone. A slice whose type you cannot
+   name in one word is two slices.
 
    **Every slice leaves main working on its own.** A contract change, such as
    an IPC signature through main, preload and renderer or a type every consumer
@@ -261,21 +277,28 @@ rather than patched:
     hold it, each passing before and after. `pd-implementer` writes exactly
     these cases and names any it adds. `plan check` refuses a task that owns
     code, not only specs, with no `## Tests`.
-12. **The design follows the maintainer's rules, and is decided here.** Read
-    sections 1 to 10 of `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md`,
-    and the calibration above them. Most of those rules are a design before
-    they are a line of code, and the plan is where the design is chosen: §2 how
-    a behavior is tested, §3 the shape of the state, how data loads and where
-    logic lives, §4 how errors are handled and what runs in `finally`, §6 how
-    main-process code is structured, §8 the UI, §10 what is reused and how it
-    is named — and §5, §7 and §9, which a plan breaks before any code exists.
-    Where a task's Intent, Steps or Tests settle one of these — a value kept
-    in state, a computation placed in a component, a list copied under a new
-    name, a test that waits on a halfway state — they settle it the way the
-    rule says, and name the rule when that is not obvious. A design left to
-    the implementer is decided twice: once in the code, and again by the
-    review that sends it back. Only the syntax is the implementer's: how a
-    mock is written, a cast, a rune.
+12. **The design follows upstream's rules, and is decided here.** Upstream's
+    `rules.md`, read whole in phase 1, and the calibration of `procedure.md`.
+    Most of those rules are a design before they are a line of code, and the
+    plan is where the design is chosen: §2 how a behavior is tested, §3 the
+    shape of the state, how data loads and where logic lives, §4 how errors
+    are handled and what runs in `finally`, §6 how main-process code is
+    structured, §8 the UI, §10 what is reused and how it is named — and §5,
+    §7 and §9, which a plan breaks before any code exists. Where a task's
+    Intent, Steps or Tests settle one of these — a value kept in state, a
+    computation placed in a component, a list copied under a new name, a test
+    that waits on a halfway state — they settle it the way the rule says, and
+    name the rule when that is not obvious. A design left to the implementer
+    is decided twice: once in the code, and again by the review that sends it
+    back. Only the syntax is the implementer's: how a mock is written, a
+    cast, a rune.
+
+    **Each task file says which rules it answers to**, under `## Rules`: a
+    line per section, `- §n <what the design does about it>`, and at least
+    every section `pdkit rules for <the files it owns>` prints — that list is
+    the sections whose area those files lie in. The implementer reads those
+    sections twice and reports on each; `pdkit plan check` refuses a `Rules`
+    that leaves one of them out.
 
 **Four sections answer what the review would ask.** Each is a question
 `pd-plan-critic` puts to every plan; left to it, they are answered one round
@@ -310,7 +333,7 @@ A section with nothing to say says so, with the search that came back empty.
 
 `pdkit render plan --issue <n> --values <f> --path plan.md`, one
 `pdkit render task --issue <n> --values <f> --path tasks/T<k>.md` per task —
-the task's values carry its Context, Tests, Steps and Notes — then
+the task's values carry its Rules, Context, Tests, Steps and Notes — then
 `pdkit task sync --issue <n>` so the ownership map the pre-write hook enforces
 comes from the task files rather than from anyone's memory of them.
 
@@ -326,8 +349,9 @@ critic finds instead costs a round.
 `pdkit plan check <n>` before showing the plan to anybody: everything it finds
 is something `/pd:plan-review` would find anyway, and finding it here costs one
 command instead of a review round. Beside the shape, it refuses a task that
-owns code with no `## Tests`, and one whose `Done when` leaves out the
-typecheck or the lint of its files.
+owns code with no `## Tests`, one whose `Done when` leaves out the typecheck
+or the lint of its files, and one whose `Rules` leaves out a section its
+files lie in.
 
 Then **run every `Done when`**, from the main checkout, which is on the base
 branch:

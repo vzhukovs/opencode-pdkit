@@ -38,6 +38,7 @@ import { join } from 'node:path';
 
 import { cleanup, commitAll, git, initRepo, packageMap, seedWorkspace, writeFiles } from './helpers/repo-fixture.js';
 import * as review from '../lib/review.js';
+import { skillReview } from './helpers/audit-review.js';
 
 const PR = 2903;
 
@@ -417,39 +418,32 @@ describe('the report', () => {
     assert.match(text, /more than one layer means more than one reviewer/);
   });
 
-  test('the review lands in reviews/, not under any issue, and keeps its mandatory section', async () => {
-    const written = await review.render({
-      pr: PR,
-      home,
-      values: {
-        title: 'feat(main): add a thing',
-        verdict: 'APPROVE_WITH_NITS',
-        confidence: 'medium — Windows behavior was not exercised',
-        counts: 'Blockers 0 · Nits 1 · Questions 1 · Files reviewed 2/2',
-        requirementFit: [
-          '| R1 — the thing runs | yes | `packages/main/src/added.ts:1` |',
-          '| R2 — it is licensed | no | nowhere: the file has no SPDX header |',
-        ],
-        blocking: '_None._',
-        nits: '- packages/main/src/added.ts:1 — nit: the new file has no SPDX header (§1)',
-        questions: '- Is the schema change intentional without regenerating?',
-        couldNotVerify: '- Windows behavior: no Windows machine here.',
-      },
+  test('the review lands in reviews/, not under any issue, framed by the verdict and the counts it wrote', async () => {
+    const report = skillReview({
+      commit: 'abc1234',
+      findings: ['`packages/main/src/added.ts:1` — nit: the new file has no SPDX header', 'question: is the schema change intentional without regenerating?'],
     });
+    const written = await review.render({ pr: PR, home, title: 'feat(main): add a thing', report: `Here it is.\n\n\`\`\`\`markdown\n${report}\`\`\`\`\n`, reviewed: 'review-podman-desktop at upstream/main, tree 123456789abc' });
 
+    assert.equal(written.ok, true, written.error);
     assert.equal(written.path, join(home, 'reviews', `${PR}.md`));
 
     const document = await readFile(written.path, 'utf8');
-    assert.match(document, /# Review: PR #2903/);
-    assert.match(document, /## What I could not verify/);
-    assert.match(document, /no Windows machine here/);
-    assert.match(document, /^Counts: Blockers 0 · Nits 1 · Questions 1 · Files reviewed 2\/2/m);
+    assert.match(document, /^# Review: PR #2903 — feat\(main\): add a thing$/m);
+    assert.match(document, /^Verdict: ✅ Accepted with nits — some nits/m);
+    assert.match(document, /^Counts: Blockers 0 · Nits 1 · Questions 1 · Files reviewed 1\/1/m);
+    assert.match(document, /^Reviewed: commit abc1234 · review-podman-desktop at upstream\/main, tree 123456789abc/m);
+    assert.match(document, /^## The review$/m);
+    assert.match(document, /^## Review: ✅ Accepted with nits/m, 'the review as it was written');
     assert.equal(/\{\{/.test(document), false, 'every placeholder is filled: render.js throws otherwise');
+  });
 
-    // An issue has as many requirements as it has, and the table has to hold
-    // all of them. One row of three placeholders meant the second requirement
-    // had to be smuggled inside the first row's last cell.
-    assert.match(document, /^\| R1 — the thing runs \| yes \|/m);
-    assert.match(document, /^\| R2 — it is licensed \| no \|/m);
+  test('a review that disagrees with itself is not written, and nothing lands', async () => {
+    const report = skillReview({ findings: ['`a.ts:1` — issue: x'], counts: { blockers: 0, nits: 0, questions: 0 }, verdict: '❌ Rejected — 0' });
+    const refused = await review.render({ pr: PR + 1, home, title: 't', report });
+
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /counts 0 blockers and lists 1 `issue:` finding/);
+    await assert.rejects(readFile(join(home, 'reviews', `${PR + 1}.md`), 'utf8'));
   });
 });

@@ -16,7 +16,8 @@
  * SPDX-License-Identifier: Apache-2.0
  ***********************************************************************/
 
-// Tests for lib/review-inputs.js: what the review axes read besides the diff.
+// Tests for lib/review-inputs.js: what the plan decided a pull request's body
+// has to tell its reviewer.
 //
 // The axes of a sandbox issue's second slice asked what its plan had settled —
 // the platform a default pull sends, the fallback for an unknown host — and the
@@ -33,7 +34,7 @@ import { join } from 'node:path';
 
 import { issueDir } from '../lib/config.js';
 import { render } from '../lib/render.js';
-import { disclosures, reviewInputs } from '../lib/review-inputs.js';
+import { disclosures } from '../lib/review-inputs.js';
 import { writeTask } from './helpers/repo-fixture.js';
 
 const ISSUE = 4301;
@@ -111,99 +112,42 @@ after(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-describe('what the review axes read besides the diff', () => {
-  test('the whole branch: the plan, what it decided, every line to disclose and the tests of every task with code', async () => {
-    const inputs = await reviewInputs(ISSUE, { home });
-
-    assert.equal(inputs.plan.exists, true);
-    assert.equal(inputs.plan.path, join(issueDir(home, ISSUE), 'plan.md'));
-    assert.deepEqual(inputs.plan.requirements, ['R1', 'R2']);
-    assert.deepEqual(inputs.decided, { openDecisions: DECISIONS, e2eCoverage: 'no — the operator chose unit tests alone' });
-    assert.deepEqual(inputs.disclose, {
-      predates: false,
-      lines: [
-        'S1: the pull spec stops asserting a platform it never chose',
-        'S2: a default pull now sends linux/<desktop arch> instead of leaving the platform to the engine',
-        'the Build page is untouched',
-      ],
-      others: 0,
-    });
-    assert.equal(inputs.tests.predates, false);
-    assert.deepEqual(
-      inputs.tests.tasks.map((task) => [task.id, task.cases, task.file]),
-      [
-        ['T1', 1, join(issueDir(home, ISSUE), 'tasks', 'T1.md')],
-        ['T2', 1, join(issueDir(home, ISSUE), 'tasks', 'T2.md')],
-      ],
-    );
-  });
-
-  test('a pull request: the tests of the tasks that own its files, and the lines that name its slice or none', async () => {
-    const inputs = await reviewInputs(ISSUE, { home, slice: 2, files: [VERSION] });
-
-    assert.deepEqual(inputs.tests.tasks.map((task) => task.id), ['T2']);
-    assert.deepEqual(inputs.disclose, {
-      predates: false,
-      lines: ['S2: a default pull now sends linux/<desktop arch> instead of leaving the platform to the engine', 'the Build page is untouched'],
-      others: 1,
-    });
-
-    const single = await reviewInputs(ISSUE, { home, files: [OPTIONS, VERSION] });
-    assert.deepEqual(single.tests.tasks.map((task) => task.id), ['T1', 'T2']);
-    assert.equal(single.disclose.lines.length, 3, 'a single pull request discloses every line');
-
-    const untouched = await reviewInputs(ISSUE, { home, files: ['README.md'] });
-    assert.deepEqual(untouched.tests.tasks, [], 'no task with code owns a file of this pull request');
-  });
-
-  test('the preflight check reads the same lines for a slice', async () => {
+describe('what a pull request body owes from the plan', () => {
+  test('a slice: the lines that name it or name none, and a count of the rest', async () => {
     assert.deepEqual(await disclosures(ISSUE, { home, slice: 1 }), {
       plan: { path: join(issueDir(home, ISSUE), 'plan.md'), exists: true },
       predates: false,
       lines: ['S1: the pull spec stops asserting a platform it never chose', 'the Build page is untouched'],
       others: 1,
     });
+    assert.deepEqual((await disclosures(ISSUE, { home, slice: 2 })).lines, [
+      'S2: a default pull now sends linux/<desktop arch> instead of leaving the platform to the engine',
+      'the Build page is untouched',
+    ]);
   });
 
-  test('a plan written before the answer sections still says what it decided, and lists nothing to disclose', async () => {
+  test('a single pull request discloses every line', async () => {
+    assert.equal((await disclosures(ISSUE, { home, slice: null })).lines.length, 3);
+  });
+
+  test('a plan written before the answer sections lists nothing to disclose, and says it predates them', async () => {
     const old = ISSUE + 1;
     await writePlan(old, { predates: true });
-
-    const inputs = await reviewInputs(old, { home });
-    assert.deepEqual(inputs.decided, { openDecisions: DECISIONS, e2eCoverage: 'no — the operator chose unit tests alone' });
-    assert.deepEqual(inputs.disclose, { predates: true, lines: [], others: 0 });
-    assert.equal(inputs.tests.predates, true);
-    assert.equal((await disclosures(old, { home, slice: 2 })).predates, true);
+    assert.deepEqual(await disclosures(old, { home, slice: 2 }), {
+      plan: { path: join(issueDir(home, old), 'plan.md'), exists: true },
+      predates: true,
+      lines: [],
+      others: 0,
+    });
   });
 
-  test('with no plan, nothing was decided and nothing is to disclose', async () => {
+  test('with no plan, nothing is to disclose', async () => {
     const none = ISSUE + 2;
-    const inputs = await reviewInputs(none, { home });
-
-    assert.deepEqual(inputs.plan, { path: join(issueDir(home, none), 'plan.md'), exists: false, requirements: [] });
-    assert.equal(inputs.decided, null);
-    assert.equal(inputs.disclose, null);
-    assert.deepEqual(inputs.tests, { predates: true, tasks: [] });
     assert.deepEqual(await disclosures(none, { home, slice: null }), {
       plan: { path: join(issueDir(home, none), 'plan.md'), exists: false },
       predates: false,
       lines: [],
       others: 0,
     });
-  });
-
-  test("the quickfix route's tests are the ## Tests of issue.md", async () => {
-    const quick = ISSUE + 3;
-    const path = join(issueDir(home, quick), 'issue.md');
-    await mkdir(issueDir(home, quick), { recursive: true });
-
-    await writeFile(path, '# ISSUE 4304: a fix\n\n## Verdict\nquickfix\n');
-    assert.deepEqual((await reviewInputs(quick, { home })).issueTests, { path, listed: false, cases: 0 });
-
-    await writeFile(
-      path,
-      '# ISSUE 4304: a fix\n\n## Verdict\nquickfix\n\n## Tests\n| Case | When | Asserts | Fails without the fix because |\n|---|---|---|---|\n| a | b | c | d |\n| e | f | g | h |\n',
-    );
-    assert.deepEqual((await reviewInputs(quick, { home })).issueTests, { path, listed: true, cases: 2 });
   });
 });

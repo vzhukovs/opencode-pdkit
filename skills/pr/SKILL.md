@@ -9,6 +9,14 @@ model: claude-agent/sonnet#medium
 The only command in this plugin that writes to someone else's repository.
 Order matters and is not negotiable.
 
+**It changes no code.** The code a pull request carries was written in
+`/pd:exec`, reviewed there by upstream's own review skill — the one a
+maintainer runs on every pull request — and read again by the audit. This
+command cuts the branch, writes the title and the body, has the same skill
+read exactly what is about to be published, and publishes. A finding about the
+code sends the work back to `/pd:exec`; only the text this command writes is
+fixed here.
+
 ## Sliced or single
 
 `pdkit slice show --issue <n>` says which this is.
@@ -42,7 +50,8 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
 ## Steps
 
 1. **Branch.** `pdkit branch create --issue <n> --slug <slug>`. Idempotent —
-   re-running after a preflight failure is the normal case.
+   re-running after a preflight failure, or after a round of fixes in
+   `/pd:exec`, is the normal case.
 
 2. **Squash.** `git reset --soft <base> && git commit`. Never `rebase -i`: the
    husky `commit-msg` hook appends `Signed-off-by` to a message that already
@@ -60,10 +69,12 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    the components this pull request changes and the screenshots the
    validation took.
 
-   `maintainer-rules` fails on a rule from
-   `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md` that has no
-   exception. The code changes; there is no way to wave a hit through. Its
-   warnings are rules with a condition of their own, and step 5 rules on each.
+   `maintainer-rules` fails on one of upstream's rules that a grep can see
+   and that has no exception. That is code the earlier phases let through:
+   it goes back to `/pd:exec` as a round of fixes, as a finding about the code
+   does in step 5, and there is no way to wave a hit through. Its warnings are
+   rules with a condition of their own, and the review in step 5 rules on
+   each.
 
    On a slice this also reads the stored verification, and fails if the branch
    has drifted from what was verified. Re-verify rather than arguing with it:
@@ -72,7 +83,7 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
 
 4. **Body.** `pdkit render prBody --issue <n> --values <f> --strip-comments`.
    Write it to a file with `--path <file>`: it lands under
-   `$PDKIT_HOME/issues/<n>/`, where the axes of step 5 can read it. The four
+   `$PDKIT_HOME/issues/<n>/`, where the review of step 5 can read it. The four
    upstream headings are not ours to rearrange — a podman-desktop reviewer
    scans for their own.
 
@@ -119,9 +130,12 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
      behavior that changes without being asked for, a duplication kept on
      purpose, a decision the person made — and a reviewer who is not told
      asks, and the person answers on the pull request what was settled before
-     any code. The plan's other decisions stay in the plan; the self-review
-     gets them from `target`. Not the review history, not residual risks, not
-     behavior nuance nobody can act on.
+     any code. A maintainer's review reads the body and nothing of the plan, so
+     a question the review of the branch asked in `/pd:exec`
+     (`pdkit self-review show --issue <n> --whole` lists them) is answered
+     here too, when the plan settled it. The plan's other decisions stay in
+     the plan. Not the review history, not residual risks, not behavior
+     nuance nobody can act on.
    - `Screenshot / video of UI`: when `ui-evidence` lists components this pull
      request changes, show the change. The screenshots the validation took are
      listed with their files; nothing in the plugin can upload an image, so ask
@@ -135,103 +149,85 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
      visible changed, `n/a — <why>`.
 
    Then `pdkit preflight <n> --body-only --body <file>`, before step 5: every
-   check but `self-review` is green before the axes read the body — that one
-   waits for the record step 5 writes — and the links of the screenshots are
-   in. A body changed after the review is recorded is a body the axes read
-   again.
+   check but `self-review` is green before the review reads the body — that
+   one waits for the record step 5 writes — and the links of the screenshots
+   are in. A body changed after the review is recorded is a body the review
+   reads again.
 
-5. **Self-review: upstream's review agent, run by us first.** Every pull
-   request upstream is read by a review agent built from the maintainer's
-   rules. It reads the title and the body first, then every changed file,
-   section by section. Run the same reading now, on exactly what is about to
-   be published:
+5. **Upstream's review of the pull request: read, never fixed here.** A
+   maintainer runs `review-podman-desktop` on this pull request: the title and
+   the body first, then every changed file, against upstream's rules. The code
+   was reviewed by the same skill before `/pd:exec` ended, and the audit read
+   it again; this step runs it once more, on exactly what is about to be
+   published — this commit, this title, this body — and changes no code,
+   whatever it says.
 
    ```
-   pdkit self-review target --issue <n> [--slice <i>]
+   pdkit self-review target --issue <n> [--slice <i>] --title "<title>" --body <file>
    ```
 
-   It prints the diff, the commit that preflight will check, the triage record
-   and what the plan decided — its `## Open decisions` and `e2e coverage`,
-   quoted, the lines of `## Body must disclose` for this pull request, and the
-   tests each of its tasks owes, or on the quickfix route the `## Tests` of
-   `issue.md` — and starts a round. Before the round it runs
-   `maintainer-rules` on that commit and refuses one the grep fails: what a
-   grep sees is fixed before any axis reads the code, by an implementer, as
-   an `issue:` is below. A warning is a rule with a condition of its own;
-   `target` prints its lines for the axes. Then:
+   It prints where the skill is and which version, the diff of this pull
+   request and its commits, the title and the body file, what ran locally,
+   and where to save the review, and starts a round. Before the round it runs
+   `maintainer-rules` on that commit and refuses one the grep fails: code the
+   earlier phases let through, which goes back to `/pd:exec` like a finding
+   about the code below. A warning is a rule with a condition of its own;
+   `target` prints its lines, and the review rules on them. Then:
 
-   - the four `pd-review-*` axes, in parallel. Each gets what `target`
-     printed, as it printed it — the diff command, the changed files, the
-     grep's warnings, the triage record, `issue.md`, not the issue on GitHub:
-     its `[operator]` lines and `Not in this PR` are the scope this pull
-     request was cut to — and what the plan decided: a question it answers was
-     answered while planning, and a row of `## Tests` is a test this pull
-     request owes. With them go the title and the body file, and the word that
-     this is our own pull request before publishing, so there are no threads.
-     Together they cover all twelve sections of the rules;
-   - wait for all four axis reports, then `pd-review-synth` on the four
-     reports and the same output of `target`. It calibrates as the
-     maintainer's agent does and ends with the findings as JSON;
-   - `pdkit self-review record --issue <n> [--slice <i>] --findings <f.json>
-     --body <file>`.
+   - one `pd-upstream-review`, given what `target` printed, as it printed it,
+     and nothing else — not the plan, not the triage record, not this
+     session's account. A maintainer's run has none of them;
+   - its comment saved whole to the file `target` named on its `save:` line;
+   - `pdkit self-review record --issue <n> [--slice <i>] --report <that file>
+     --body <file> --title "<title>"`. It refuses a review whose counts
+     disagree with its bullets, and counts what is open about the code apart
+     from what is open about the title, the body and the commits.
 
-   Then act on what was found. **Arguing is not one of the options:**
+   Then act on the verdict. **Arguing is not one of the options:**
 
-   - `issue:` on code this branch wrote: the code changes, and a
-     `pd-implementer` changes it, not this session. It reads the maintainer's
-     rules whole before it writes, and this session's context is what every
-     later turn pays for. Its brief is "A finding to fix" in
-     `${CLAUDE_PLUGIN_ROOT}/agents/pd-implementer.md`: the finding as
-     recorded, the files it may touch and the tests they answer to. On a
-     slice, the fix goes on the working branch the slices are cut from, under
-     the task that owns the file, which `pdkit self-review record` names:
-     `pdkit task start` for that task, the implementer, `pdkit receipt
-     write`, the commit, `pdkit task stop`. Then verify the slice again
-     (`/pd:slice`), rebuild its branch with `pdkit slice materialize
-     --force`, and go back to step 3. On a single pull request — the quickfix
-     route, which has no tasks — give the implementer the finding's file and
-     its spec and the `## Tests` of `issue.md`; nothing holds it to those
-     files but your look at `git status` afterwards. Then squash again
-     (step 2) and go back to step 3. Either way the commit has changed, so
-     pass one, the review and the record all run again;
-   - `nit:` on code this branch wrote: it does not hold the push — upstream's
-     agent accepts a pull request with nits. Fix one only in a commit an
-     `issue:` makes anyway, never in a round of its own: each round reads the
-     code fresh, and the code written for a nit is where the next round finds
-     its own. The rest stay in the record, and step 7 shows them;
-   - an `issue:` about the title or the body: fix the text, then review and
-     record again. The body is part of what was reviewed. A `nit:` about them
-     is a nit like any other;
-   - `question:`: answer it in `Notes for reviewers` or by changing the code,
-     through an implementer as for an `issue:`, and put the answer in the
-     finding's `answer` field when recording;
-   - `nit:` marked pre-existing: leave it. Fixing it here is the drive-by
-     change that section 1 rejects;
-   - a finding that looks wrong goes back to the axis that raised it, as a
-     question with the code that answers it. If the axis keeps it, it is
-     fixed.
+   - **Nothing open** — `✅ Accepted`, `✅ Accepted with nits` or `⚠️ Needs
+     human check`: go on to step 6. A `question:` is answered in the body when
+     the body can answer it — in `Notes for reviewers`, in the reviewer's
+     words — and that is a new body, so the review reads it again: the same
+     commit, the same round. What the review lists as not verified goes to
+     the person in step 7, and the platforms that were checked go in `Notes
+     for reviewers`. A `nit:` stays in the record; step 7 shows it.
+   - **Open, about the title, the body or the commit messages** — a finding
+     that names no file of the diff. This command writes those, so it fixes
+     them: the body file; the title; a commit subject, with `pdkit slice
+     materialize --issue <n> --slice <i> --subject "<…>" --force`, or the
+     squash of step 2 again. Then step 3 if the commit changed, and this step
+     again.
+   - **Open, about the code** — a finding on a file of the diff, or a
+     Rejected verdict for what the code does: **stop.** Every change is made in
+     `/pd:exec`, by an implementer under the task that owns the file, and the
+     review of a pull request is the last check before a push, not a place to
+     write code. Do not start an implementer, and do not edit a file. Tell the
+     person what the review found, with the task `record` named for each, and
+     the next command: `/pd:exec <n>`, a round of fixes, in a new session —
+     after it, the slice verified again and this command from step 1. On the
+     quickfix route, which has no tasks, the round of fixes is
+     `/pd:quickfix <n>`.
+   - a `nit:` marked pre-existing, or any nit: leave it. Fixing one here is a
+     code change, and an unasked one is the drive-by change upstream's rules
+     reject.
+   - a finding that looks wrong: say so to the person, with the code that
+     answers it. A new round on the same commit reads it again; if the review
+     keeps it, it stands, and it is fixed in `/pd:exec`. Arguing it away here
+     is how it comes back on the pull request, from a maintainer.
 
-   This session writes no code. The implementer writes the fix the way it
-   writes a task, comments included: a finding is answered in the code, not
-   by a comment beside it, and `maintainer-rules` refuses such a comment
-   before the next round.
-
-   **Never edit the findings to make the record clean.** The record is what
-   the review said. The `self-review` check in pass two fails unless that
-   record is for this commit and this body, with no `issue:` and no unanswered
-   `question:` open. A green pass two therefore means the review found nothing
-   upstream's agent would reject the pull request for, on what is about to be
-   pushed.
+   **Never edit the review to make the record clean.** The record is what the
+   review said. The `self-review` check in pass two fails unless that record
+   is for this commit and this body, by upstream's skill, with nothing open.
+   A green pass two therefore means the skill a maintainer runs found nothing
+   it would reject the pull request for, on what is about to be pushed.
 
    **The rounds end.** A round starts when `pdkit self-review target` hands
-   the axes a commit, recorded or not, and the rounds count until a review
-   leaves nothing open. Record every round before you change anything for it.
-   The implementer's fix is the next commit, and so the next round.
-   At `review.self_review_rounds` — three by default — the next round is
-   refused: another one costs what the last one did, and finds fault with the
-   code the last one wrote. Stop there and ask the person. Show what is still open and how the diff grew since the first
-   round; whether to go on, to escalate a quickfix (`pdkit issue escalate
-   <n>`) or to stop is theirs to decide, and going on is theirs to word:
+   the review a commit, recorded or not, and the rounds count until a review
+   leaves nothing open. At `review.self_review_rounds` — three by default —
+   the next round is refused: stop and ask the person. Show what is still
+   open; whether to go on, to go back to `/pd:exec`, or to stop is theirs to
+   decide, and going on is theirs to word:
 
    ```
    pdkit self-review continue --issue <n> [--slice <i>] --reason "<what is different this time>"
@@ -247,10 +243,12 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    human reads the thing being published, and a summary defeats that as
    thoroughly as no gate at all.
 
-   Then the nits the review left, as `pdkit self-review show --issue <n>
-   [--slice <i>]` lists them. They do not hold the push; upstream's agent may
-   still raise them. Fixing one first is the person's call, and it is a new
-   commit, so a new round.
+   Then the review as recorded, `pdkit self-review show --issue <n>
+   [--slice <i>]`: the verdict a maintainer's run of the same skill is most
+   likely to reach, the nits it left, and what it says a human has to check.
+   The nits do not hold the push; a maintainer's run may raise them again.
+   Fixing one first is the person's call, and it is a code change: a round of
+   fixes in `/pd:exec`, then this command from step 1.
 
 8. **Wait for explicit confirmation in this same turn.** Not implied by an
    earlier "go ahead", not carried from another slice. Confirmation for slice

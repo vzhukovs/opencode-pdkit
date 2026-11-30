@@ -14,6 +14,18 @@
 ## Owns
 {{ownedFiles}}
 
+## Rules
+<!-- The sections of upstream's review rules this task answers to — the
+     rules.md of review-podman-desktop, which `pdkit rules path` prints — one
+     line each, `- §n <what the design does about it>`. At least every
+     section `pdkit rules for <the files it owns>` names: `pdkit plan check`
+     refuses a list that leaves one out. Where the plan decided how the task
+     keeps a rule — how a behavior is tested (§2), where state and logic live
+     (§3), how an error is handled (§4), how main-process code is structured
+     (§6) — the line says so; the implementer reads these sections twice and
+     reports on each. -->
+{{rules}}
+
 ## Done when
 ```bash
 {{command}}

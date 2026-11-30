@@ -197,8 +197,8 @@ directory named `test-resources` matches the global `ignores` entry
 `**/test-resources`: eslint reports it as ignored and exits 0.
 
 **Why it matters:** no edit to the file makes it pass, and the ways around it
-are a disable comment the maintainer's rules forbid (section 4 of
-`maintainer-rules.md`) or a change to a shared config.
+are a disable comment upstream's review rules forbid (section 4 of their
+`rules.md`) or a change to a shared config.
 
 **Caught by:** nothing mechanical. `/pd:plan` gives this file to its scouts,
 and `pd-plan-critic` reads it.

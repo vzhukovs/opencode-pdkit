@@ -22,7 +22,7 @@ Start from the over-engineering checklist in `${CLAUDE_PLUGIN_ROOT}/knowledge/re
 
 The question no other phase asks: **is this task necessary at all, and does something already do it?** podman-desktop is large, utilities get duplicated between `packages/main` and `packages/renderer`, and reviewers push back on it. Catching that here costs a conversation; catching it in review costs a rewrite.
 
-Then the maintainer's rules: sections 1 to 10 of `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md`, the ones `/pd:plan` is written by. Upstream's review agent applies them to every PR, so a plan that breaks one is a plan for a rejected PR. In practice:
+Then upstream's rules: the `rules.md` your brief names under "Upstream's review rules", with the calibration in the `procedure.md` beside it. They are the rules of upstream's own review skill, which a maintainer runs on every pull request, read from the base branch; sections 1 to 10 are the ones `/pd:plan` is written by. A verdict of Request changes holds a pull request until a later run approves, so a plan that breaks one is a plan for a pull request that waits. If the brief says the rules could not be read, say so at the top of your report and leave the column `?`: a review of the plan against rules from memory is not one. In practice:
 - a task that edits existing assertions together with the implementation they test;
 - a prerequisite refactor (making a class injectable, extracting `init()`) planned in the same slice as the change that needs it;
 - a drive-by rename or move riding along with the fix;
@@ -70,7 +70,7 @@ Your report ends with the table your brief prints, a row per task in your scope.
 - **Environment modes** — the modes of the component the task touches.
 - **Duplication** — whether something already does it, in the repository or elsewhere in the plan.
 - **Tests** — the task's `## Tests` against the paragraph on tests above; `—` for a task that owns no code.
-- **Maintainer's rules** — the design the task settles, against sections 1 to 10.
+- **Maintainer's rules** — the design the task settles, against sections 1 to 10 of upstream's rules; and its `Rules` line, which names at least every section `pdkit plan check` says its files lie in.
 
 `✓` you made the check on that task, `—` it does not apply to that task, `?` you did not make it. In a delta round the rows are the changed tasks, and a check the change cannot reach is `—`. On an axis, the columns outside it stay `?`: another critic fills them. A `?` is an honest answer and becomes an open item in the merged report; a `✓` over something you did not read hides a hole from everyone after you.
 

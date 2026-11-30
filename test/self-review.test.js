@@ -20,14 +20,15 @@
 // Tests for lib/self-review.js and the `self-review` preflight check.
 //
 // The question every test here asks: can a review of something other than
-// what is being published, or a review with an open finding, let the push
-// through? The record ties a review to a commit and a body; the check refuses
-// on any mismatch and on anything still open.
+// what is being published, a review that is not upstream's skill, or a review
+// that left something open let the push through? The record ties upstream's
+// verdict to a commit and a body; the check refuses on any mismatch and on
+// anything still open.
 //
-// And the second one: does the loop end? Open is what upstream's agent rejects
-// a pull request for, so a review that leaves only nits is done, and a review
-// that keeps finding something stops after a set number of commits until a
-// person says why another one will differ.
+// And the second one: does the loop end? Open is what upstream's verdict table
+// rejects a pull request for, so a review that leaves only nits and questions
+// is done, and a review that keeps finding something stops after a set number
+// of commits until a person says why another one will differ.
 
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,9 +39,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import { parse } from '../lib/agent-review.js';
 import { append as appendJournal, read as readJournal } from '../lib/journal.js';
 import { run as check } from '../lib/preflight/checks/self-review.js';
 import * as selfReview from '../lib/self-review.js';
+import { skillReport, skillReview } from './helpers/audit-review.js';
 
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
 const exec = promisify(execFile);
@@ -51,9 +54,12 @@ const OTHER = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
 const FOURTH = 'd'.repeat(40);
 const BODY = '### What does this PR do?\n\nFixes the thing.\n';
-const AXES = [...selfReview.AXES];
+const SKILL = { ref: 'upstream/main', tree: 'f'.repeat(40), commit: '1'.repeat(40) };
 /** What maintainer-rules says of a commit no rule a grep sees is broken in. */
 const GREEN = { status: 'pass', summary: 'none of the greppable maintainer rules hit' };
+
+/** One open blocker, as the comment format writes it. */
+const BLOCKER = '`a.spec.ts:12` — issue: vi.spyOn on the class under test';
 
 let home;
 
@@ -69,13 +75,32 @@ after(async () => {
 /** The context the check reads, with the commit and body under check. */
 const context = (overrides = {}) => ({ issue: ISSUE, slice: undefined, headSha: SHA, prBody: BODY, home, ...overrides });
 
-const record = (overrides = {}) => selfReview.record({ issue: ISSUE, sha: SHA, body: BODY, axes: AXES, findings: [], home, ...overrides });
+/**
+ * Record a review of the single pull request. `review` is what the review
+ * says, in the helper's words; the rest overrides the record's input.
+ */
+const record = ({ review = {}, ...overrides } = {}) =>
+  selfReview.record({ issue: ISSUE, sha: SHA, body: BODY, report: skillReport(review), skill: SKILL, home, ...overrides });
 
 describe('the record', () => {
-  test('refuses a review that did not run all four axes', async () => {
-    const result = await record({ axes: ['architecture', 'tests'] });
-    assert.equal(result.ok, false);
-    assert.match(result.error, /api-compat, product/);
+  test('keeps the verdict, the counts, the findings, the version of the skill and the review itself', async () => {
+    const result = await record({ review: { findings: [BLOCKER, '`a.ts:3` — nit: a name (pre-existing)', 'question: why amd64? (outside the rule set)'] } });
+    assert.equal(result.ok, true, result.error);
+
+    const entry = selfReview.entryFor(await selfReview.read(ISSUE, { home }), undefined);
+    assert.equal(entry.verdict, 'rejected');
+    assert.equal(entry.reviewer, 'review-podman-desktop');
+    assert.deepEqual(entry.skill, SKILL);
+    assert.deepEqual(entry.counts, { blockers: 1, nits: 1, questions: 1, filesReviewed: 1, filesTotal: 1 });
+    assert.deepEqual(
+      entry.findings.map((finding) => [finding.label, finding.path, finding.line, finding.preExisting, finding.outside]),
+      [
+        ['issue', 'a.spec.ts', 12, false, false],
+        ['nit', 'a.ts', 3, true, false],
+        ['question', null, null, false, true],
+      ],
+    );
+    assert.match(entry.report, /^## Review: ❌ Rejected/);
   });
 
   test('refuses a body nobody could have read, and a sha that is not one', async () => {
@@ -83,17 +108,32 @@ describe('the record', () => {
     assert.equal((await record({ sha: 'HEAD' })).ok, false);
   });
 
-  test('refuses a finding with no label, no text, or a section outside 1–12', async () => {
-    assert.equal((await record({ findings: [{ label: 'blocker', text: 'x' }] })).ok, false);
-    assert.equal((await record({ findings: [{ label: 'issue', text: '' }] })).ok, false);
-    assert.equal((await record({ findings: [{ label: 'issue', text: 'x', section: 13 }] })).ok, false);
-    assert.equal((await record({ findings: 'none' })).ok, false);
+  // Read without the strict reading, as a review handed straight to the
+  // record would be: the record holds the same line the command does.
+  const unchecked = (options) => parse(skillReview(options)).report;
+
+  test('refuses a review that disagrees with itself: a blocker uncounted, or a blocker under an accepting verdict', async () => {
+    const uncounted = await record({ report: unchecked({ findings: [BLOCKER], counts: { blockers: 0, nits: 0, questions: 0 }, verdict: '❌ Rejected — 0' }) });
+    assert.equal(uncounted.ok, false);
+    assert.match(uncounted.error, /counts 0 blockers and lists 1 `issue:` finding/);
+
+    const accepting = await record({ report: unchecked({ findings: [BLOCKER], verdict: '✅ Accepted — nothing to report' }) });
+    assert.equal(accepting.ok, false);
+    assert.match(accepting.error, /its verdict is "✅ Accepted — nothing to report", where a blocker rejects/);
+  });
+
+  test('refuses the interactive format, which carries no counts to hold the findings to', async () => {
+    const interactive = parse('agent review:\n\n> **Verdict:** Approve\n>\n> Nothing to report.\n');
+    assert.equal(interactive.ok, true);
+    const result = await selfReview.record({ issue: ISSUE, sha: SHA, body: BODY, report: interactive.report, home });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /comment format/);
   });
 
   test('keeps one entry per pull request, the latest one', async () => {
-    await record({ findings: [{ label: 'issue', text: 'first' }] });
+    await record({ review: { findings: [BLOCKER] } });
     await record({ sha: OTHER });
-    await record({ slice: 2, findings: [{ label: 'nit', text: 'sliced' }] });
+    await record({ slice: 2, review: { findings: ['nit: sliced'] } });
 
     const stored = await selfReview.read(ISSUE, { home });
     assert.equal(selfReview.entryFor(stored, undefined).sha, OTHER);
@@ -104,36 +144,26 @@ describe('the record', () => {
     assert.deepEqual(Object.keys(raw.entries).sort(), ['single', 'slice-2']);
   });
 
-  test('what stays open: every issue and a question with no answer, what upstream rejects for', async () => {
+  test('what stays open: every issue, what upstream rejects for — not a nit, not a question', async () => {
     const result = await record({
-      findings: [
-        { label: 'issue', text: 'blocks', section: 2 },
-        { label: 'issue', text: 'blocks even when old', preExisting: true },
-        { label: 'nit', text: 'new code', section: 4 },
-        { label: 'nit', text: 'old code', preExisting: true },
-        { label: 'question', text: 'why?' },
-        { label: 'question', text: 'answered', answer: 'Notes for reviewers says why' },
-      ],
+      review: {
+        findings: ['`a.ts:1` — issue: blocks', '`b.ts:2` — issue: blocks even when old (pre-existing)', '`a.ts:3` — nit: new code', 'question: why?'],
+      },
     });
 
     assert.equal(result.ok, true);
     assert.deepEqual(
       result.unresolved.map((finding) => finding.text),
-      ['blocks', 'blocks even when old', 'why?'],
+      ['blocks', 'blocks even when old (pre-existing)'],
     );
   });
 
-  test('a nit on new code is not open, and the record keeps it as the review said it', async () => {
-    const result = await record({ findings: [{ label: 'nit', text: 'name the helper after its role', path: 'a.ts', line: 3, section: 10 }] });
+  test('a Rejected verdict with no blocker listed stands as one open finding, saying so', async () => {
+    const result = await record({ review: { verdict: '❌ Rejected — CI is red', counts: { blockers: 0, nits: 0, questions: 0 }, scope: 'matches' } });
 
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.unresolved, []);
-
-    const entry = selfReview.entryFor(await selfReview.read(ISSUE, { home }), undefined);
-    assert.deepEqual(
-      entry.findings.map((finding) => [finding.label, finding.text, finding.preExisting]),
-      [['nit', 'name the helper after its role', false]],
-    );
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.unresolved.length, 1);
+    assert.match(result.unresolved[0].text, /the verdict is ❌ Rejected — CI is red with no blocker listed; its scope check says: matches/);
   });
 
   test('the body digest ignores what GitHub does to line endings and trailing space', () => {
@@ -149,11 +179,24 @@ describe('the self-review check', () => {
     assert.equal(result.waitingFor, 'body');
   });
 
-  test('fails when no review was recorded', async () => {
+  test('fails when no review was recorded, and names the review to run', async () => {
     const result = await check(context());
     assert.equal(result.status, 'fail');
     assert.equal(result.blocking, true);
-    assert.match(result.summary, /no self-review is recorded/);
+    assert.match(result.summary, /no review by upstream's skill is recorded/);
+    assert.match(result.remedy, /pd-upstream-review/);
+  });
+
+  test('fails on a review recorded before upstream\'s skill was the reviewer', async () => {
+    const dir = join(home, 'issues', String(ISSUE));
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    await mkdir(dir, { recursive: true });
+    const old = { sha: SHA, bodyDigest: selfReview.bodyDigest(BODY), axes: ['architecture', 'api-compat', 'tests', 'product'], findings: [], recordedAt: '2026-11-20T00:00:00.000Z' };
+    await writeFile(join(dir, 'self-review.json'), `${JSON.stringify({ issue: ISSUE, entries: { single: old } })}\n`);
+
+    const result = await check(context());
+    assert.equal(result.status, 'fail');
+    assert.match(result.summary, /predates pd-upstream-review/);
   });
 
   test('fails when the review read another commit', async () => {
@@ -170,11 +213,13 @@ describe('the self-review check', () => {
     assert.match(result.summary, /body changed/);
   });
 
-  test('fails on an open finding and lists it with its section', async () => {
-    await record({ findings: [{ label: 'issue', text: 'vi.spyOn on the class under test', path: 'a.spec.ts', line: 12, section: 2 }] });
+  test('fails on an open finding, lists it, and sends code to /pd:exec', async () => {
+    await record({ review: { findings: [BLOCKER] } });
     const result = await check(context());
     assert.equal(result.status, 'fail');
-    assert.match(result.output, /a\.spec\.ts:12 — issue: vi\.spyOn on the class under test \(§2\)/);
+    assert.match(result.summary, /❌ Rejected — 1 blocker\(s\) on aaaaaaaa: 1 finding\(s\) open/);
+    assert.match(result.output, /a\.spec\.ts:12 — issue: vi\.spyOn on the class under test/);
+    assert.match(result.remedy, /goes back to \/pd:exec 7001, since \/pd:pr changes no code/);
   });
 
   test('reads the entry of the slice under check, not another one', async () => {
@@ -184,38 +229,31 @@ describe('the self-review check', () => {
   });
 
   test('passes a clean review of this commit and this body', async () => {
-    await record({ findings: [{ label: 'nit', text: 'old', preExisting: true }] });
+    await record({ review: { findings: ['`a.ts:1` — nit: old (pre-existing)'] } });
     const result = await check(context({ prBody: BODY.replace(/\n/g, '\r\n') }));
     assert.equal(result.status, 'pass');
-    assert.match(result.summary, /no issue, no unanswered question; 1 nit\(s\) left, 1 of them pre-existing/);
+    assert.match(result.summary, /no issue; 1 nit\(s\) left, 1 of them pre-existing/);
   });
 
-  test('passes a review that left only nits on new code, and counts them rather than calling it clean', async () => {
-    await record({
-      findings: [
-        { label: 'nit', text: 'test title reads awkwardly', path: 'a.spec.ts', line: 9, section: 2 },
-        { label: 'nit', text: 'readonly array', path: 'a.ts', line: 3 },
-        { label: 'question', text: 'intended?', answer: 'yes, Notes for reviewers says why' },
-      ],
-    });
+  test('passes a review that left only nits and questions, and counts them rather than calling it clean', async () => {
+    await record({ review: { findings: ['`a.spec.ts:9` — nit: test title reads awkwardly', '`a.ts:3` — nit: readonly array', 'question: intended?'] } });
     const result = await check(context());
 
     assert.equal(result.status, 'pass');
-    assert.match(result.summary, /no issue, no unanswered question; 2 nit\(s\) left, 1 answered question\(s\)/);
-    assert.doesNotMatch(result.summary, /nothing found/);
+    assert.match(result.summary, /^✅ Accepted with nits — some nits on aaaaaaaa: no issue; 2 nit\(s\) left, 1 question\(s\), which the body may answer$/);
   });
 
   test('names nothing found only when nothing was', async () => {
     await record();
     const result = await check(context());
     assert.equal(result.status, 'pass');
-    assert.match(result.summary, /four axes on aaaaaaaa, nothing found/);
+    assert.equal(result.summary, '✅ Accepted — nothing to report on aaaaaaaa, nothing found');
   });
 });
 
-describe('rounds of the self-review', () => {
+describe('rounds of the review', () => {
   /** A review of `sha` that left one issue open. */
-  const open = (sha, overrides = {}) => record({ sha, findings: [{ label: 'issue', text: `missing test on ${sha.slice(0, 4)}` }], ...overrides });
+  const open = (sha, overrides = {}) => record({ sha, review: { findings: [`\`a.ts:1\` — issue: missing test on ${sha.slice(0, 4)}`] }, ...overrides });
 
   test('counts the commits a review left something open on, and stops a review of the next one at three', async () => {
     assert.equal(selfReview.DEFAULT_ROUNDS, 3);
@@ -237,20 +275,20 @@ describe('rounds of the self-review', () => {
     assert.equal(stored.sha, THIRD, 'a refused round writes nothing');
   });
 
-  test('the same commit again is not another round: an answer or a new body is recorded at the limit', async () => {
+  test('the same commit again is not another round: a new body is recorded at the limit', async () => {
     await open(SHA);
     await open(OTHER);
     await open(THIRD);
 
-    const answered = await record({ sha: THIRD, body: `${BODY}\nNotes: why it holds.\n`, findings: [{ label: 'question', text: 'intended?', answer: 'yes' }] });
-    assert.equal(answered.ok, true);
-    assert.deepEqual(answered.unresolved, []);
+    const again = await record({ sha: THIRD, body: `${BODY}\nNotes: why it holds.\n`, review: { findings: ['question: intended?'] } });
+    assert.equal(again.ok, true);
+    assert.deepEqual(again.unresolved, []);
   });
 
   test('a review that leaves nothing open starts the count over', async () => {
     await open(SHA);
     await open(OTHER);
-    await record({ sha: THIRD, findings: [{ label: 'nit', text: 'only a nit' }] });
+    await record({ sha: THIRD, review: { findings: ['nit: only a nit'] } });
 
     const status = await selfReview.rounds({ issue: ISSUE, home });
     assert.equal(status.rounds, 0);
@@ -305,7 +343,7 @@ describe('rounds of the self-review', () => {
     assert.equal(selfReview.roundLimit({}), 3);
   });
 
-  test('a round starts where the axes start: three commits targeted and never recorded stop the fourth', async () => {
+  test('a round starts where the review starts: three commits targeted and never recorded stop the fourth', async () => {
     const start = (sha) => selfReview.startRound({ issue: ISSUE, sha, grep: GREEN, home });
 
     assert.equal((await start(SHA)).ok, true);
@@ -346,13 +384,13 @@ describe('rounds of the self-review', () => {
     await start(SHA);
     await start(OTHER);
     await start(THIRD);
-    await record({ sha: THIRD, findings: [{ label: 'nit', text: 'left' }] });
+    await record({ sha: THIRD, review: { findings: ['nit: left'] } });
 
     assert.equal((await selfReview.rounds({ issue: ISSUE, home })).rounds, 0);
     assert.equal((await start(FOURTH)).ok, true);
   });
 
-  test('the check says to stop and ask once the limit is reached, not to run the axes again', async () => {
+  test('the check says to stop and ask once the limit is reached, not to review again', async () => {
     await open(OTHER);
     await open(THIRD);
     await open(SHA);
@@ -363,20 +401,20 @@ describe('rounds of the self-review', () => {
     assert.match(result.remedy, /pdkit self-review continue --issue 7001 --reason "/);
   });
 
-  test('below the limit the check sends the axes round again', async () => {
+  test('below the limit the check says where each kind of finding is fixed', async () => {
     await open(SHA);
 
     const result = await check(context());
     assert.equal(result.status, 'fail');
-    assert.match(result.remedy, /run the axes on the new commit/);
+    assert.match(result.remedy, /fixed in \/pd:pr, which writes them/);
     assert.doesNotMatch(result.remedy, /stop and ask/i);
   });
 });
 
-// On a slice two rounds once started without preflight, and the axes spent one
-// of them finding `vi.spyOn` and `afterEach`, which maintainer-rules refuses on
-// a line of grep. A round now starts only on a commit that grep has read and
-// found no rule with no exception broken in.
+// On a slice two rounds once started without preflight, and the review spent
+// one of them finding `vi.spyOn` and `afterEach`, which maintainer-rules
+// refuses on a line of grep. A round now starts only on a commit that grep has
+// read and found no rule with no exception broken in.
 describe('the grep before a round', () => {
   const RED = { status: 'fail', summary: 'vi.spyOn ×1 (§2)' };
 
@@ -387,21 +425,21 @@ describe('the grep before a round', () => {
     assert.equal(refused.refused, 'grep');
     assert.equal(
       refused.error,
-      'maintainer-rules fails on aaaaaaaa: vi.spyOn ×1 (§2). What a grep sees is fixed before any axis reads the code, so no round has started',
+      'maintainer-rules fails on aaaaaaaa: vi.spyOn ×1 (§2). What a grep sees is fixed before the review reads the code, so no round has started',
     );
     assert.deepEqual(await readJournal({ issue: ISSUE }, { home }), []);
   });
 
-  test('a warning starts the round: rules with a condition of their own are the axes\' to judge', async () => {
+  test("a warning starts the round: rules with a condition of their own are the review's to judge", async () => {
     const started = await selfReview.startRound({ issue: ISSUE, sha: SHA, grep: { status: 'warn', summary: 'to judge: vi.hoisted ×1 (§2)' }, home });
 
     assert.equal(started.ok, true);
     assert.equal(started.rounds.rounds, 1);
   });
 
-  test('a round the grep has not read is refused, for the audit as well', async () => {
-    for (const audit of [false, true]) {
-      const refused = await selfReview.startRound({ issue: ISSUE, audit, sha: SHA, home });
+  test('a round the grep has not read is refused, for the whole branch as well', async () => {
+    for (const whole of [false, true]) {
+      const refused = await selfReview.startRound({ issue: ISSUE, whole, sha: SHA, home });
       assert.equal(refused.ok, false);
       assert.equal(refused.refused, 'grep');
       assert.match(refused.error, /^maintainer-rules has not run on aaaaaaaa, and a round starts only on a commit the grep has read$/);
@@ -436,17 +474,18 @@ describe('pdkit self-review, end to end', () => {
     }
   }
 
-  const open = (sha) => record({ sha, findings: [{ label: 'issue', text: 'missing test' }, { label: 'nit', text: 'title' }] });
+  const open = (sha) => record({ sha, review: { findings: ['`a.ts:1` — issue: missing test', 'nit: title'] } });
 
-  test('show says how many rounds left something open, and that the next one waits', async () => {
+  test('show gives the verdict, each finding and its state, and that the next round waits', async () => {
     await open(SHA);
     await open(OTHER);
     await open(THIRD);
 
     const shown = await pdkit('show', '--issue', String(ISSUE));
     assert.equal(shown.code, 0);
-    assert.match(shown.stdout, /\[open\] {2}issue: missing test/);
-    assert.match(shown.stdout, /\[not blocking\] {2}nit: title/);
+    assert.match(shown.stdout, /by review-podman-desktop, tree ffffffffffff: ❌ Rejected — 1 blocker\(s\) — 2 finding\(s\), 1 open/);
+    assert.match(shown.stdout, /\[open\] a\.ts:1 — issue: missing test/);
+    assert.match(shown.stdout, /\[not blocking\] nit: title/);
     assert.match(shown.stdout, /rounds since the last clean review: 3 of 3 — a review of another commit waits for a person/);
   });
 
@@ -467,17 +506,25 @@ describe('pdkit self-review, end to end', () => {
     assert.equal(status.rounds, 0);
     assert.equal(status.blocked, false);
   });
+
+  test('--whole and --slice are one or the other, and --whole takes no value', async () => {
+    const both = await pdkit('show', '--issue', String(ISSUE), '--whole', '--slice', '2');
+    assert.equal(both.code, 1);
+    assert.match(both.stderr, /one or the other/);
+  });
 });
 
-// The audit's review: the four axes read the whole branch once, before it is
-// cut into pull requests. There is no body yet, so none is asked for, and its
-// rounds are its own — a review of the branch never counts against a pull
-// request's limit, and a pull request's rounds never stop the audit.
-describe('the review of the whole branch, in the audit', () => {
-  const reviewed = (overrides = {}) => selfReview.record({ issue: ISSUE, audit: true, sha: SHA, axes: AXES, findings: [], home, ...overrides });
+// The review of the whole branch: upstream's skill reads it at the end of
+// /pd:exec, and again in /pd:audit, before it is cut into pull requests. There
+// is no body yet, so none is asked for, and its rounds are its own — a review
+// of the branch never counts against a pull request's limit, and a pull
+// request's rounds never stop the branch's.
+describe('the review of the whole branch', () => {
+  const reviewed = ({ review = {}, ...overrides } = {}) =>
+    selfReview.record({ issue: ISSUE, whole: true, sha: SHA, report: skillReport(review), home, ...overrides });
 
   test('is recorded with no body, under its own key', async () => {
-    const result = await reviewed({ findings: [{ label: 'issue', text: 'logic in the component', path: 'a.svelte', line: 4, section: 3 }] });
+    const result = await reviewed({ review: { findings: ['`a.svelte:4` — issue: logic in the component'] } });
     assert.equal(result.ok, true, result.error);
     assert.equal(result.unresolved.length, 1);
 
@@ -485,80 +532,72 @@ describe('the review of the whole branch, in the audit', () => {
     const entry = selfReview.entryFor(stored, undefined, true);
     assert.equal(entry.sha, SHA);
     assert.equal(entry.bodyDigest, null);
-    assert.equal(selfReview.entryFor(stored, undefined), null, 'the audit is not the single pull request');
+    assert.equal(selfReview.entryFor(stored, undefined), null, 'the branch is not the single pull request');
 
     const raw = JSON.parse(await readFile(join(home, 'issues', String(ISSUE), 'self-review.json'), 'utf8'));
-    assert.deepEqual(Object.keys(raw.entries), ['audit']);
+    assert.deepEqual(Object.keys(raw.entries), [selfReview.WHOLE_KEY]);
   });
 
-  test('refuses a body, which the self-review of each pull request reads instead', async () => {
+  test('refuses a body, which the review of each pull request reads instead', async () => {
     const result = await reviewed({ body: BODY });
     assert.equal(result.ok, false);
     assert.match(result.error, /reads no body/);
   });
 
   test('a pull request still needs its body', async () => {
-    const result = await selfReview.record({ issue: ISSUE, sha: SHA, axes: AXES, findings: [], home });
+    const result = await selfReview.record({ issue: ISSUE, sha: SHA, report: skillReport(), home });
     assert.equal(result.ok, false);
     assert.match(result.error, /the PR body is empty/);
   });
 
-  test('still needs all four axes', async () => {
-    const result = await reviewed({ axes: ['architecture'] });
-    assert.equal(result.ok, false);
-    assert.match(result.error, /axes not run: api-compat, tests, product/);
+  test('wholeOpen says what the review of the branch left open, and nothing before one is recorded', async () => {
+    assert.equal(await selfReview.wholeOpen(ISSUE, { home }), null);
+    await reviewed({ review: { findings: ['`a.ts:1` — issue: x'] } });
+    assert.deepEqual(await selfReview.wholeOpen(ISSUE, { home }), { open: 1, verdictText: '❌ Rejected — 1 blocker(s)', sha: SHA });
   });
 
   test('writes its own events to the journal', async () => {
-    await selfReview.startRound({ issue: ISSUE, audit: true, sha: SHA, grep: GREEN, home });
-    await reviewed({ findings: [{ label: 'issue', text: 'x' }] });
-    await selfReview.continueRounds({ issue: ISSUE, audit: true, reason: 'the plan was amended', home });
+    await selfReview.startRound({ issue: ISSUE, whole: true, sha: SHA, grep: GREEN, home });
+    await reviewed({ review: { findings: ['`a.ts:1` — issue: x'] } });
+    await selfReview.continueRounds({ issue: ISSUE, whole: true, reason: 'the plan was amended', home });
 
     const entries = await readJournal({ issue: ISSUE }, { home });
     assert.deepEqual(
       entries.map((entry) => [entry.event, entry.slice, entry.detail]),
       [
-        [selfReview.AUDIT_EVENTS.started, null, SHA.slice(0, 8)],
-        [selfReview.AUDIT_EVENTS.recorded, null, `${SHA.slice(0, 8)}: 1 finding(s), 1 unresolved`],
-        [selfReview.AUDIT_EVENTS.continued, null, 'the plan was amended'],
+        [selfReview.WHOLE_EVENTS.started, null, SHA.slice(0, 8)],
+        [selfReview.WHOLE_EVENTS.recorded, null, `${SHA.slice(0, 8)}: 1 finding(s), 1 unresolved`],
+        [selfReview.WHOLE_EVENTS.continued, null, 'the plan was amended'],
       ],
     );
-    assert.deepEqual(Object.values(selfReview.AUDIT_EVENTS), ['audit-review-target', 'audit-review', 'audit-review-continued']);
+    assert.deepEqual(Object.values(selfReview.WHOLE_EVENTS), ['audit-review-target', 'audit-review', 'audit-review-continued']);
   });
 
   test('counts its rounds apart from the pull requests, both ways', async () => {
-    for (const sha of [SHA, OTHER, THIRD]) await selfReview.startRound({ issue: ISSUE, audit: true, sha, grep: GREEN, home });
+    for (const sha of [SHA, OTHER, THIRD]) await selfReview.startRound({ issue: ISSUE, whole: true, sha, grep: GREEN, home });
 
-    const branch = await selfReview.rounds({ issue: ISSUE, audit: true, home });
+    const branch = await selfReview.rounds({ issue: ISSUE, whole: true, home });
     assert.deepEqual([branch.rounds, branch.blocked], [3, true]);
     const single = await selfReview.rounds({ issue: ISSUE, home });
-    assert.deepEqual([single.rounds, single.blocked], [0, false], 'the audit does not stop the pull request');
+    assert.deepEqual([single.rounds, single.blocked], [0, false], 'the branch does not stop the pull request');
 
     for (const sha of [SHA, OTHER, THIRD]) await selfReview.startRound({ issue: ISSUE, sha, grep: GREEN, home });
-    await selfReview.continueRounds({ issue: ISSUE, audit: true, reason: 'amended', home });
-    assert.equal((await selfReview.rounds({ issue: ISSUE, audit: true, home })).rounds, 0);
-    assert.equal((await selfReview.rounds({ issue: ISSUE, home })).rounds, 3, 'a sentence for the audit does not start the pull request over');
+    await selfReview.continueRounds({ issue: ISSUE, whole: true, reason: 'amended', home });
+    assert.equal((await selfReview.rounds({ issue: ISSUE, whole: true, home })).rounds, 0);
+    assert.equal((await selfReview.rounds({ issue: ISSUE, home })).rounds, 3, 'a sentence for the branch does not start the pull request over');
   });
 
-  test('stops at the limit, and says how to go on with --audit', async () => {
-    for (const sha of [SHA, OTHER, THIRD]) await reviewed({ sha, findings: [{ label: 'issue', text: 'x' }] });
+  test('stops at the limit, and says how to go on with --whole', async () => {
+    for (const sha of [SHA, OTHER, THIRD]) await reviewed({ sha, review: { findings: ['`a.ts:1` — issue: x'] } });
 
-    const refused = await selfReview.startRound({ issue: ISSUE, audit: true, sha: FOURTH, grep: GREEN, home });
+    const refused = await selfReview.startRound({ issue: ISSUE, whole: true, sha: FOURTH, grep: GREEN, home });
     assert.equal(refused.ok, false);
-    assert.match(refused.error, new RegExp(`pdkit self-review continue --issue ${ISSUE} --audit --reason "`));
+    assert.match(refused.error, new RegExp(`pdkit self-review continue --issue ${ISSUE} --whole --reason "`));
 
     const recorded = await reviewed({ sha: FOURTH });
     assert.equal(recorded.ok, false, 'a record of a fourth commit is refused as well');
 
-    assert.equal((await reviewed({ sha: THIRD, findings: [{ label: 'question', text: 'q', answer: 'plan.md:12 decides it' }] })).ok, true, 'the same commit again is the same round');
-  });
-
-  test('a file written before it existed reads as it did', async () => {
-    await record({ findings: [{ label: 'nit', text: 'old' }] });
-
-    const stored = await selfReview.read(ISSUE, { home });
-    assert.equal(selfReview.entryFor(stored, undefined, true), null);
-    assert.equal(selfReview.entryFor(stored, undefined).findings[0].text, 'old');
+    assert.equal((await reviewed({ sha: THIRD, review: { findings: ['question: q'] } })).ok, true, 'the same commit again is the same round');
   });
 
   test('is not what the self-review check of a pull request reads', async () => {
@@ -566,6 +605,12 @@ describe('the review of the whole branch, in the audit', () => {
 
     const result = await check(context());
     assert.equal(result.status, 'fail');
-    assert.match(result.summary, /no self-review is recorded for this pull request/);
+    assert.match(result.summary, /no review by upstream's skill is recorded for this pull request/);
+  });
+});
+
+describe('the helper the other suites record with', () => {
+  test('writes the comment format the skill writes, which the strict reading accepts', () => {
+    assert.match(skillReview(), /^## Review: ✅ Accepted — nothing to report\n\nReviewed commit `eeeeeee` · Blockers 0 · Nits 0 · Questions 0 · Files reviewed 1\/1/);
   });
 });
