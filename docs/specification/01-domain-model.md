@@ -169,6 +169,15 @@ Two states answer with a sentence rather than a command, and deliberately.
 `sliced` and `planned`-after-review wait on an approval that is a person's to
 give, and naming a skill there would name one that must not run yet.
 
+And the next command is not always the next phase. Code changes in one place —
+`/pd:exec`, or `/pd:quickfix` on its route — so while upstream's review of the
+branch, on record, leaves something open, `validated` and `quickfix` name that
+phase again rather than the audit or the preflight. From `pr-open` and
+`review-in-progress`, a maintainer's posted run of upstream's review that
+requested changes on the commit the pull request stands on names `/pd:pr-sync`
+for it. Both facts live outside the record; `lib/next-context.js` gathers them,
+and `nextStep()` stays a function of what it is handed.
+
 ## The approval is read, not typed
 
 `plan-approved` is what exec runs on and what the pull requests trace, and the
@@ -187,6 +196,23 @@ whose plan was not approved, or that has settled: `EXEC_ELIGIBLE` in
 `lib/state/machine.js`, `plan-approved` and every state after it up to review,
 where an amendment's tasks run. Until then a sentence in `/pd:exec` was all
 that kept exec off a `planned` issue.
+
+## `implemented` and `audited` are earned from upstream's review
+
+podman-desktop's maintainers run the review skill they keep in the repository,
+`review-podman-desktop`, on every pull request, and its verdict of Request
+changes holds a pull request until a later run approves. So the two moves that
+say the code is done are held to it, the way `preflight-green` is held to a
+real run: `implemented` and `audited` each read the review of the whole branch
+from `self-review.json`, and refuse until one by upstream's skill is recorded
+on the commit the branch stands on, with nothing open — no `issue:`, no
+Rejected verdict. A `nit:` or a `question:` stays in the record and does not
+hold either move. A review of an older commit proves nothing about this one.
+
+The record has no input through which "clean" can be typed: `pdkit self-review
+record` reads the review the skill wrote, refuses one whose counts disagree
+with its own bullets, and derives what is open from the bullets and the
+verdict.
 
 ## The hard rule
 

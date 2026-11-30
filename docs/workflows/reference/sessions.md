@@ -101,16 +101,20 @@ Outside the commands — before the first one, in a conversation of your own, an
 in `package-map`, `upstream-rules` and `worktree-kit`, which name no model — the
 session runs on the model you chose.
 
-`pdkit next <n>` prints the command alone. It does not name `/pd:pr-sync`: from
-`pr-open` it points at `/pd:pr-status`, and going to a review round is your
-call.
+`pdkit next <n>` prints the command alone. From `pr-open` it points at
+`/pd:pr-status`, and going to a review round is your call — unless a
+maintainer's run of upstream's review skill requested changes on the commit the
+pull request stands on, which `pdkit pr refresh` read: then it names
+`/pd:pr-sync <k>`. And while upstream's review of the branch is open, it names
+the phase that changes the code — `/pd:exec`, or `/pd:quickfix` on that route —
+rather than the next one.
 
 **The effort** is the variant, part of the same default — `#high`, `#medium`,
 `#low`, `#none` — and the command sets it with the model. `/effort`, Open
 Code's `/variants`, changes the session's, never a subagent's. The verdict of
-`/pd:audit` is `pd-auditor`'s, on `sol#high`, and the four review axes', each
-in its own context: the session reads neither the diff nor the code, and a fix
-is `pd-implementer`'s.
+`/pd:audit` is `pd-auditor`'s, on `sol#high`, and upstream's review skill's,
+run by `pd-upstream-review` on `opus#high`, each in its own context: the session
+reads neither the diff nor the code, and a fix is `/pd:exec`'s.
 
 ### The columns
 
@@ -142,7 +146,7 @@ model.
 **Subagents.** Each runs on its own model, variant included — its frontmatter's,
 or the one your map or Open Code's `agents.<id>.model` gives it — and never on
 the session's: `pd-auditor` is `sol#high` under an `opus#high` `/pd:audit`,
-and `pd-review-synth` is `opus#medium` under an `opus#high` `/pd:review-pr`.
+and `pd-upstream-review` is `opus#high` under a `sonnet#medium` `/pd:pr`.
 
 ### Every command
 
@@ -161,19 +165,19 @@ restart, not a limit.
 | `/pd:triage` | new · main checkout | `sol#high` | `pd-scout` · `sonnet#high`, `pd-archaeologist` · `sol#high` on `redo` | 40 |
 | `/pd:plan` | new · main checkout | `astra#high` | `pd-scout` · `sonnet#high` | 60 |
 | `/pd:plan-review` | new · main checkout | `opus#high` | `pd-plan-critic` · `opus#high` | — |
-| `/pd:exec` | new · main checkout or the issue tree; it moves itself into the tree | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task | 80 per task |
-| `/pd:quickfix` | new · the checkout that will carry the branch | `sonnet#high` | — | — |
+| `/pd:exec` | new · main checkout or the issue tree; it moves itself into the tree | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high`, for the review of the branch | 80 per task |
+| `/pd:quickfix` | new · the checkout that will carry the branch | `sonnet#high` | `pd-upstream-review` · `opus#high` | — |
 | `/pd:validate` | new · issue tree | `terra#medium` | `pd-validator` · `terra#medium` | 80 |
-| `/pd:audit` | new · issue tree | `opus#high` | `pd-auditor` · `sol#high`; the four `pd-review-*` · `sol#high` for architecture and tests, `opus#high` for api-compat, `sonnet#high` for product, `pd-review-synth` · `opus#medium`; `pd-implementer` · `sonnet#high` for a fix | 40 |
+| `/pd:audit` | new · issue tree | `opus#high` | `pd-auditor` · `sol#high`; `pd-upstream-review` · `opus#high` when the branch moved since `/pd:exec` reviewed it | 40 |
 | `/pd:slice` | new · issue tree | `opus#high` | `pd-slicer` · `opus#high` | 60 |
 | `/pd:preflight` | new · issue tree | `flash#low` | — | — |
-| `/pd:pr` | new · issue tree, one per slice | `sonnet#medium` | the four `pd-review-*` and `pd-review-synth`, for the self-review; `pd-implementer` · `sonnet#high` for a fix | 50 |
+| `/pd:pr` | new · issue tree, one per slice | `sonnet#medium` | `pd-upstream-review` · `opus#high`, for the review of the pull request | 50 |
 | `/pd:pr-status` | new · anywhere in the fork | `flash#low` | — | — |
-| `/pd:pr-sync` | new · issue tree, one per review round | `opus#high` | `pd-thread-resolver` · `sonnet#high`; `pd-implementer` · `sonnet#high` for our own findings; first round of an adopted issue: the four `pd-review-*` · `sol#high` for architecture and tests, `opus#high` for api-compat, `sonnet#high` for product, `pd-review-synth` · `opus#medium` | 60 |
+| `/pd:pr-sync` | new · issue tree, one per review round | `opus#high` | `pd-thread-resolver` · `sonnet#high`; `pd-implementer` · `sonnet#high` for our own findings; `pd-upstream-review` · `opus#high` before every push, and on the first round of an adopted issue | 60 |
 | `/pd:resume` | new · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high` | — |
 | `/pd:close` | new · issue tree; it leaves the tree before removing it | `flash#low` | — | — |
 | `/pd:reset` | new · main checkout | `flash#low` | — | — |
-| `/pd:review-pr` | new · main checkout, one per pull request | `opus#high` | the four `pd-review-*` · `sol#high` for architecture and tests, `opus#high` for api-compat, `sonnet#high` for product, `pd-review-synth` · `opus#medium` | — |
+| `/pd:review-pr` | new · main checkout, one per pull request | `opus#high` | `pd-upstream-review` · `opus#high` | — |
 | `/pd:knowledge` | new · anywhere in the fork | `opus#medium` | — | — |
 | `/pd:package-map`, `/pd:upstream-rules`, `/pd:worktree-kit` | anywhere | none: the session's | — | — |
 

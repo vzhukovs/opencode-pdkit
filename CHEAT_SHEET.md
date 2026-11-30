@@ -27,10 +27,12 @@ Every `pdkit` line on this sheet is typed in the Open Code session as `!pdkit �
 plugin puts `pdkit` on that shell's PATH — or in a terminal of your own, with
 `bin/pdkit` of a clone at the plugin's version.
 
-Four things must already be true. `doctor` tells you which one is not:
+Five things must already be true. `doctor` tells you which one is not:
 
 - `gh` installed and authenticated
 - one clone, two remotes — `origin` is **your fork**, `upstream` is podman-desktop
+- `upstream` fetched, so `upstream/main` carries upstream's review skill,
+  `.agents/skills/review-podman-desktop` — the plugin reviews against nothing else
 - the repository installed and built once (`pnpm install`, `pnpm build`)
 - `pdkit init` run, so `$PDKIT_HOME` and the package map exist
 
@@ -48,18 +50,26 @@ gates nothing at all: that is the `plugin` line of `doctor`.
                        further lines of the same message → Prior context
 /pd:plan <n>         → reconnaissance, open questions, plan
 /pd:plan-review <n>  → adversarial review              [you approve the plan]
-/pd:exec <n>         → implementation, a receipt per task
+/pd:exec <n>         → implementation, a receipt per task, then upstream's
+                       review of the branch, fixed until nothing blocks
 /pd:validate <n>     → evidence from the running application
-/pd:audit <n>        → diff against plan, one review of the branch
+/pd:audit <n>        → diff against plan, upstream's review again; reports only
 /pd:slice <n>        → graph of pull requests          [you approve the graph]
 /pd:preflight <n>    → the deterministic gates
-/pd:pr <n>           → branch, body, pull request      [you confirm the push]
+/pd:pr <n>           → branch, body, upstream's review, pull request
+                                                       [you confirm the push]
 /pd:pr-sync <pr>     → review threads, when they arrive
 /pd:close <n>        → once every pull request merged
 ```
 
 Three decisions are yours and are never inferred: the plan, the slice graph, and
 each push. Everything between them is the plugin's.
+
+**Code changes in one place.** `/pd:exec` writes the code and fixes what
+upstream's review finds in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
+pull request is out. `/pd:audit` and `/pd:pr` run the review again and report:
+a finding about the code sends the issue back to `/pd:exec`, and `pdkit next`
+says so.
 
 **One line, one session.** Close the session when a phase ends and open a new
 one for the next, with `/new` in the TUI — one per slice through preflight and
@@ -124,18 +134,18 @@ the reporter still has to confirm.
 | `/pd:triage <n>` | a new issue — or no number, to pick one. Anything typed after the first line is recorded as prior context | — | route, drafted requirements → `triaged` | `sol#high` |
 | `/pd:plan <n>` | the route is standard | `triaged` | scouts, `research.md`, `plan.md`, task files → `planned` | `astra#high` |
 | `/pd:plan-review <n>` | a plan exists | `planned` | must-change findings; repeat until clean → **you approve** → `plan-approved` | `opus#high` |
-| `/pd:exec <n> [task]` | the plan is approved | `plan-approved` | code, one worker per task, a receipt each → `implemented` | `sonnet#high` |
+| `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, a receipt each; upstream's review of the whole branch, fixed until it blocks nothing → `implemented` | `sonnet#high` |
 | `/pd:validate <n>` | the code is written | `implemented` | evidence from the running app → `validated` | `terra#medium` |
-| `/pd:audit <n>` | validation is done | `validated` | the diff against the plan and one review of the whole branch, in fresh context; fixes by `pd-implementer` → `audited` | `opus#high` |
+| `/pd:audit <n>` | validation is done | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context. It changes nothing: a finding goes back to `/pd:exec` → `audited` once nothing blocks | `opus#high` |
 | `/pd:slice <n>` | the audit is clean | `audited` | a verified slice graph → `sliced` → **you approve** → `slices-approved` | `opus#high` |
 | `/pd:preflight <n>` | before every push | the slice branch cut | twenty-six checks, in two passes → `preflight-green` | `flash#low` |
-| `/pd:pr <n> [slice]` | preflight is green | `preflight-green` and a body | push and pull request → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
+| `/pd:pr <n> [slice]` | preflight is green | `preflight-green` and a body | upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then push and pull request → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
-| `/pd:pr-sync <pr>` | a reviewer answered | an open pull request | thread triage, the fixes, draft replies | `opus#high` |
+| `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | thread triage, the fixes, draft replies; every CodeRabbit finding answered | `opus#high` |
 | `/pd:resume <n>` | back after a break | — | drift, rebase, plan amendment | `opus#high` |
 | `/pd:close <n>` | every PR of the issue merged | all of them merged | knowledge harvest, worktree cleanup → `merged` | `flash#low` |
-| `/pd:quickfix <n>` | triage chose that route | `triaged`, route `quickfix` | the fix, without a plan → `quickfix` | `sonnet#high` |
-| `/pd:review-pr <pr>` | reviewing someone else's PR | — | four parallel axes and a verdict. Outside the lifecycle | `opus#high` |
+| `/pd:quickfix <n>` | triage chose that route | `triaged`, route `quickfix` | the fix, without a plan, and upstream's review of it until nothing blocks → `quickfix` | `sonnet#high` |
+| `/pd:review-pr <pr>` | reviewing someone else's PR | — | upstream's review skill on it, in the comment format, with its verdict. Outside the lifecycle | `opus#high` |
 | `/pd:reset <n>` | the cycle went wrong early | — | forgets one issue → `new`. Touches no other, and nothing upstream | `flash#low` |
 | `/pd:knowledge` | periodically, not per issue | — | a revision of the shipped knowledge base | `opus#medium` |
 
@@ -233,9 +243,12 @@ pdkit validate supersede <Vk> --issue <n> --by <Vn> --reason <t>
                                            # set aside for one that showed the change
 pdkit drift <n>                            # what landed upstream under this work
 pdkit audit <n> --base main                # facts, no verdict
-pdkit self-review target --issue <n> --audit   # the whole branch for the review axes, with the plan, what it decided and each task's ## Tests; refused while maintainer-rules fails
-pdkit self-review record --issue <n> --audit --findings <f.json>
-                                           # no body; names the task that owns each open finding's file
+pdkit rules path                           # upstream's review skill: its version, its files, its sections
+pdkit rules for <path>...                  # the sections whose area those files lie in
+pdkit rules check                          # a section the plugin cites that moved, a rule the grep enforces that is gone
+pdkit self-review target --issue <n> --whole   # the whole branch, for pd-upstream-review: the skill, the diff, its commits; refused while maintainer-rules fails
+pdkit self-review record --issue <n> --whole --report <review.md>
+                                           # the review as the skill wrote it; names the task that owns each open finding's file
 ```
 
 **Publish**
@@ -353,18 +366,20 @@ Twenty-six checks. Every one blocks except the three marked `warn`.
 | `validation-evidence` | | every validation step has an artefact, or the body explains |
 | `ui-evidence` | | a pull request that changes a component shows it: an image or a video in `Screenshot / video of UI`, or `n/a` and why (a warning, for the self-review); never a placeholder or a screenshot promised for later. The first pass lists the components and the validation's screenshots |
 | `debug-leftovers` | `warn` | no `console.log`, `.only`, `.skip`, `@ts-ignore`, bare `any` in added lines |
-| `maintainer-rules` | | added lines clear of the rules upstream's review agent applies that have no exception: `vi.spyOn` in a new test, `as unknown as`, `any`, `!`, `../` imports, `export function` in `packages/main`, a hardcoded product name or color — see `knowledge/maintainer-rules.md`, and of comments, which the plugin allows only where a rule asks for one (a new file's license header, extension-API JSDoc, the `eslint-disable` of an empty interface). A rule with its own condition (a `vi.mock` factory) only warns, and the self-review rules on it |
-| `self-review` | | the four review axes read this commit and this body, and left no `issue:` and no unanswered `question:` open (`pdkit self-review record`); a `nit:` stays in the record and does not block |
+| `maintainer-rules` | | added lines clear of the rules in upstream's `rules.md` that have no exception: `vi.spyOn` in a new test, `as unknown as`, `any`, `!`, `../` imports, `export function` in `packages/main`, a hardcoded product name or color — and of comments, which the plugin allows only where a rule asks for one (a new file's license header, extension-API JSDoc, the `eslint-disable` of an empty interface; `knowledge/maintainer-rules.md`). A rule with its own condition (a `vi.mock` factory) only warns, and upstream's review rules on it |
+| `self-review` | | upstream's review skill read this commit, this title and this body, and its verdict is not Rejected: no `issue:` open (`pdkit self-review record`). A `nit:` or a `question:` stays in the record and does not block |
 | `ci-blind-spots` | | build, packaging or platform behavior CI cannot judge is named in the body |
 | `body-must-disclose` | | when the plan's `Body must disclose` names lines for this pull request, `Notes for reviewers` is written, not empty or `n/a`; whether it says each line is the self-review's. The first pass lists the lines |
 
 **It runs twice, and the second pass is not ceremony.** Eleven checks read the
 pull request body, so on the first pass the ones that need it judge nothing.
-Draft the body, run the self-review on it, then:
+Draft the title and the body, run upstream's review on them, then:
 
 ```bash
-pdkit self-review target --issue <n> [--slice <i>]  # what the axes read: diff, commit, triage record, what the plan decided, the tests owed; refused while maintainer-rules fails, else starts a round
-pdkit self-review record --issue <n> [--slice <i>] --findings <f.json> --body <file>
+pdkit self-review target --issue <n> [--slice <i>] --title <t> --body <file>
+                                                     # what upstream's review reads: the skill, the diff, its commits,
+                                                     # the title and the body; refused while maintainer-rules fails, else starts a round
+pdkit self-review record --issue <n> [--slice <i>] --report <review.md> --body <file> --title <t>
 pdkit self-review continue --issue <n> --reason "<why>"  # past review.self_review_rounds: your sentence
 pdkit preflight <n> --body-only --body <file>
 pdkit preflight <n> --body-only --body-from-pr <k>   # after a rebase or a review round:
@@ -400,6 +415,7 @@ cost/planning/        pdkit cost --planning --snapshot: rounds, their cost, and 
 cost/[planning/]YYYY-MM-DD.opencode.json
                       one taken in Open Code on the day of a Claude Code one: beside it, not over it
 reviews/<k>.md        reviews of other people's pull requests
+review-skill/<tree>/  upstream's review skill as upstream/main had it, one directory per version
 issues/<n>/
   state.json          the machine: state, route, who approved what. Only pdkit writes it
   issue.md            triage: the issue as read, what you knew going in, the R-set
@@ -410,7 +426,8 @@ issues/<n>/
   tasks/T1.md         one per task: what it owns, and when it is done
   receipts/T1.md      what the "Done when" command actually printed
   validation.json/.md the steps and their evidence; .md is rendered
-  self-review.json    what the review axes found on our own PR, per commit and body
+  self-review.json    upstream's review of our own work: the branch, and each PR per commit and body
+  upstream-review-*.md  each review as the skill wrote it, before it is recorded
   validation/         captures: runs, screenshots, the e2e series
   audit.md            the diff against the plan
   slices.json/.md     the graph, merge order, and what each PR body must carry
@@ -451,6 +468,8 @@ scope is a note rather than a failure, because commitlint does not require it.
 | a task has failed three times | `pdkit task unblock --issue <n> --task T1 --reason "<why this try differs>"` |
 | the work predates the plugin | `pdkit issue adopt <n> --reason "<what is true>"` |
 | the reviewer rejected the **approach**, not the diff | `pdkit issue rework <n> --reason "<what was refused>"` |
+| upstream's review found something in the code, in `/pd:audit` or `/pd:pr` | `/pd:exec <n>` — the fix is made there, then the audit or the pull request again; `pdkit next <n>` names it |
+| a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>` |
 | something must be set aside | `pdkit defer new --issue <n> --what "<it>"` — drafts the follow-up issue |
 | a task stopped because the plan is wrong | `pdkit task stop --finding <f.json>` — what is wrong, evidence, what else it reaches, the decision, what to change |

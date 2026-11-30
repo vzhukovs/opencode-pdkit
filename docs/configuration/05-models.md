@@ -89,9 +89,8 @@ with fewer, see [One provider only](#one-provider-only).
 
 As shipped, what one provider's model writes, another's checks. The plan is
 written by an OpenAI model and reviewed by a Claude one before any code. The
-code is written by a Claude model and audited by an OpenAI one. The four axes of
-a review are split between the two, and a Claude model weighs them into one
-verdict.
+code is written by a Claude model and audited by an OpenAI one, while upstream's
+own review skill reads it on a Claude model.
 
 | Default | Where | What is decided there |
 |---|---|---|
@@ -99,20 +98,17 @@ verdict.
 | `openai/gpt-6.1-sol#high` | `pd:triage` | what the issue is and which route it takes. The person agrees the requirements before they are allocated |
 | `openai/gpt-6.1-sol#high` | `pd-auditor` | acceptance of the finished diff against the plan. `pdkit audit` settles ownership, receipts and orphans first; the rest is the agent's verdict, and no machine re-checks it |
 | `openai/gpt-6.1-sol#high` | `pd-archaeologist` | what the history says: reverts, regressions, why an earlier attempt failed. Findings, not a verdict |
-| `openai/gpt-6.1-sol#high` | `pd-review-architecture`, `pd-review-tests` | two of the four axes of a review |
-| `claude-agent/opus#high` | `pd-review-api-compat` | the third axis |
-| `claude-agent/sonnet#high` | `pd-review-product` | the fourth |
-| `claude-agent/opus#medium` | `pd-review-synth` | the four axes weighed into one verdict |
+| `claude-agent/opus#high` | `pd-upstream-review` | the verdict upstream's own review skill reaches on our work and on someone else's, as a maintainer's run would. The skill's rules and verdict table decide; `pdkit` refuses a review whose counts disagree with its bullets, and nothing re-checks the judgment |
 | `claude-agent/opus#high` | `pd:plan-review`, `pd-plan-critic` | whether the plan holds before any code: the adversarial review, and what of it the plan takes |
 | `claude-agent/opus#high` | `pd:pr-sync` | a machine checks that a review fix compiles and passes, not which of a reviewer's alternatives to take, nor whether a reply answers what was asked. Its resolvers, `pd-thread-resolver`, are on `claude-agent/sonnet#high`: they carry out a decision the person has already approved |
 | `claude-agent/opus#high` | `pd:review-pr` | a review of someone else's pull request is outside the issue's lifecycle, and no machine checks it |
 | `claude-agent/opus#high` | `pd:resume`, `pd-conflict-analyst` | the semantic conflict, which merges cleanly: the build is green, and the code no longer does what the plan intended |
 | `claude-agent/opus#high` | `pd:slice`, `pd-slicer` | the cut into pull requests. `pdkit slice verify` accepts each slice; which change belongs with which is the model's |
-| `claude-agent/opus#high` | `pd:audit` | it dispatches `pd-auditor`, the four review axes and a `pd-implementer` for each fix; the verdicts are the agents' |
+| `claude-agent/opus#high` | `pd:audit` | it dispatches `pd-auditor` and `pd-upstream-review`, and reports; the verdicts are the agents', and every fix is `/pd:exec`'s |
 | `claude-agent/opus#medium` | `pd:knowledge` | every later issue reads the knowledge base, and nobody re-derives what it states as settled |
-| `claude-agent/sonnet#high` | `pd:exec`, `pd-implementer`, `pd:quickfix` | the code. Receipts accept a task, and preflight the push |
+| `claude-agent/sonnet#high` | `pd:exec`, `pd-implementer`, `pd:quickfix` | the code, and every fix of it. Receipts accept a task, upstream's review the branch, and preflight the push |
 | `claude-agent/sonnet#high` | `pd-scout` | the map of the code a plan is built on. Findings, not a verdict |
-| `claude-agent/sonnet#medium` | `pd:pr` | the pull request's body, the push and the pull request, after a green preflight and your confirmation |
+| `claude-agent/sonnet#medium` | `pd:pr` | the pull request's title and body, the push and the pull request, after upstream's review, a green preflight and your confirmation. It changes no code |
 | `openai/gpt-6.1-terra#medium` | `pd:validate`, `pd-validator` | the running application, driven through Playwright. The outcome of a step comes from the evidence attached to it, never from the model's word |
 | `deepseek/deepseek-flash#low` | `pd:preflight`, `pd:doctor`, `pd:sync`, `pd:pr-status`, `pd:close`, `pd:reset` | they run `pdkit` and report what it printed. The checks decide in preflight, `pdkit close --finish` refuses while a pull request is open, `pdkit reset` removes nothing without `--confirm`, and what `pd:close` proposes for the knowledge base a person approves |
 | `deepseek/deepseek-flash#none` | `pd:editor`, `pd:open` | they open a directory |
@@ -133,7 +129,7 @@ To see what another model makes of one phase or one agent, and to go back.
 Nothing is restarted, and nothing in the fork or in `$PDKIT_HOME` changes.
 
 1. **Name the key.** A command as you type it, without the slash — `pd:plan` —
-   or an agent's ID — `pd-auditor`. `!pdkit doctor` lists all thirty-five under
+   or an agent's ID — `pd-auditor`. `!pdkit doctor` lists all thirty-one under
    its `models` line, with the model each runs on now.
 2. **Name the model**, as `provider/model#variant`. `opencode models` lists the
    models your providers offer; `opencode api GET /api/model` has the variants
@@ -184,7 +180,7 @@ What to keep in mind:
 With one or two of the three providers, map what is left to models you have.
 The rows the doctor's table marks as not in the catalog are the keys to map.
 
-For a Claude subscription alone, these sixteen put the rest on the Claude Agent
+For a Claude subscription alone, these fourteen put the rest on the Claude Agent
 provider too, each on the class it had in the Claude Code version — a command
 at the effort it had there, an agent at the effort of the command that calls
 it:
@@ -195,8 +191,6 @@ it:
   "pd:triage": "claude-agent/opus#high",
   "pd-auditor": "claude-agent/opus#high",
   "pd-archaeologist": "claude-agent/sonnet#high",
-  "pd-review-architecture": "claude-agent/sonnet#medium",
-  "pd-review-tests": "claude-agent/sonnet#medium",
   "pd:validate": "claude-agent/sonnet#medium",
   "pd-validator": "claude-agent/sonnet#medium",
   "pd:preflight": "claude-agent/sonnet#medium",
@@ -210,9 +204,9 @@ it:
 }
 ```
 
-The other nineteen name the Claude Agent provider already. With an Anthropic
+The other seventeen name the Claude Agent provider already. With an Anthropic
 API key instead of a subscription, the provider is `anthropic` and a model is
-named by its ID, `anthropic/claude-opus-5-5#high`: map all thirty-five.
+named by its ID, `anthropic/claude-opus-5-5#high`: map all thirty-one.
 
 ## Variants: the effort
 
@@ -272,7 +266,7 @@ own.
 
 The `models` line of `pdkit doctor` asks the running Open Code about the
 directory it runs in: the config documents it read, the agents as registered,
-and the models it can use there. The line counts the thirty-five — fourteen
+and the models it can use there. The line counts the thirty-one — ten
 agents, twenty-one commands with a model — by where each model came from, says
 how many are missing from the catalog, and names every key it dropped or that
 does nothing; a table under it has a row each. For the map above, with a variant
@@ -280,7 +274,7 @@ DeepSeek does not have:
 
 ```
 optional:
-  ! models                 35 agents and commands: 31 by their frontmatter, 4 by options.models in ~/.config/opencode/opencode.json; 2 not in Open Code's catalog for ~/podman-desktop, as the table says — an agent on such a model fails when it is called, a command refuses to run; pd:package-map, pd:upstream-rules, pd:worktree-kit set no model and run on the session's
+  ! models                 31 agents and commands: 27 by their frontmatter, 4 by options.models in ~/.config/opencode/opencode.json; 2 not in Open Code's catalog for ~/podman-desktop, as the table says — an agent on such a model fails when it is called, a command refuses to run; pd:package-map, pd:upstream-rules, pd:worktree-kit set no model and run on the session's
       pd-archaeologist        openai/gpt-6.1-sol#high         frontmatter     in the catalog
       pd-auditor              openai/gpt-6.1-sol#high         frontmatter     in the catalog
       …

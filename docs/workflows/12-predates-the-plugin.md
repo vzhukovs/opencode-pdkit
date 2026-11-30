@@ -27,13 +27,13 @@ What you type, session by session — `/clear` starts the next one:
 pdkit issue adopt 17577 --pr 17577 --branch … --reason "…"     no model: a terminal
 
 /clear
-/pd:pr-sync 17577                   the first round adds the full self-review
+/pd:pr-sync 17577                   the first round adds upstream's review of the whole PR
 ```
 
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `pdkit issue adopt …` | **terminal**, or a `/pd:resume` session in the existing tree | — | — |
-| next: `/pd:pr-sync 17577` | **new** · the existing tree | `opus#high` | first round: the four `pd-review-*` · `sol#high` for architecture and tests, `opus#high` for api-compat, `sonnet#high` for product, `pd-review-synth` · `opus#medium`, then `pd-thread-resolver` · `sonnet#high`, and `pd-implementer` · `sonnet#high` for our own findings |
+| next: `/pd:pr-sync 17577` | **new** · the existing tree | `opus#high` | first round: `pd-upstream-review` · `opus#high` on the local tree, then `pd-thread-resolver` · `sonnet#high`, and `pd-implementer` · `sonnet#high` for our own findings; `pd-upstream-review` again before the push |
 
 ---
 

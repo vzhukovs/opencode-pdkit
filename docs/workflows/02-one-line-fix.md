@@ -4,14 +4,21 @@
 
 ```
 /pd:triage 12908      → route: quickfix
-/pd:quickfix 12908
+/pd:quickfix 12908    → the fix, and upstream's review of it until nothing blocks
 /pd:preflight 12908
-/pd:pr 12908                                                     [you confirm push]
+/pd:pr 12908          → upstream's review of the PR, then the PR [you confirm push]
 ```
 
 Planning is skipped on purpose. If the diff fits in one sentence, a plan is
 overhead — and the threshold in config is a defense against ceremony, not an
 optimization.
+
+Small does not mean held to less. The fix is written to upstream's review rules,
+read from `upstream/main`, and `/pd:quickfix` runs upstream's own review skill
+on it — the one a maintainer runs on every pull request — and fixes what it
+rejects before it ends. `/pd:pr` runs it again on the pull request, title and
+body included, and changes no code: a finding in the code sends the issue back
+to `/pd:quickfix`.
 
 If the fix outgrows the thresholds, `pdkit issue escalate 12908` sends it back to
 triage. That ordering is not bureaucracy: requirements derived from a diff you
@@ -40,9 +47,9 @@ What you type, session by session — `/clear` starts the next one:
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `/pd:triage 12908` | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
-| `/pd:quickfix 12908` | **new** · the checkout that will carry the branch: `pdkit branch create` checks it out there | `sonnet#high` | — |
+| `/pd:quickfix 12908` | **new** · the checkout that will carry the branch: `pdkit branch create` checks it out there | `sonnet#high` | `pd-upstream-review` · `opus#high` |
 | `/pd:preflight 12908` | **new** · the same checkout | `flash#low` | — |
-| `/pd:pr 12908` | **new** · the same checkout | `sonnet#medium` | — |
+| `/pd:pr 12908` | **new** · the same checkout | `sonnet#medium` | `pd-upstream-review` · `opus#high` |
 | `pdkit issue escalate 12908`, if it outgrows the thresholds | **terminal** | — | — |
 
 ---

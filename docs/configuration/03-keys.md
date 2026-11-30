@@ -68,11 +68,12 @@ a key is set, and which layer wins, is in [Layers](01-layers.md).
 | Key | Effect |
 |---|---|
 | `review.stale_after_days` | When an open pull request is reported as idle |
-| `review.self_review_rounds` | How many commits in a row our own self-review (`/pd:pr` step 5, `/pd:pr-sync` step 8) may run on without a clean review — one that leaves no `issue:` and no unanswered `question:` open; a nit does not hold the push — before the next round waits for a person. A round starts at `pdkit self-review target`, recorded or not. The review of the whole branch in `/pd:audit` (`--audit`) counts its own rounds against the same number, apart from the pull requests'. Three by default; zero switches the limit off. Past it, `pdkit self-review target` and `record` refuse a new commit until `pdkit self-review continue --reason "<what is different this time>"`, which starts the count over, as a clean review and `pdkit reset` do |
+| `review.self_review_rounds` | How many commits in a row upstream's review skill, run on our own work, may read without a clean review — one whose verdict is not Rejected: no `issue:` open; a nit or a question does not hold it — before the next round waits for a person. Two counts against the same number: each pull request's (`/pd:pr` step 5, `/pd:pr-sync` step 8), and the whole branch's (`--whole`: the end of `/pd:exec`, `/pd:quickfix`, `/pd:audit`). A round starts at `pdkit self-review target`, recorded or not. Three by default; zero switches the limit off. Past it, `pdkit self-review target` and `record` refuse a new commit until `pdkit self-review continue --reason "<what is different this time>"`, which starts the count over, as a clean review and `pdkit reset` do |
 | `review.bots_collapsed` | Accounts collapsed to one line in `pr threads`. Collapsed, never dropped |
 | `review.bot_escalate` | Words that expand a collapsed bot back to full text. One direction only: a match raises a thread and never lowers one |
+| `review.bots_answered` | Review bots whose every finding is owed an answer: upstream's rules make it an `issue:` to ask for a human review while one stands with neither a fix nor a reply, and its review skill rejects the pull request for it. `pr threads` marks such a thread `answer owed` until a person replies in it, and `pr list` counts them. `[coderabbitai]` by default; an empty list owes nothing |
 | `journal.reanchor_scope` | How much of the journal the session summary carries. `issue` by default, because the whole file starts eating context within a month — and the summary is part of the session's instructions, sent with every request |
-| `languages.*` | The language each artefact is written in. The review report is the one worth setting: it is read by you, not by upstream |
+| `languages.*` | The language each artefact is written in |
 
 ---
 

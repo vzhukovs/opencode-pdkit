@@ -16,10 +16,21 @@ full.
 
 The table also carries **our own findings**, as `self (§n)` rows below the
 reviewers' ones. They come from `pdkit preflight <n> --only maintainer-rules`,
-run against the whole pull request because upstream's review agent reads all
-of it. On the first round of an **adopted** issue they also come from a full
-self-review: the `/pd:review-pr` axes on the local diff, recorded in
-`reviews/<k>.md`. A `self` row is fixed in its own commit and gets no reply.
+run against the whole pull request because upstream's review reads all of it,
+and from upstream's own review skill, which reads the commit, the title and the
+body before every push, as in `/pd:pr`. On the first round of an **adopted**
+issue it also runs before the table, on the local tree. A `self` row is fixed in
+its own commit and gets no reply.
+
+**A maintainer's run of upstream's review is a review like any other.** When a
+maintainer runs the skill and posts what it says — a comment that opens with
+`agent review:`, usually as a review that requests changes — `pdkit pr refresh`
+reads the verdict and the commit it was about into the record, and each of its
+`issue:` findings is a row with that maintainer as its source. While a Rejected
+verdict stands on the head, `pdkit next` names `/pd:pr-sync`. And every finding
+of CodeRabbit is a row too, collapsed or not: upstream's rules reject a pull
+request that asks for a human review with one left unanswered, so `pdkit pr
+threads` marks it `answer owed` until a person replies.
 
 What the dashboard tells you, and what it deliberately does not:
 
@@ -153,7 +164,7 @@ What you type, session by session — `/clear` starts the next one:
 /pd:pr-status                       the dashboard
 
 /clear
-/pd:pr-sync 17577                   pdkit next does not name it: a review round is your call
+/pd:pr-sync 17577                   pdkit next names it when upstream's review requested changes; otherwise a round is your call
 
 … the reviewer answers, days later …
 
@@ -164,7 +175,7 @@ What you type, session by session — `/clear` starts the next one:
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `/pd:pr-status` | **new** · anywhere in the fork | `flash#low` | — |
-| `/pd:pr-sync 17577` | **new** · issue tree, **one per review round** | `opus#high` | `pd-thread-resolver` · `sonnet#high`; `pd-implementer` · `sonnet#high` for our own findings; on the first round of an adopted issue also the four `pd-review-*` · `sol#high` for architecture and tests, `opus#high` for api-compat, `sonnet#high` for product and `pd-review-synth` · `opus#medium` |
+| `/pd:pr-sync 17577` | **new** · issue tree, **one per review round** | `opus#high` | `pd-thread-resolver` · `sonnet#high`; `pd-implementer` · `sonnet#high` for our own findings; `pd-upstream-review` · `opus#high` before every push, and on the first round of an adopted issue before the table |
 | `pdkit gate open …` | the pr-sync session, when it asks — you confirm | — | — |
 | `pdkit pr list` / `refresh` / `ci` / `threads` / `diff` | **terminal** | — | — |
 

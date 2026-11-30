@@ -6,17 +6,32 @@
 |---|---|---|---|
 | `pd-scout` | sonnet#high | Read, Grep, Glob, Bash (ro) | reconnaissance, ≤ 40 lines (50 with local rules and modes of the environment), every claim `file:line`, proposes nothing |
 | `pd-implementer` | sonnet#high | everything except push/gh | one task, only files from `Owns`, the tests its `## Tests` lists and those it adds named, a receipt with real output; or one review finding, fixed inside the files of the task that owns it |
-| `pd-auditor` | sol#high | Read, Grep, Glob, Bash (ro) | diff against plan, fresh context; the maintainer's rules are the review axes' |
-| `pd-plan-critic` | opus#high | Read, Grep, Glob | adversarial review of the **plan**, before code: the whole plan, some of its areas, or one axis across it; checks the plan's written answers and the design it settles against the maintainer's rules 1–10 |
+| `pd-auditor` | sol#high | Read, Grep, Glob, Bash (ro) | diff against plan and against the rules the repository holds every change to — upstream's `rules.md` by section, and the plan's local rules — in fresh context; reports, fixes nothing |
+| `pd-plan-critic` | opus#high | Read, Grep, Glob | adversarial review of the **plan**, before code: the whole plan, some of its areas, or one axis across it; checks the plan's written answers and the design it settles against sections 1–10 of upstream's review rules |
 | `pd-slicer` | opus#high | Read, Grep, Bash | the slice graph, from the finished diff |
 | `pd-validator` | terra#medium | Bash + Playwright MCP tools | drives the built application, collects evidence |
 | `pd-archaeologist` | sol#high | Read, Bash (git log/blame) | history: reverts, regressions, who and why |
 | `pd-conflict-analyst` | opus#high | Read, Grep, Bash | mechanical conflict or semantic |
 | `pd-thread-resolver` | sonnet#high | Read, Edit, Bash | one review thread → fix + draft reply |
-| `pd-review-architecture`, `pd-review-tests` | sol#high | Read, Grep, Glob | two of the review axes: someone else's pull request, the whole branch in `/pd:audit`, our own pull request before a push |
-| `pd-review-api-compat` | opus#high | Read, Grep, Glob | the third |
-| `pd-review-product` | sonnet#high | Read, Grep, Glob | the fourth |
-| `pd-review-synth` | opus#medium | Read | synthesis into one verdict |
+| `pd-upstream-review` | opus#high | Read, Grep, Glob, Bash | runs upstream's own review skill, `review-podman-desktop`, as written, and returns the comment it writes: on the whole branch at the end of `/pd:exec` and in `/pd:audit`, on our own pull request before a push, on someone else's pull request |
+
+**The review is upstream's, not the plugin's.** podman-desktop keeps the skill
+its maintainers run on every pull request in its own repository, under
+`.agents/skills/review-podman-desktop/`: the rules, the procedure that applies
+them with its verdict table and its calibration of what blocks in practice, and
+the format of the comment. `pd-upstream-review` reads those files from
+`upstream/main` — `pdkit` keeps them in `$PDKIT_HOME/review-skill/<tree>/` and
+hands it the paths — and follows them; its brief carries what a maintainer's run
+reads and nothing else: the diff and its commits, and for a pull request its
+title and body. Not the plan and not the triage record: a review handed them
+predicts a review that will not happen. It has a shell because the skill's
+procedure gathers its own inputs with `git` and, for somebody else's pull
+request, `gh`; the gate holds every command it runs, as it holds every agent's.
+
+It replaced five agents of the plugin's own — four review axes and a synthesis —
+which were a second reviewer beside the one a maintainer runs. The two
+disagreed: work the axes accepted came back from upstream's run with Request
+changes, and the verdict that holds a pull request is upstream's.
 
 The Model column is each agent's default, `model:` in its frontmatter, in
 short: `opus` and `sonnet` are `claude-agent/opus` and `claude-agent/sonnet`,
@@ -25,7 +40,7 @@ and `openai/gpt-6.1-terra`. The part after `#` is the variant — the effort. As
 shipped, what one provider's model writes, another's checks: `pd-implementer`
 writes the code on a Claude model and `pd-auditor` accepts it on an OpenAI one,
 as `pd-plan-critic`, on a Claude model, reviews a plan `/pd:plan` wrote on an
-OpenAI one; the review axes are split between the two. The whole list, commands
+OpenAI one; upstream's review runs on a Claude model, beside the OpenAI auditor. The whole list, commands
 included, is in
 [`configuration/05-models.md`](../configuration/05-models.md#what-the-defaults-are).
 
@@ -46,7 +61,7 @@ in the server's log. Two consequences follow:
 - **An MCP server lives at session level, not agent level.** Playwright is not
   "granted" to `pd-validator`; the user connects the server, and `tools:` decides
   which agents can see its tools. The main session sees the server too, as it
-  did under Claude Code; the other thirteen agents do not.
+  did under Claude Code; the other nine agents do not.
 - **The `pd-implementer` restriction is its permissions plus the hooks**: the
   gate on every command it runs (`pre-bash`) and the ownership check on every
   file it writes (`pre-write`). A prompt does not hold that, which is why it is
@@ -71,7 +86,7 @@ named:
   Code config are appended to every agent's, the plugin's included; after them
   come `agents.<id>.permissions` of the config and the `permissions` of an
   agent file `<id>.md` in a config directory, for that one agent. They widen
-  what `tools:` gave — `shell` allowed there reaches a read-only reviewer too —
+  what `tools:` gave — `shell` allowed there reaches the read-only plan critic too —
   or narrow it: `playwright_* deny` takes the Playwright tools away from
   `pd-validator` ([section 8](08-mcp-servers.md)). The plugin cannot stand
   after a config, and does not fight it; the gate and the ownership check hold
@@ -102,7 +117,7 @@ Code's global config, `options.models`, keyed by agent or by command
 (`pd:plan`). For an agent, Open Code's own `agents.<id>.model` wins over both;
 for a command, the map does. A value that is not `provider/model#variant`, or a
 key that names nothing in the plugin, is dropped with a line in the log, and
-the default stays. `pdkit doctor` lists all thirty-five — fourteen agents,
+the default stays. `pdkit doctor` lists all thirty-one — ten agents,
 twenty-one commands with a model — with the model each runs on, where it came
 from, and whether this Open Code can use it. How to write the map is in
 [`configuration/05-models.md`](../configuration/05-models.md).

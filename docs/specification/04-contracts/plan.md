@@ -36,8 +36,8 @@ blocks approval.
 
 **Phase 3, the plan** by `templates/plan.md`, and a task file per task by
 `templates/task.md`. The plan is the index, the contracts and the slices: in
-`plan.md` a task is its header and one `Intent:` sentence, and its Context,
-Tests, Steps and Notes are in its task file only. A plan written before that
+`plan.md` a task is its header and one `Intent:` sentence, and its Rules,
+Context, Tests, Steps and Notes are in its task file only. A plan written before that
 split, with Steps in `plan.md`, is still read as it was. Eleven requirements;
 a breach means a rewrite:
 
@@ -67,10 +67,14 @@ a breach means a rewrite:
     included, both sides of a condition it adds, every side effect, and an
     assertion on completion for anything asynchronous. `pd-implementer`
     writes exactly these cases and names any it adds.
-11. The design follows sections 1 to 10 of `knowledge/maintainer-rules.md`,
-    decided here: how a behavior is tested, the shape of the state, how data
-    loads and where logic lives, how errors are handled, what is reused and
-    how it is named. Only the syntax is left to the implementer.
+11. The design follows upstream's review rules — the `rules.md` of
+    `review-podman-desktop`, read from `upstream/main` through `pdkit rules
+    path` — decided here: how a behavior is tested, the shape of the state, how
+    data loads and where logic lives, how errors are handled, what is reused
+    and how it is named. Each task file says which sections it answers to,
+    under `## Rules`, at least every section `pdkit rules for` its files
+    names; `plan check` refuses one that leaves a section out. Only the syntax
+    is left to the implementer.
 
 Four sections of `plan.md` answer what the review would ask: `## Reuse` (what
 exists that a task could reuse or would copy, each search with what it found),

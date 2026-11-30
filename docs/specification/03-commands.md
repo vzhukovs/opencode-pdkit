@@ -21,17 +21,17 @@ as a command a person types, and the model is never offered it.
 | `/pd:triage [<issue>]` | number/URL on the first line, any further lines as prior context; or nothing | with a number: `issue.md` including what came with the command, draft R-set, route, and the scouts' map in `research.md`. Without: a backlog shortlist, and nothing is written | `triaged` / — | sol#high | — |
 | `/pd:plan <issue>` | issue | `research.md`, `plan.md`, open questions | `planned` | astra#high + sonnet scouts | human: approval |
 | `/pd:plan-review <issue>` | issue | `plan-review.md` | — | opus#high, fresh | — |
-| `/pd:exec <issue> [T*]` | issue/task | code, commits, `receipts/*` | `implemented` | sonnet#high + sonnet workers | — |
+| `/pd:exec <issue> [T*]` | issue/task | code, commits, `receipts/*`; upstream's review of the whole branch in `self-review.json`, and the commits that fix what it rejects; later, a round of fixes for what a later phase found | `implemented` | sonnet#high + sonnet workers, opus upstream review | — |
 | `/pd:validate <issue>` | issue | `validation.md` + artefacts | `validated` | terra#medium | — |
-| `/pd:audit <issue>` | issue | `audit.md`, the review of the whole branch in `self-review.json`, commits for its fixes | `audited` | opus#high + sol auditor and the four review axes, fresh; sonnet implementer for a fix | — |
+| `/pd:audit <issue>` | issue | `audit.md`, upstream's review of the whole branch in `self-review.json`; no code — a finding goes back to `/pd:exec` | `audited` | opus#high + sol auditor and opus upstream review, fresh | — |
 | `/pd:slice <issue>` | issue | `slices.md` — the PR graph | `sliced` | opus#high + opus slicer, fresh | human: approval |
 | `/pd:preflight <issue\|slice>` | issue/slice | pass/fail + output | `preflight-green` | flash#low | — |
-| `/pd:pr <issue> [slice]` | issue | branches, PR bodies, open PRs | `pr-open` | sonnet#medium | **push gate** |
+| `/pd:pr <issue> [slice]` | issue | branches, PR bodies, upstream's review of each pull request, open PRs; no code — a finding in it goes back to `/pd:exec` | `pr-open` | sonnet#medium + opus upstream review | **push gate** |
 | `/pd:pr-status` | — | dashboard across open PRs | — | flash#low | — |
-| `/pd:pr-sync <pr#>` | PR | decision table → plan amendment → fixes → `pr diff` → replies | — | opus#high + sonnet resolvers | human: the decisions, the amendment; **push gate** after the diff; replies |
+| `/pd:pr-sync <pr#>` | PR, and a maintainer's posted run of upstream's review | decision table → plan amendment → fixes → upstream's review of the pushed commit → `pr diff` → replies | — | opus#high + sonnet resolvers, opus upstream review | human: the decisions, the amendment; **push gate** after the diff; replies |
 | `/pd:resume <issue>` | issue | drift analysis, rebase, amendment | — | opus#high + opus conflict analyst | — |
-| `/pd:review-pr <pr#>` | PR | `reviews/<pr>.md` | — | opus#high + 4 axes on sol, opus and sonnet | — |
-| `/pd:quickfix <issue>` | issue | fix + PR | `pr-open` | sonnet#high | **push gate** |
+| `/pd:review-pr <pr#>` | PR | `reviews/<pr>.md`: upstream's review skill on it, in the comment format | — | opus#high + opus upstream review | — |
+| `/pd:quickfix <issue>` | issue | fix, and upstream's review of it until nothing blocks | `quickfix` | sonnet#high + opus upstream review | — |
 | `/pd:close <issue>` | issue | knowledge harvest, worktree cleanup | `merged` | flash#low | — |
 | `/pd:reset <issue>` | issue | what would go and what would stay; with `--confirm`, one issue forgotten | record removed, so `new` | flash#low | human: `--confirm` |
 | `/pd:knowledge` | — | revision of `knowledge/` | — | opus#medium | — |
