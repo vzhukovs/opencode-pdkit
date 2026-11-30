@@ -6,12 +6,13 @@
 /pd:triage 12345      → route, drafted requirements
 /pd:plan 12345        → reconnaissance, open questions, plan     [you approve]
 /pd:plan-review 12345 → adversarial review of the plan
-/pd:exec 12345        → implementation, one task per worker, receipts
+/pd:exec 12345        → implementation, one task per worker, receipts;
+                        upstream's review of the branch until nothing blocks
 /pd:validate 12345    → evidence from the running application
-/pd:audit 12345       → diff against plan, one review of the branch
+/pd:audit 12345       → diff against plan, upstream's review again; reports only
 /pd:slice 12345       → usually one slice                        [you approve]
 /pd:preflight 12345   → deterministic gates
-/pd:pr 12345          → branch, PR body, PR                      [you confirm push]
+/pd:pr 12345          → branch, PR body, upstream's review, PR   [you confirm push]
 ```
 
 **Each line is its own session.** Close the session when a phase ends and open a
@@ -24,6 +25,15 @@ for what carrying one session through the whole list costs.
 moving the session there. The main checkout stays on the base branch as the
 template trees are made from, and `pdkit task start` refuses to run a task in
 it.
+
+**The bar is upstream's own review, and the code changes in one place.**
+podman-desktop's maintainers run the review skill they keep in the repository,
+`review-podman-desktop`, on every pull request. The plan and the code are
+written to its rules, read from `upstream/main`; `/pd:exec` ends by running it
+on the whole branch and fixing what it rejects. `/pd:audit` and `/pd:pr` run it
+again and report: a finding in the code sends the work back to `/pd:exec` for a
+round of fixes, and `pdkit next 12345` says so. `/pd:pr` fixes only what it
+writes — the title, the body, the commit messages.
 
 **Starting with what you already know.** The first line is the command;
 everything after it in the same message is kept verbatim as prior context:
@@ -87,13 +97,13 @@ pdkit state 12345 --to slices-approved   your approval
 | `/pd:plan 12345` | **new** · main checkout | `astra#high` | `pd-scout` · `sonnet#high` |
 | `/pd:plan-review 12345` | **new** · main checkout | `opus#high` | `pd-plan-critic` · `opus#high` |
 | approve: `pdkit ids freeze`, `pdkit state --to plan-approved` | the plan-review session, or **terminal** | — | — |
-| `/pd:exec 12345` | **new** · main checkout, then the skill moves it into `DESKTOP-12345` | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task |
+| `/pd:exec 12345` | **new** · main checkout, then the skill moves it into `DESKTOP-12345` | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high`, for the review of the branch |
 | `/pd:validate 12345` | **new** · issue tree | `terra#medium` | `pd-validator` · `terra#medium` |
-| `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high`; the four `pd-review-*` · `sol#high` for architecture and tests, `opus#high` for api-compat, `sonnet#high` for product, `pd-review-synth` · `opus#medium`; `pd-implementer` · `sonnet#high` for a fix |
+| `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high`; `pd-upstream-review` · `opus#high` when the branch moved since `/pd:exec` reviewed it |
 | `/pd:slice 12345` | **new** · issue tree | `opus#high` | `pd-slicer` · `opus#high` |
 | approve: `pdkit state --to slices-approved` | the slice session, or **terminal** | — | — |
 | `/pd:preflight 12345` | **new** · issue tree | `flash#low` | — |
-| `/pd:pr 12345` | **new** · issue tree, one per slice | `sonnet#medium` | the four `pd-review-*` and `pd-review-synth`, for the self-review; `pd-implementer` · `sonnet#high` for a fix |
+| `/pd:pr 12345` | **new** · issue tree, one per slice | `sonnet#medium` | `pd-upstream-review` · `opus#high`, for the review of the pull request |
 
 No model to type on this path. Each command switches the session to its own —
 `astra#high` for the plan, `sonnet#high` for `/pd:exec`, and so on down the

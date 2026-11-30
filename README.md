@@ -43,6 +43,11 @@ asymmetry:
 - **One change set becomes N atomic PRs.** Slicing is verified mechanically: a
   slice is independent only if it builds, lints, and tests standalone from
   `main`.
+- **Upstream's own review is the bar.** podman-desktop ships the review its
+  maintainers run on every pull request, `review-podman-desktop`, in its
+  repository. The plugin reads it from `upstream/main`, never from a copy of its
+  own, holds the plan and the code to its rules, and runs it on its own work
+  before a maintainer does.
 
 ## Requirements
 
@@ -121,7 +126,13 @@ against `main` come from `upstream/main` in the same clone.
 git clone git@github.com:<you>/podman-desktop.git
 cd podman-desktop
 git remote add upstream https://github.com/podman-desktop/podman-desktop.git
+git fetch upstream
 ```
+
+The fetch is not optional: the plugin reads upstream's review skill,
+`.agents/skills/review-podman-desktop`, from `upstream/main`, and refuses to
+review against anything else. `pdkit doctor` says on its `review-skill` line
+which version it found.
 
 Then add the plugin:
 
@@ -213,11 +224,11 @@ OpenAI and DeepSeek:
 | Default | Commands | Agents |
 |---|---|---|
 | `openai/gpt-6-astra#high` | `pd:plan` | — |
-| `openai/gpt-6.1-sol#high` | `pd:triage` | `pd-archaeologist`, `pd-auditor`, `pd-review-architecture`, `pd-review-tests` |
+| `openai/gpt-6.1-sol#high` | `pd:triage` | `pd-archaeologist`, `pd-auditor` |
 | `openai/gpt-6.1-terra#medium` | `pd:validate` | `pd-validator` |
-| `claude-agent/opus#high` | `pd:plan-review`, `pd:pr-sync`, `pd:review-pr`, `pd:audit`, `pd:slice`, `pd:resume` | `pd-plan-critic`, `pd-conflict-analyst`, `pd-slicer`, `pd-review-api-compat` |
-| `claude-agent/opus#medium` | `pd:knowledge` | `pd-review-synth` |
-| `claude-agent/sonnet#high` | `pd:exec`, `pd:quickfix` | `pd-implementer`, `pd-scout`, `pd-thread-resolver`, `pd-review-product` |
+| `claude-agent/opus#high` | `pd:plan-review`, `pd:pr-sync`, `pd:review-pr`, `pd:audit`, `pd:slice`, `pd:resume` | `pd-plan-critic`, `pd-conflict-analyst`, `pd-slicer`, `pd-upstream-review` |
+| `claude-agent/opus#medium` | `pd:knowledge` | — |
+| `claude-agent/sonnet#high` | `pd:exec`, `pd:quickfix` | `pd-implementer`, `pd-scout`, `pd-thread-resolver` |
 | `claude-agent/sonnet#medium` | `pd:pr` | — |
 | `deepseek/deepseek-flash#low` | `pd:preflight`, `pd:doctor`, `pd:sync`, `pd:pr-status`, `pd:close`, `pd:reset` | — |
 | `deepseek/deepseek-flash#none` | `pd:editor`, `pd:open` | — |
@@ -269,7 +280,7 @@ model against the ones Open Code can use before it switches to it, and refuses t
 start on one it cannot use, saying which model and where it came from; the
 session stays on its model. An agent on such a model fails when it is called.
 `opencode models` lists what your providers offer, and the `models` line of
-`pdkit doctor` lists all 35 agents and commands with the model each one runs on,
+`pdkit doctor` lists all 31 agents and commands with the model each one runs on,
 where that came from, and whether Open Code can use it — and every key it
 dropped. To try another model on one phase or one agent, and go back:
 [Trying another model](docs/configuration/05-models.md#trying-another-model).
@@ -294,17 +305,17 @@ All orchestrating skills are manual only — nothing starts on its own.
 | `/pd:triage [<issue>]` | classify the issue, draft requirements, pick a route. Anything typed after the first line is kept as prior context — related work, an approach to repeat, a trap to avoid. Without a number: shortlist the backlog by what can actually be started |
 | `/pd:plan <issue>` | scout the code, then produce a plan with executable done-criteria |
 | `/pd:plan-review <issue>` | adversarial review of the plan, before any code |
-| `/pd:exec <issue> [task]` | implement, one task per worker, receipts required |
+| `/pd:exec <issue> [task]` | implement, one task per worker, receipts required; then upstream's review of the whole branch, fixed here until nothing blocks — every change to the code is made here |
 | `/pd:validate <issue>` | drive the built app, collect evidence, propose an e2e test |
-| `/pd:audit <issue>` | diff against plan, and one review of the whole branch, fresh context |
+| `/pd:audit <issue>` | diff against plan, and upstream's review of the whole branch again, fresh context; it reports, and what it finds goes back to `/pd:exec` |
 | `/pd:slice <issue>` | turn the change set into a verified graph of atomic PRs |
 | `/pd:preflight <issue\|slice>` | deterministic gates (tests, lint, SPDX, commits, schemas, …) |
-| `/pd:pr <issue> [slice]` | branches, PR bodies, and the only place that writes to GitHub |
+| `/pd:pr <issue> [slice]` | branches, PR bodies, upstream's review of each pull request before it goes out, and the only place that writes to GitHub; it changes no code |
 | `/pd:pr-status` | dashboard across open PRs |
 | `/pd:pr-sync <pr>` | triage review threads, fix, reply, resolve |
 | `/pd:resume <issue>` | come back after a break: drift analysis, rebase, amend |
-| `/pd:review-pr <pr>` | review someone else's PR along four parallel axes |
-| `/pd:quickfix <issue>` | small fix without the planning ceremony |
+| `/pd:review-pr <pr>` | review someone else's PR with upstream's own review skill |
+| `/pd:quickfix <issue>` | small fix without the planning ceremony, held to upstream's review like any other |
 | `/pd:close <issue>` | harvest knowledge, clean up worktrees |
 | `/pd:reset <issue>` | start one issue over: forget its plan, research and artefacts. No other issue, and nothing upstream |
 | `/pd:knowledge` | revise the shipped knowledge base |
@@ -449,6 +460,11 @@ Not run in Open Code, or not on a real model:
 - **Windows, beyond CI.** On a Windows 11 machine, on a scripted model, the
   plugin loaded, `pdkit` ran from PowerShell, cmd.exe and Git Bash, and the gate
   refused what it must. No issue has been worked on Windows.
+- **Upstream's review skill in the loop.** The runs above used the plugin's own
+  four review axes, which `pd-upstream-review` has since replaced. The review
+  loop at the end of `/pd:exec` and in `/pd:quickfix`, the audit that only
+  reports, the `/pd:pr` that only verifies, and reading a maintainer's posted run
+  in `/pd:pr-sync` have run in the test suite, not on a real model.
 
 The receipt gate rests on a hook Open Code calls experimental,
 `experimental.idle`. A version that renames or reshapes it switches the gate off
@@ -493,8 +509,9 @@ lib/               its implementation: state machine, slicing, gates, preflight,
 lib/hooks/         the hook rules; events.js is the one list of hook events,
                    with the module each one runs
 skills/            24 skills — the workflow surface, each a /pd: command
-agents/            14 agents — scouts, implementers, auditors, reviewers
-knowledge/         upstream constitution, maintainer review rules, package map, known traps
+agents/            10 agents — scouts, implementers, auditors, upstream's review
+knowledge/         upstream constitution, the plugin's rules on top of upstream's
+                   review, package map, known traps
 templates/         issue, plan, task, receipt, validation, slices, PR body, amendment,
                    deferral, blocker, findings, archaeology, review report
 defaults/          the shipped configuration, which your config.yaml overrides

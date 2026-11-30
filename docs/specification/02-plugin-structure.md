@@ -65,14 +65,17 @@ a handful of modules that reach nothing beyond one another — the `LEAVES` of
 | `slice/` | `graph.js` (the graph model: topological sort, chains and dependents, the diff a slice is and its digest, the refs it is built on — a leaf the others import directly), `draft.js` (facts for a proposal, the draft, the rules a proposal is held to), `verify.js` (standalone verification in a scratch worktree), `materialize.js` (branches from slices, cascade, joining), `format.js` (rendering); none names `slices.json` — reading and saving the graph, and `verifyBranch`, which does both, are handed over by `slice.js` |
 | `contracts.js` | which IPC channels a file's changed lines belong to; facts for `slice set`, no verdict |
 | `worktree.js` | creates, lists, removes trees and prepares the verification tree |
-| `pr.js` | pull requests as entities; CI verdicts; the merge rollup; owns `prs.json` |
+| `pr.js` | pull requests as entities; CI verdicts; the merge rollup; the latest run of upstream's review skill somebody posted on one, and the commit it was about; the commits a reply names that the head does not contain; owns `prs.json` |
 | `publishing.js` | where a pull request is opened: the base it opens against, checked against upstream before the push; the opening through the gate; its record in `prs.json` and the move to `pr-open`, in that order; called by `pr create` and `publish`, owns no file |
-| `threads.js` | facts about review threads: bot or human, thread → file → slice → task → R-ID; no verdict |
+| `threads.js` | facts about review threads: bot or human, thread → file → slice → task → R-ID, and whether an automated review's finding is still owed an answer; no verdict |
 | `validation.js` | validation steps and their evidence: read and save, attaching, codifying, recording a run, superseding, finishing; owns `validation.json`, and is the facade that re-exports `validation/` under the names callers know |
 | `validation/` | `verdict.js` (the derived status of a step, the outcome of a record, the green streak of the e2e series — a leaf the others import directly), `app.js` (launching and stopping the app under CDP), `e2e.js` (what is waiting to be validated, the single-spec command, the run series), `format.js` (validation.md and the terminal); none names `validation.json` — reading and saving the record, and the facade's functions that do so, are handed over by `validation.js` |
-| `review.js` | facts about somebody else's pull request; no verdict |
-| `review-inputs.js` | what the review axes read besides the diff, for a pull request and for the whole branch: the plan's Open decisions and e2e coverage, the lines of `Body must disclose` a pull request owes, the `## Tests` each task with code owes (on the quickfix route, issue.md's); quoted and counted, no verdict |
-| `self-review.js` | what the review axes found on our own pull request, tied to the commit and body they read, and on the whole branch when `/pd:audit` read it, with no body yet; which findings are open is derived from their labels (an `issue:`, an unanswered `question:`); how many commits in a row were reviewed without a clean review is derived from the journal (a round starts at `self-review target`; the audit's review counts its own), and past `review.self_review_rounds` a new round waits for a person's `self-review continue`; owns `self-review.json` |
+| `review.js` | facts about somebody else's pull request, and `reviews/<k>.md` from the review upstream's skill wrote of it; no verdict of its own |
+| `review-skill.js` | upstream's review skill, `review-podman-desktop`, read from `upstream/main` and nowhere else: its version (the git tree of its directory), its files kept under `$PDKIT_HOME/review-skill/<tree>/`, the sections of its rules, the sections whose area a file lies in, and where the rules no longer say what the plugin cites them for. The one way in to those files |
+| `agent-review.js` | a review the skill wrote, read: the comment format `pd-upstream-review` returns and the interactive one a maintainer posts, into one shape — verdict, counts, commit, findings with their place and label; whether the review agrees with itself. No judgment of its own |
+| `review-inputs.js` | what the plan decided a pull request's body has to tell its reviewer: the lines of `Body must disclose` that name it; quoted and counted, no verdict |
+| `self-review.js` | what upstream's review skill said of our own work: of each pull request, tied to the commit, the title and the body it read, and of the whole branch before the cut, with no body yet. What is open is derived — every `issue:`, and a Rejected verdict with none listed; a nit or a question stays in the record. How many commits in a row were reviewed without a clean review is derived from the journal (a round starts at `self-review target`; the branch counts its own), and past `review.self_review_rounds` a new round waits for a person's `self-review continue`; owns `self-review.json` |
+| `next-context.js` | the facts from outside the state record that change what `pdkit next` names: a plan revision's, an open review of the whole branch, a maintainer's posted run of the skill that requested changes on the head |
 | `knowledge.js` | revision of `knowledge/`: dead links, drift from the package map, entry shape |
 | `drift.js` | composition: a slice's branch point, upstream commits after it, overlap with lines the plan cites |
 | `gh.js` | `gh` wrappers (REST + GraphQL), read-only by default |
@@ -199,7 +202,8 @@ $PDKIT_HOME/                     # default: ~/.pdkit/podman-desktop
 │   ├── validation.json / .md    # steps, evidence, e2e run series; .md is rendered
 │   ├── validation/V1.md …       # raw run output, receipt format
 │   ├── audit.md
-│   ├── self-review.json         # the review axes on our own PR: commit, body digest, findings; and on the branch, in /pd:audit
+│   ├── self-review.json         # upstream's review of our own work: per PR, commit and body; and of the whole branch
+│   ├── upstream-review-*.md     # each review as the skill wrote it — whole, single, slice-<i> — before it is recorded
 │   ├── findings.md              # for an issue whose deliverable is an answer
 │   ├── slices.json / .md        # the PR graph; .md is rendered from .json
 │   ├── verify/S1.md …           # raw slice-verification output, receipt format
@@ -213,6 +217,7 @@ $PDKIT_HOME/                     # default: ~/.pdkit/podman-desktop
 ├── cost/YYYY-MM-DD.opencode.json # one taken in Open Code on the day of a Claude Code one, beside it
 ├── cost/planning/YYYY-MM-DD.json # `pdkit cost --planning --snapshot`: planning, round by round
 ├── cost/planning/YYYY-MM-DD.opencode.json # the same, for planning
+├── review-skill/b26268a08876/   # upstream's review skill as upstream/main had it, one directory per tree
 └── reviews/2903.md              # reviews of other people's PRs, tied to no issue
 ```
 

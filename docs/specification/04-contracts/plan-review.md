@@ -44,7 +44,7 @@ content: machine first, then model.**
    that owns nothing — with what each task waits on and what waits on it. The
    skill joins areas that share a task, then the smallest, into three groups at
    most, and launches in one message a critic per group (`--area <a>,<b>`) and
-   one across the whole plan on duplication and the maintainer's rules
+   one across the whole plan on duplication and upstream's review rules
    (`--axis duplication`). A scoped brief lists its tasks whole, with each edge
    that leaves the scope; what a critic sees outside its scope is a line for
    the critic whose scope it is, not an item.
@@ -72,7 +72,7 @@ content: machine first, then model.**
    every live task against nine checks (order, `Done when` runs on the base,
    `Done when` fails while the requirement is unmet, the neighbor's pattern,
    local directory rules, environment modes, duplication, the task's tests,
-   the maintainer's rules its design settles), each cell `✓`, `—` or `?`.
+   upstream's review rules its design settles), each cell `✓`, `—` or `?`.
    Every `?` is a C item.
 
 Why a delta: a repeat round reviewed whole cost about what the first did,

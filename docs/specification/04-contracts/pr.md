@@ -8,15 +8,17 @@
    a. pdkit slice materialize --slice <i>
    b. pdkit preflight <n> --slice <i>    # pass 1: everything that does not read the body
    c. render the PR body, taking (b) into account
-   d. pdkit preflight <n> --slice <i> --body-only --body <f>   # pass 2
-   e. SHOW the human: branch, the exact push command, the whole body
-   f. wait for explicit confirmation IN THE SAME TURN
-   g. pdkit gate open --branch <b> --kind push --ttl 10m
-   h. git push origin <b> && gh pr create --base <base> --head <b> …
-   i. pdkit gate close; pdkit pr register --issue <n> --pr <k> --slice <i>
+   d. upstream's review of the pull request — self-review target --title --body,
+      pd-upstream-review, self-review record     # reads; changes no code
+   e. pdkit preflight <n> --slice <i> --body-only --body <f>   # pass 2
+   f. SHOW the human: branch, the exact push command, the whole body
+   g. wait for explicit confirmation IN THE SAME TURN
+   h. pdkit gate open --branch <b> --kind push --ttl 10m
+   i. git push origin <b> && gh pr create --base <base> --head <b> …
+   j. pdkit gate close; pdkit pr register --issue <n> --pr <k> --slice <i>
 ```
 
-Step i is not bookkeeping. Without the record in `prs.json` the number of an
+Step j is not bookkeeping. Without the record in `prs.json` the number of an
 opened pull request exists only in human text, and then no stage-4 question has
 an answer. So `pdkit pr create` performs the registration itself: a step that can
 be forgotten is equivalent to an absent one.
@@ -55,6 +57,22 @@ devalues the entire gate). Its findings go into the body. Pass 2 sees the body,
 and all of them become real. **`preflight-green` is set only by pass 2**, and that is
 the state `gate open` issues from.
 
+**The review reads; it does not write code.** A maintainer runs upstream's
+review skill, `review-podman-desktop`, on every pull request, and a verdict of
+Request changes holds it until a later run approves. The code was reviewed by
+the same skill before `/pd:exec` ended, and again in `/pd:audit`; step d runs it
+once more on exactly what is about to be published — this commit, this title,
+this body — with nothing a maintainer's run would not have: no plan, no triage
+record. What it finds about the title, the body or the commit messages is fixed
+here, because this command writes them. What it finds in the code stops the
+command: every change to the code is made in `/pd:exec`, by an implementer
+under the task that owns the file (`/pd:quickfix` on its route), and the slice
+is verified and this command run again after it. The `self-review` check of
+pass 2 fails unless the record is for this commit and this body, by upstream's
+skill, with nothing open — no `issue:`, no Rejected verdict — so a green pass 2
+means the review a maintainer runs found nothing it would reject the pull
+request for.
+
 The body is built as a tool for the reviewer, but **inside upstream's frame
 rather than instead of it**. podman-desktop has a `PULL_REQUEST_TEMPLATE.md` with
 four sections, and a reviewer scans by those headings; a body built on ours makes
@@ -63,7 +81,7 @@ them hunt.
 | Upstream section | What goes inside |
 |---|---|
 | `What does this PR do?` | what changed and why + `Where to look` + `Not in this PR` |
-| `Screenshot / video of UI` | `/pd:validate` screenshots, as the links GitHub writes when the person uploads them — before the self-review reads the body; a placeholder, or a screenshot promised for later, fails `ui-evidence`. No UI change means an explicit `n/a` with a reason, not an empty section |
+| `Screenshot / video of UI` | `/pd:validate` screenshots, as the links GitHub writes when the person uploads them — before upstream's review reads the body; a placeholder, or a screenshot promised for later, fails `ui-evidence`. No UI change means an explicit `n/a` with a reason, not an empty section |
 | `What issues does this PR fix or reference?` | `Closes #N` (last slice of a stack) or `Part of #N` + the R-ID coverage table |
 | `How to test this PR?` | `Steps to check` + `Notes for reviewers` (what CI cannot judge, and each line of the plan's `Body must disclose` for this pull request) + upstream's test-coverage checkbox |
 

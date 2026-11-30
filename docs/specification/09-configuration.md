@@ -58,7 +58,8 @@ config uses them as enum members next to `auto`.
 | `preflight.typecheck_scope` | `repo` (default) or `packages` — what `typecheck` means in preflight and in `slice verify`. The whole one, because a type error lands in the consumer of a change |
 | `exec.max_attempts` | how many failed captures block a task; zero switches blocking off |
 | `review.bots_collapsed`, `review.bot_escalate` | which accounts collapse, and which words expand one back |
-| `review.self_review_rounds` | how many commits in a row the self-review may run on without a clean review before the next round waits for a person (`pdkit self-review continue`); a round starts at `self-review target`; the review of the whole branch in `/pd:audit` counts its own rounds against the same number; zero switches the limit off |
+| `review.self_review_rounds` | how many commits in a row upstream's review skill, run on our own work, may read without a clean review before the next round waits for a person (`pdkit self-review continue`); a round starts at `self-review target`; the review of the whole branch (`--whole`: `/pd:exec`, `/pd:quickfix`, `/pd:audit`) counts its own rounds against the same number; zero switches the limit off |
+| `review.bots_answered` | the review bots whose every finding is owed an answer before a human review, as upstream's rules ask; `pr threads` marks such a thread until a person replies |
 
 There is **no `routing:` block** and no model selection here at all, and that
 is deliberate: changing `pd-auditor`'s model changes what acceptance is worth,

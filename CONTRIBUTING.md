@@ -220,7 +220,7 @@ own `agents.<id>.model` is stronger than the map. So an agent runs on
 `agents.<id>.model`, then `options.models`, then its `model:`, and a command on
 `options.models`, then its `model:`. A key that names nothing, or a value not
 in that form, is dropped with a line in the server log, and the default stays.
-The `models` line of `pdkit doctor` shows what each of the 35 ended up on, and
+The `models` line of `pdkit doctor` shows what each of the 31 ended up on, and
 where it came from. There is no key for models in `config.yaml`: the plugin's
 options are the one lever, and it reaches commands and agents alike.
 

@@ -13,75 +13,72 @@ human action in your own words.
 ```
 pdkit review fetch 2903 --json      files by layer, public API, schemas, SPDX,
                                     the linked issue, the threads reviewers
-                                    already opened, CI status
-pdkit review render 2903 --values v.json [--reveal]
+                                    already opened, CI status, and where
+                                    upstream's review skill is kept
+pdkit review render 2903 --report review.md [--reveal]
 ```
 
 The diff is read locally, from `refs/pull/2903/head` against where that pull request
 branched. Against the tip of `main` it would carry every commit that landed since,
 and the review would ask the author about work they never did.
 
-Then four axes in parallel — architecture, API compatibility, tests, product — and
-`pd-review-synth` to dedupe and reach one verdict.
+Then the review, and it is upstream's own: `pd-upstream-review` runs
+`review-podman-desktop`, the skill podman-desktop's maintainers keep in the
+repository and run on every pull request, exactly as it is written — read from
+`upstream/main`, its procedure, its rules, its verdict table and what it calls
+blocking in practice. Every finding is labeled `issue:`, `nit:` or `question:`.
+It judges **without** the threads already on the pull request, as the procedure
+says, so the review is a second opinion and not an echo, and marks a finding a
+reviewer already raised `(already raised)` only after the judgment.
 
-The axes apply `knowledge/maintainer-rules.md`, the rule set upstream's own review
-agent uses, and label every finding `issue:`, `nit:` or `question:`. They judge
-**without** the threads already on the pull request, so the review is a second
-opinion and not an echo. Only the synthesis reads those threads, after the
-judgment, and marks a finding a reviewer already raised as `(already raised by
-@login)`.
+Nothing of the plugin's is added to it and nothing is taken out. If `review
+fetch` cannot find the skill on `upstream/main`, the command stops there and
+says how to fetch it: a review written without it is not upstream's.
 
 ## What comes out
 
-A file with a fixed shape, rendered from `templates/review-report.md` rather than
-written free-hand, so a section cannot go missing by being forgotten:
+`reviews/2903.md`, rendered from `templates/review-report.md`: the verdict and the
+counts read out of the review, the commit it read and the version of the skill,
+then the review itself, in the comment format the skill writes:
 
 ```markdown
 # Review: PR #2903 — <title>
 
-Verdict: APPROVE | APPROVE_WITH_NITS | REQUEST_CHANGES | NEEDS_DISCUSSION
-Confidence: high | medium | low — and why
-Counts: Blockers N · Nits N · Questions N · Files reviewed N/N
+Verdict: ❌ Rejected — 2 blockers
+Counts: Blockers 2 · Nits 1 · Questions 1 · Files reviewed 4/4
+Reviewed: commit abc1234 · review-podman-desktop at upstream/main, tree …
 
-## Requirement fit                                  ← one row per issue requirement
-| Issue requirement | Covered | Where |
-## Blocking (correctness, compatibility, data loss)
-## Nits (author's discretion)
-## Questions for the author
-## What I could not verify
+## The review
+
+## Review: ❌ Rejected — 2 blockers
+Reviewed commit `abc1234` · Blockers 2 · Nits 1 · Questions 1 · Files reviewed 4/4
+### Blockers (must fix before approval)
+### Nits (optional)
+### Questions
+### Scope check
+### Not verified (needs a human)
 ```
 
-Three of those carry the discipline, and each exists because of a way reviews go
-wrong:
-
-- **`Confidence` takes a reason, not just a word.** "high" on a PR whose area you
-  have never opened is the failure this field exists to make visible.
-- **`What I could not verify` is mandatory and rarely empty.** What cannot be
-  established by reading, which steps need a human, which platform was not
-  exercised. A review that reads as complete when it is not is worse than one that
-  admits its edges.
-- **`Requirement fit` needs the linked issue**, which is why `review fetch` reads
-  it. Without it the table is filled with guesses about what the author was asked
-  to do.
+A review whose counts disagree with its own bullets is refused rather than
+written: ask for the review again instead of editing it. Its `Not verified`
+section is what a human still has to check — platform validation, UX approval,
+running the app.
 
 `--reveal` opens the finished report in your file manager; where there is no
 desktop it says so and carries on.
 
-**The report can be in your language while everything published stays English.**
-`languages.review_report` in the config decides — the report is read by you, and
-the comment you eventually post is written by you, so nothing about it has to
-match what upstream sees.
-
 ## Two rules, both from experience
 
-A reviewer told to find problems will find them in correct code, so **an empty
-section is a valid result** — the axis prompts forbid reporting style, demanding
-defensive code for impossible cases, and "this could be more abstract".
+**The verdict is the skill's.** The review used to be the plugin's own, four
+axes and a synthesis, and it was a second reviewer beside the one a maintainer
+runs: the two disagreed. So this command neither softens nor hardens a finding,
+nor adds one of its own. If the review looks wrong, say so on the pull request,
+in your own words.
 
-And **commit scope is never mentioned**: upstream does not require it, it is our
-own discipline, and `pdkit review fetch` deliberately never reports it. Spending an
-author's attention on a rule their project does not have is how a review loses the
-standing to raise the ones it does.
+And **commit scope is never mentioned** by `pdkit review fetch`: upstream does
+not require it, it is our own discipline, and spending an author's attention on
+a rule their project does not have is how a review loses the standing to raise
+the ones it does.
 
 ## Sessions and models
 
@@ -92,12 +89,12 @@ What you type, session by session — `/clear` starts the next one:
 
 ```
 /clear
-/pd:review-pr 2903                  the four axes run on a model of their own
+/pd:review-pr 2903                  upstream's review runs on a model of its own
 ```
 
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
-| `/pd:review-pr 2903` | **new** · main checkout | `opus#high` | `pd-review-architecture` and `-tests` · `sol#high`, `-api-compat` · `opus#high`, `-product` · `sonnet#high`; `pd-review-synth` · `opus#medium` |
+| `/pd:review-pr 2903` | **new** · main checkout | `opus#high` | `pd-upstream-review` · `opus#high` |
 | posting the review | GitHub, by hand | — | — |
 
 One session per pull request reviewed. The `pdkit review …` lines above are

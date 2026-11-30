@@ -3,10 +3,22 @@
 [Specification](../README.md) › [4. Contracts](README.md) › `/pd:pr-sync`
 
 1. `pdkit pr threads <n>` — unresolved threads, top-level comments, and review
-   submission bodies through GraphQL.
+   submission bodies through GraphQL. A review or a comment upstream's review
+   skill wrote — a maintainer ran it and posted what it said, usually as a
+   review that requests changes — is read by `pdkit pr refresh` into the
+   record, with its verdict and the commit it was about; each of its `issue:`
+   findings is a row like any reviewer's, and `pdkit next` names this command
+   while a Rejected one stands on the head. On an adopted issue's first round
+   no plan critic and no review of the branch ever read the work, so upstream's
+   review runs on the local tree before the threads are classified, and its
+   open findings are rows with the source `self`.
 2. **Bot filter.** Known bots collapse to one line with a link — collapse, not
    drop. A match against `review.bot_escalate` (security, data loss, correctness)
-   expands the thread back.
+   expands the thread back. A finding of a review bot `review.bots_answered`
+   lists (CodeRabbit's) is still owed an answer: upstream's rules reject a pull
+   request that asks for a human review with one standing unanswered, so
+   `pdkit pr threads` marks it until a person replies, and it is decided like a
+   person's.
 3. **Clustering**, and mapping each thread to an R-ID / slice / file. A thread
    that maps to nothing is a signal: either the reviewer found a requirement the
    plan did not have, or they did not understand the PR. Both are valuable.
@@ -42,11 +54,20 @@
    the amendment proposed.
 6. `pd-thread-resolver` per thread, in parallel, each within its own files. A row
    of our own findings goes to `pd-implementer` instead: no reply to draft, and
-   it reads the maintainer's rules whole before it writes.
+   it reads upstream's rules whole before it writes. A round makes one commit
+   per concern, typed by what it changes, never a catch-all "address review":
+   upstream's review rejects a round commit that mixes concerns.
 7. Cascade: if a fix touched a slice others are stacked on, `pdkit slice cascade`
    rebases the dependents and re-runs verification; whatever stopped being
    standalone is flagged.
-8. Preflight → gate → push → replies and `resolve` through GraphQL.
+8. Preflight, with upstream's review of the commit, the title and the body about
+   to be pushed between its two passes, as in `/pd:pr` → gate → push → replies
+   and `resolve` through GraphQL. Here the review's open findings are fixed
+   before the push, by the person's decision, as rows like any other: this is
+   the one phase after publication that changes code. A reply that names a
+   commit the pull request's head does not contain is refused by `pdkit pr
+   reply`: a force-push replaced it, and the reviewer would look for a change
+   under a sha that no longer exists.
 
 This is the only place `git push --force-with-lease` is permitted — through the
 gate, on your own branch, to the pull request it already has. That is how a
@@ -56,6 +77,8 @@ branch rebased by `/pd:resume` or cascaded in step 7 reaches its pull request.
 | Mechanically, `pdkit pr threads` | Left to the model |
 |---|---|
 | bot or human, by account type | what the reviewer meant |
+| a review bot's finding nobody answered is marked `answer owed` | the answer |
+| upstream's skill's posted verdict, and whether it is about the head | which of its findings to accept |
 | thread → file → slice → task → R-ID | `accept` / `discuss` / `defer` / `reject` |
 | a thread matching no slice is flagged | whether a plan amendment is needed |
 | a `bot_escalate` match is marked "read in full" | the wording of the reply |
