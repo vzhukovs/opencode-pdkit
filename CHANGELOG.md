@@ -14,6 +14,8 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-30
+
 ### Upgrading
 
 ```bash
@@ -3802,7 +3804,8 @@ found by a unit test.
   gate strips wrapper programs because hooks on the Bash tool are global, not
   because any particular tool exists.
 
-[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/vzhukovs/opencode-pdkit/releases/tag/v0.16.0
