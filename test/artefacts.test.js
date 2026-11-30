@@ -51,6 +51,7 @@ import {
   testsIn,
   withdrawalOf,
   withdrawnStatus,
+  sectionsCited,
 } from '../lib/artefacts.js';
 import { render } from '../lib/render.js';
 
@@ -1016,13 +1017,43 @@ function fullPlan(over = {}) {
 }
 
 /**
+ * The `## Rules` of a task owning container-registry.ts: every section whose
+ * area that file lies in, each with what the design does about it.
+ */
+const RULES = [
+  '- §1 one concern: the join, nothing beside it',
+  '- §2 the case below, through the class itself',
+  '- §4 no cast, no `!`',
+  '- §5 imports through `/@/`',
+  '- §6 a method of the registry, not a file-scope function',
+  '- §10 named after the sibling helpers',
+];
+
+/** The values of a task file, as the template renders it. */
+const TASK_VALUES = {
+  taskId: 'T1',
+  title: 'a task',
+  issue: '18248',
+  satisfies: 'R1',
+  status: 'pending',
+  attempts: '0',
+  ownedFiles: ['- packages/main/src/plugin/container-registry.ts'],
+  command: 'pnpm test:main',
+  expected: 'exit 0',
+  context: '—',
+  steps: '1. Replace Command[0] with Command.join(" ")',
+  notes: '—',
+};
+
+/**
  * A task file as the template renders it, with `tests` as the rows of its
- * `## Tests`.
+ * `## Tests` and `rules` as its `## Rules`.
  *
  * @param {string} id
  * @param {string} tests
+ * @param {string[]} [rules]
  */
-async function taskFile(id, tests) {
+async function taskFile(id, tests, rules = RULES) {
   const text = await render('task', {
     taskId: id,
     title: 'a task',
@@ -1031,6 +1062,7 @@ async function taskFile(id, tests) {
     status: 'pending',
     attempts: '0',
     ownedFiles: ['- packages/main/src/plugin/container-registry.ts'],
+    rules,
     command: 'pnpm test:main',
     expected: 'exit 0',
     context: '—',
@@ -1070,6 +1102,32 @@ describe('a plan that answers the review before it is asked', () => {
 
     assert.deepEqual(result.problems, []);
     assert.equal(result.warnings.some((warning) => warning.check === 'format'), false);
+    assert.equal(result.warnings.some((warning) => warning.check === 'rules'), false);
+  });
+
+  // The implementer reads the sections its task names twice and reports on
+  // each, and upstream's review reads them all: a Rules that leaves out a
+  // section whose area the task's files lie in says something untrue about it.
+  test('a task file reads the sections its Rules cites', async () => {
+    assert.deepEqual((await taskFile('T1', ROW)).rules, [1, 2, 4, 5, 6, 10]);
+    assert.deepEqual(sectionsCited('- §2 the test\n- §12 telemetry, § 4 typed'), [2, 12, 4]);
+  });
+
+  test('a Rules that leaves out a section the task\'s files lie in is refused, and says which', async () => {
+    const result = await checkFull(fullPlan(), { tasks: { T1: await taskFile('T1', ROW, ['- §1 one concern', '- §2 the case below']) } });
+    assert.deepEqual(checks(result, 'rules'), [
+      "T1's Rules leaves out §4, §5, §6, §10, whose area its files lie in: the implementer reads the sections its task names, and the review reads them all",
+    ]);
+  });
+
+  test('a task file with no Rules is warned about, and the warning names the sections', async () => {
+    const text = (await render('task', { ...TASK_VALUES, tests: ROW, rules: [] })).replace(/## Rules[\s\S]*?(?=## Done when)/, '');
+    const result = await checkFull(fullPlan(), { tasks: { T1: parseTask(text) } });
+    assert.deepEqual(checks(result, 'rules'), []);
+    assert.deepEqual(
+      result.warnings.filter((warning) => warning.check === 'rules').map((warning) => warning.detail),
+      ['T1 names no Rules: the sections whose area its files lie in are §1, §2, §4, §5, §6, §10 (pdkit rules for <its files>)'],
+    );
   });
 
   test('a section the plan dropped is refused, as any other', async () => {

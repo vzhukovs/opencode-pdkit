@@ -224,6 +224,13 @@ review:
   # podman-desktop pull requests: coderabbit reviews, codecov posts a coverage
   # table on every PR.
   bots_collapsed: [coderabbitai, codecov, github-actions, dependabot, renovate]
+  # The review bots whose findings are answered, each one: upstream's review
+  # rules make an automated review's finding left with neither a fix nor a
+  # reply an `issue:`, and a maintainer's run of the review skill rejects the
+  # pull request for it. `pdkit pr threads` marks such a thread "answer owed"
+  # until a person replies in it. Collapsing, above, is about attention; this
+  # is about what the pull request owes.
+  bots_answered: [coderabbitai]
   # Checks that wait for people rather than for a machine. Upstream's
   # `Domain Review Status` follows the domain/<area>/inreview labels its triager
   # bot maintains, and goes green only once the reviewers who own those areas

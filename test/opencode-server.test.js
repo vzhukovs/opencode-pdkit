@@ -259,7 +259,7 @@ describe('on a supported Open Code', () => {
     await plugin.setup(ctx);
 
     const files = (await readdir(join(ROOT, 'agents'))).filter((name) => name.endsWith('.md')).sort();
-    assert.equal(files.length, 14);
+    assert.equal(files.length, 10);
     assert.deepEqual(
       edits(callbacks('agent.transform')).map(({ method, args }) => `${String(method)} ${args[0]}`),
       files.map((name) => `update ${name.slice(0, -'.md'.length)}`),

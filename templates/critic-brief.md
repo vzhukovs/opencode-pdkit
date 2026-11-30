@@ -37,6 +37,7 @@
 - Issue: {{issuePath}}
 - Worktree: {{worktree}}
 - Base commit: {{base}}
+- Upstream's review rules: {{rules}}
 
 ## `pdkit plan check`
 

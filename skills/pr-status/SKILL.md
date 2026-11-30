@@ -10,7 +10,10 @@ Read-only. Nothing here moves state, opens a token, or writes to GitHub.
 ## Steps
 
 1. `pdkit pr list --json` — every registered pull request, with its CI verdict,
-   review decision, open threads and how long it has been idle. This is local:
+   review decision, open threads, how long it has been idle, the verdict of
+   upstream's review skill when somebody posted a run of it (`agent:`), and
+   the automated review's findings nobody has answered (`answers-owed:`).
+   This is local:
    it reports what was last read, not what GitHub says now, and every row ends
    with `read:<age>` saying which. A row marked `←` was read more than six hours
    ago; treat its verdict as a question, not an answer.
@@ -72,7 +75,13 @@ something:
 
 - what is blocking it, in one sentence;
 - whose turn it is — `CHANGES_REQUESTED` with no reply is the author's, a PR
-  with everything answered is the reviewer's;
+  with everything answered is the reviewer's. A maintainer posts a run of
+  upstream's review skill as a review: `agent:rejected` on the commit the
+  pull request stands on is the author's turn, and so is any finding of an
+  automated review still owed an answer, since the skill rejects a pull
+  request that asks for a human review with one left. `agent:rejected(older
+  head)` means the push after it is the answer, and the next run is the
+  maintainer's;
 - the next command: `/pd:pr-sync <k>`, `/pd:resume <n>`.
 
 Do not summarize the healthy ones beyond their line. A dashboard that says

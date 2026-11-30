@@ -27,9 +27,10 @@
 // Outside `test/*.test.js`, so the runner does not collect it as a suite.
 
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { realpath } from 'node:fs/promises';
 
@@ -260,3 +261,40 @@ export function packageMap(root = '/fixture') {
 export function sh(word) {
   return /^[\w./:@%+=,-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
+
+/** The files of upstream's review skill, as test/fixtures keeps a copy of them. */
+const SKILL_FIXTURE = join(dirname(dirname(fileURLToPath(import.meta.url))), 'fixtures', 'review-podman-desktop');
+
+/**
+ * Give a fixture repository the `upstream/main` a fork has: its `main`, plus a
+ * commit that carries upstream's review skill under `.agents/skills/`, as the
+ * base branch upstream merged it into does. Made in a tree of its own and
+ * pointed at by the remote-tracking ref, so no branch or tree of the suite
+ * moves.
+ *
+ * @param {string} root
+ * @param {{without?: boolean}} [options]  `without` leaves the skill out: a base branch fetched before upstream had it
+ * @returns {Promise<string>} the commit upstream/main names
+ */
+export async function seedReviewSkill(root, options = {}) {
+  const side = await mkdtemp(join(dirname(root), 'pdkit-upstream-main-'));
+  await rm(side, { recursive: true });
+  await git(['worktree', 'add', '--detach', side, 'main'], root);
+  try {
+    if (!options.without) {
+      const files = {};
+      for (const relative of ['SKILL.md', 'references/procedure.md', 'references/rules.md', 'references/output-comment.md', 'references/output-interactive.md']) {
+        files[`.agents/skills/review-podman-desktop/${relative}`] = await readFile(join(SKILL_FIXTURE, relative), 'utf8');
+      }
+      await writeFiles(side, files);
+    } else {
+      await writeFiles(side, { 'UPSTREAM.md': 'upstream, before the review skill\n' });
+    }
+    const sha = await commitAll(side, 'chore(agents): upstream main');
+    await git(['update-ref', 'refs/remotes/upstream/main', sha], root);
+    return sha;
+  } finally {
+    await git(['worktree', 'remove', '--force', side], root);
+  }
+}
+

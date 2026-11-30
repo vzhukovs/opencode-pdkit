@@ -126,17 +126,17 @@ describe("the plugin's agents", () => {
   const BUILTIN = ['build', 'general', 'explore', 'compaction', 'title', 'summary', 'plan'].map((id) => ({ id, mode: id === 'build' || id === 'plan' ? 'primary' : 'subagent' }));
   const listing = (ids, mode = 'subagent') => [...BUILTIN, ...ids.map((id) => ({ id, mode }))];
 
-  test('are the 14 files under agents/', async () => {
+  test('are the 10 files under agents/', async () => {
     const { agents, problems } = await readAgents(ROOT);
 
-    assert.equal(agents.length, 14);
+    assert.equal(agents.length, 10);
     assert.deepEqual(problems, []);
   });
 
   test('pass when every one is listed as a subagent', async () => {
     const ids = (await readAgents(ROOT)).agents.map((agent) => agent.id);
 
-    assert.deepEqual(agentsVerdict(listing(ids), ids), { ok: true, detail: "21 registered, the plugin's 14 among them as subagents" });
+    assert.deepEqual(agentsVerdict(listing(ids), ids), { ok: true, detail: "17 registered, the plugin's 10 among them as subagents" });
   });
 
   test('fail when one is missing, and name it', () => {

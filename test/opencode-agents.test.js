@@ -57,14 +57,10 @@ const EXPECTED = {
   'pd-conflict-analyst': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-implementer': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: ['read', 'edit', 'grep', 'glob', 'shell'] },
   'pd-plan-critic': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: READS },
-  'pd-review-api-compat': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: READS },
-  'pd-review-architecture': { model: { providerID: 'openai', id: 'gpt-6.1-sol', variant: 'high' }, actions: READS },
-  'pd-review-product': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: READS },
-  'pd-review-synth': { model: { providerID: 'claude-agent', id: 'opus', variant: 'medium' }, actions: ['read'] },
-  'pd-review-tests': { model: { providerID: 'openai', id: 'gpt-6.1-sol', variant: 'high' }, actions: READS },
   'pd-scout': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-slicer': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-thread-resolver': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: ['read', 'edit', 'grep', 'glob', 'shell'] },
+  'pd-upstream-review': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-validator': {
     model: { providerID: 'openai', id: 'gpt-6.1-terra', variant: 'medium' },
     actions: [
@@ -227,7 +223,7 @@ async function fixture(t, files) {
 const agentFile = ({ name, model, tools = 'Read', body = 'Do the one thing.' }) =>
   ['---', `name: ${name}`, `description: "The ${name} agent."`, ...(model ? [`model: ${model}`] : []), `tools: ${tools}`, '---', '', body, ''].join('\n');
 
-describe('the 14 agents', () => {
+describe('the 10 agents', () => {
   test('are the files under agents/, each under its name, and nothing is logged', async () => {
     const { agents, lines } = await register();
 
@@ -479,7 +475,7 @@ describe('the transform', () => {
 
     for (const transform of transforms) transform(host);
 
-    assert.equal(host.agents.size, 13);
+    assert.equal(host.agents.size, 9);
     assert.deepEqual(lines, ['cannot register the agent pd-scout: no scouts today']);
   });
 });
@@ -524,7 +520,7 @@ describe('tools and permissions', () => {
     const { agents } = await register();
     const { agents: files } = await readAgents(ROOT);
 
-    assert.equal(files.length, 14);
+    assert.equal(files.length, 10);
     for (const file of files) {
       assert.deepEqual(agents.get(file.id).permissions, permissionsFor(file.tools, [ROOT, resolveHome()]).rules, file.id);
     }

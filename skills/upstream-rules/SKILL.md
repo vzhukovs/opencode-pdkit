@@ -52,9 +52,11 @@ The `pre-bash` hook refuses `git rebase -i` for this reason and says so.
   If an assertion was wrong, it is fixed separately, so a reviewer can see
   which side was wrong.
 
-The maintainer's wider review rule set (tests, Svelte 5, TypeScript, DI,
-imports) is in `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md`. Point to it rather than
-reciting it.
+The maintainers' wider review rule set (tests, Svelte 5, TypeScript, DI,
+imports) is upstream's own: the `rules.md` of its review skill,
+`review-podman-desktop`, which `pdkit rules path` prints the path of. Where the
+plugin is stricter than it is `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md`.
+Point to them rather than reciting them.
 
 ## Do not turn this into a lecture
 

@@ -89,7 +89,12 @@
 <!-- Not the final graph — /pd:slice produces that from the real diff. But
      tasks are ordered so that cutting is possible later. Planning without
      this produces an interleaved diff that cannot be split without redoing
-     the work. -->
+     the work.
+
+     Each slice with the type and scope of its pull request's title —
+     `fix(main)`, `refactor(renderer)` — and its one concern. Upstream's
+     review holds the type to what the pull request does, and a pull request
+     to one concern; a prerequisite refactor is a slice of its own, first. -->
 {{sliceHypothesis}}
 
 ## Body must disclose
@@ -102,9 +107,10 @@
 ## Open decisions
 <!-- What was decided, and what is still waiting. Each choice put to the
      person, with the answer; each open question of the triage record, with
-     how the plan settles it. `pdkit self-review target` quotes this section
-     to the review axes after the code is written, so a question answered here
-     is not asked of the person again.
+     how the plan settles it. The review of the code — upstream's own skill,
+     as a maintainer runs it — reads none of the plan: a decision a reviewer
+     has to know goes under Body must disclose, and reaches them in the pull
+     request's body.
 
      [NEEDS DECISION] here blocks approval. An unasked question does not
      disappear; it becomes an assumption nobody agreed to. -->

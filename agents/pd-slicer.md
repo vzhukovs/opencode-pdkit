@@ -91,8 +91,9 @@ plan's to make. Say so under `Cannot be cut` and do not invent it.
 
 ## How the maintainer wants it cut
 
-Section 1 of `${CLAUDE_PLUGIN_ROOT}/knowledge/maintainer-rules.md` is mostly about cutting, and
-upstream's review agent applies it to every slice you produce:
+Section 1 of upstream's rules — the `rules.md` that `pdkit rules path` prints, the
+rules of the review skill a maintainer runs on every pull request — is mostly
+about cutting, and that review applies it to every slice you produce:
 
 - **One concern per PR, or at least per commit.** A concern is a logical change,
   not a layer: an API change, an extension change, a UI change, a refactor, docs

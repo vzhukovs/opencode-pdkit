@@ -606,11 +606,11 @@ describe('the models the server reports', () => {
 
   test('agents.<id> of the config: the last document that sets a model, or disables one, wins', () => {
     const agents = configuredAgents([
-      doc('/g.json', { agents: { 'pd-review-synth': { model: { providerID: 'mock', model: 'beta', variant: 'low' } }, 'pd-slicer': { disabled: true } } }),
-      { type: 'directory', path: '/g', info: { agents: { 'pd-review-synth': { model: { providerID: 'x', model: 'y' } } } } },
-      doc('/p.json', { agents: { 'pd-review-synth': { model: { providerID: 'mock', model: 'alpha' } }, 'pd-scout': { description: 'mine' } } }),
+      doc('/g.json', { agents: { 'pd-upstream-review': { model: { providerID: 'mock', model: 'beta', variant: 'low' } }, 'pd-slicer': { disabled: true } } }),
+      { type: 'directory', path: '/g', info: { agents: { 'pd-upstream-review': { model: { providerID: 'x', model: 'y' } } } } },
+      doc('/p.json', { agents: { 'pd-upstream-review': { model: { providerID: 'mock', model: 'alpha' } }, 'pd-scout': { description: 'mine' } } }),
     ]);
-    assert.deepEqual(agents.get('pd-review-synth'), { model: { ref: { providerID: 'mock', id: 'alpha' }, document: '/p.json' } });
+    assert.deepEqual(agents.get('pd-upstream-review'), { model: { ref: { providerID: 'mock', id: 'alpha' }, document: '/p.json' } });
     assert.deepEqual(agents.get('pd-slicer'), { disabled: '/g.json' });
     assert.deepEqual(agents.get('pd-scout'), {});
     for (const nothing of [undefined, null, {}, [doc('/g.json', {})], [doc('/g.json', { agents: { a: { model: 'mock/alpha' } } })]]) {

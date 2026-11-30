@@ -234,7 +234,7 @@ describe('the flow, through the CLI', () => {
       .replace('## Open decisions', '## Body must disclose\nnone\n\n## Open decisions');
     await writeFile(file('plan.md'), full);
     await mkdir(file('tasks'), { recursive: true });
-    const values = { taskId: 'T11', title: 'runner option', issue: String(ISSUE), satisfies: 'R1', status: 'pending', attempts: '0', ownedFiles: ['- packages/main/src/runner-options.ts'], command: TSC, expected: 'OK', context: '—', tests: ROW, steps: '—', notes: '—' };
+    const values = { taskId: 'T11', title: 'runner option', issue: String(ISSUE), satisfies: 'R1', status: 'pending', attempts: '0', ownedFiles: ['- packages/main/src/runner-options.ts'], rules: ['- §1', '- §2', '- §4', '- §5', '- §6', '- §10'], command: TSC, expected: 'OK', context: '—', tests: ROW, steps: '—', notes: '—' };
     await writeFile(file('tasks', 'T11.md'), await render('task', values));
 
     assert.equal((await stopT11({ ...FINDING, affects: ['T16'] })).code, 0);
@@ -244,6 +244,7 @@ describe('the flow, through the CLI', () => {
     const [t17, t18] = JSON.parse(await readFile(draftPath, 'utf8')).slices.split('\n\n');
 
     assert.match(t17, /^### T17 \(replaces T11\): runner option$/m);
+    assert.match(t17, /^- Rules: §1, §2, §4, §5, §6, §10$/m, 'the task in its place answers to the rules T11 did');
     assert.ok(t17.includes(`- Tests:\n  ${ROW}\n  [FILL IN: the cases the change below adds, in the same rows — or delete this line]\n- Steps:`), t17);
     assert.match(t18, /^### T18 \(replaces T16\): product\.json helper$/m);
     assert.doesNotMatch(t18, /- Tests:/);

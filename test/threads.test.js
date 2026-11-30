@@ -491,3 +491,50 @@ describe('when there is nothing to map against', () => {
     assert.equal(threads.format(facts).includes('unmapped'), false);
   });
 });
+
+// Upstream's rules make it an `issue:` to ask for a human review while an
+// automated review's finding stands with neither a fix nor a reply, and a
+// maintainer's run of the review skill rejects the pull request for it. A
+// thread owes an answer until a person replies in it; collapsing it is about
+// attention and changes none of that.
+describe('a finding of an automated review is owed an answer', () => {
+  const rabbit = (extra = {}) => ({ id: 'r1', author: 'coderabbitai', body: 'nit: prefer const', path: MAIN, line: 3, isResolved: false, createdAt: '2026-10-01T00:00:00Z', ...extra });
+  const reply = (author, isBotAccount = false) => ({ author, isBotAccount, body: 'ok', createdAt: '2026-10-02T00:00:00Z' });
+
+  test('open, from a listed bot, with no reply from a person', () => {
+    assert.equal(threads.answerOwed(rabbit(), CONFIG), true, 'coderabbitai is listed by default');
+    assert.equal(threads.answerOwed(rabbit({ author: 'coderabbitai[bot]' }), CONFIG), true, 'with the suffix GitHub gives it');
+    assert.equal(threads.answerOwed(rabbit({ conversation: [reply('coderabbitai', true)] }), CONFIG), true, "the bot's own follow-up answers nothing");
+  });
+
+  test('answered by a person, resolved, or from a bot nobody listed: not owed', () => {
+    assert.equal(threads.answerOwed(rabbit({ conversation: [reply('contributor3')] }), CONFIG), false);
+    assert.equal(threads.answerOwed(rabbit({ isResolved: true }), CONFIG), false);
+    assert.equal(threads.answerOwed(rabbit({ author: 'copilot-pull-request-reviewer' }), CONFIG), false);
+    assert.equal(threads.answerOwed(rabbit({ author: 'reviewer2' }), CONFIG), false, "a person's thread is answered as review, not owed as a bot's");
+  });
+
+  test('the bots are the config\'s to name', () => {
+    const none = { ...CONFIG, review: { ...CONFIG.review, bots_answered: [] } };
+    assert.equal(threads.answerOwed(rabbit(), none), false);
+    const copilot = { ...CONFIG, review: { ...CONFIG.review, bots_answered: ['copilot-pull-request-reviewer'] } };
+    assert.equal(threads.answerOwed(rabbit({ author: 'copilot-pull-request-reviewer' }), copilot), true);
+  });
+
+  test('collected and formatted: counted, and said on the line even when the thread is collapsed', async () => {
+    const facts = await threads.collect({
+      issue: ISSUE,
+      pr: 17577,
+      config: CONFIG,
+      home,
+      threads: [rabbit(), rabbit({ id: 'r2', conversation: [reply('contributor3')] })],
+      discussion: { reviews: [], comments: [] },
+    });
+
+    assert.equal(facts.counts.answerOwed, 1);
+    assert.deepEqual(facts.items.map((item) => item.answer), [true, false]);
+    const [owed, answered] = threads.format(facts).split('\n').filter((line) => line.startsWith('- '));
+    assert.match(owed, /^- 🤖 \*\*coderabbitai\*\* — open, .* — \*\*answer owed\*\* — /);
+    assert.doesNotMatch(answered, /answer owed/);
+  });
+});
