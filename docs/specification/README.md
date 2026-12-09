@@ -49,7 +49,7 @@ the previous and next section, and, where they exist, to the matching part of
 |---|---|
 | [`/pd:triage`](04-contracts/triage.md) | the entry point that cannot be skipped; the `redo` route; batch mode with no number |
 | [`/pd:plan`](04-contracts/plan.md) | the plan as the only handoff artefact |
-| [`/pd:plan-review`](04-contracts/plan-review.md) | reviewing the plan before any code |
+| [The critic's round](04-contracts/plan-review.md) | reviewing the plan before any code, inside `/pd:plan` |
 | [`/pd:validate`](04-contracts/validate.md) | evidence instead of claims |
 | [`/pd:audit`](04-contracts/audit.md) | the diff against the plan, the branch against the rules |
 | [`/pd:slice`](04-contracts/slice.md) | the part no reference has |

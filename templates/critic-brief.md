@@ -22,11 +22,12 @@
 
 <!-- The tasks this critic reviews: the whole plan; the tasks of some of its
      areas (`pdkit plan areas`), each with its Owns and the edges that leave
-     the scope; one axis across the whole plan; or, in a delta round, the
-     tasks changed since the last round, each with its neighbors. A large plan
-     is split because one critic's context does not hold it, and a critic that
-     read part of a plan without knowing which part reports a sample as a
-     review. -->
+     the scope; one axis across the whole plan; in a delta round, the tasks
+     changed since the last round, each with its neighbors; or a proposed
+     amendment's tasks, read from the amendment, since they are not in
+     plan.md until its approval. A large plan is split because one critic's
+     context does not hold it, and a critic that read part of a plan without
+     knowing which part reports a sample as a review. -->
 {{scope}}
 
 ## Where things are
@@ -84,7 +85,9 @@ Mode section above. Then these sections, in this order. Each item is a
   a defect that would stop exec, with the evidence that it would, headed
   `### A<k>. Outside the delta: <the finding>`.
 - `## B — worth discussing`: B1…
-- `## C — cannot be judged from the plan alone`: C1…, each with what would decide it.
+- `## C — cannot be judged from the plan alone`: C1…, each with what would
+  decide it, and which kind that is: a fact somebody can look up, and where,
+  or a judgment only the person or a maintainer can make.
 - `## Notes for exec`: what the implementer will learn from the files its task
   owns or from the first run of its `Done when`, one line each,
   `- T<k>: <the detail>, with file:line`. Not items: no A, B or C, and no
@@ -97,9 +100,10 @@ Mode section above. Then these sections, in this order. Each item is a
   it can fail without the change — and why.
 - `## Checked, no findings`: what you checked that held, each with `file:line`,
   so the next round does not read it again.
-- `## Outside my scope`: when the scope above is an area or an axis, what you
-  saw outside it, three lines at most, each with `file:line`. They are not
-  items: no A, B or C. Left out when the scope is the whole plan.
+- `## Outside my scope`: when the scope above is an area, an axis or an
+  amendment, what you saw outside it, three lines at most, each with
+  `file:line`. They are not items: no A, B or C. Left out when the scope is
+  the whole plan.
 - `## Coverage map`, last: the table below, a row per task in your scope. Turn
   a cell into `✓` for a check you made on that task and `—` for one that does
   not apply to it — in a delta round, also for one the change cannot reach;

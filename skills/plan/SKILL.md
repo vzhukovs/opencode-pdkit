@@ -1,65 +1,50 @@
 ---
 name: plan
-description: "Plan an issue: scout the code, resolve the open choices, and produce a plan with executable done-criteria."
+description: "Plan an issue: scout the code, settle the design with you in rounds, write the plan, have a critic review it cold, and settle its findings with you, up to the approval, which is yours. Also reviews a proposed amendment."
 argument-hint: "<issue-number>"
 disable-model-invocation: true
-model: openai/gpt-6-astra#high
+model: openai/gpt-6-astra#xhigh
 ---
 
-The plan is the only artefact that carries intent to the implementer. Three
-phases, in order — unless a review is waiting to be applied, which is phase 0
-and replaces them.
+The plan is the only artefact that carries intent to the implementer, and this
+phase takes it from the issue record to the approval: reconnaissance, the
+design settled with the person, the plan, a critic's review of it, the
+person's decisions on what the critic found, and the revision. The review was
+a phase of its own once, and every round sent the plan between sessions — to
+the review, back here for the revision, to the review again.
 
-## Phase 0 — a revision, when the review has been decided
+Two rules split the phase, and neither is new:
 
-`pdkit next <n>` says it: from `planned`, when `plan-review.md` has a
-`## Operator decisions (round N)` section that `pdkit plan revised` has not
-marked applied, the next step is this skill again, not another review. The
-decisions are read from that file. Nothing has to be pasted after the command,
-and anything pasted is read as one more decision, not a substitute for them.
+- **Finding facts is yours; deciding is the person's.** A fact a decision
+  turns on is looked up — a scout, the probe, the documentation — and never
+  asked. A decision is put to the person with the answer you recommend, and
+  waited for. Triage settled what the issue asks for this way; this phase
+  settles how the change is built.
+- **The author of a plan is its worst reviewer.** You write the plan;
+  `pd-plan-critic` reviews it in a fresh context, on another model, from a
+  brief nobody writes by hand. You run its round and do not argue its
+  findings away: they go to the person as the critic wrote them, with
+  whatever facts you found beside them.
 
-What a revision is:
+## 0. Where to start
 
-1. Read `plan-review.md` — the findings, its `## Notes for exec` and the
-   latest `## Operator decisions` section — then `plan.md`, `tasks/` and
-   `research.md`. Earlier rounds are in `plan-review.r<k>.md`; their decisions
-   stand and are not reopened.
-2. Apply what was accepted, item by item, and nothing else. A rejected item is
-   left alone; an item with no decision is left alone and named at the end. A
-   decision that needs a code fact `research.md` does not hold gets one
-   `pd-scout` for that fact, not a new reconnaissance.
-3. Append each line of `## Notes for exec` to `## Notes` in the task file of
-   the task it names, as the critic wrote it. No decision is asked for and
-   none is recorded: a note is what the implementer would learn from its own
-   files or the first run of its `Done when`, and Notes is not a part
-   execution reads, so it does not send the plan to another round. A note
-   naming a task the plan no longer has is left out and named at the end.
-4. Edit `plan.md` and the task files in place. A task's header and its
-   `Intent:` are in `plan.md`; its Context, Tests, Steps and Notes are in its
-   task file, and a decision about them is applied there. A plan written before
-   that split also has Steps, and often Context, in `plan.md`: change both
-   copies. Task IDs never change; a task the revision drops is deleted from
-   both files before approval, which is the only time that is allowed. Then
-   `pdkit task sync --issue <n>` and `pdkit plan check <n>`. The review
-   already copied the plan it read into `reviews/r<k>/`, and the next review
-   compares with it: leave `reviews/` alone.
-5. `pdkit plan probe <n> --task <every task whose Done when changed>`, from
-   the main checkout. Before step 6, whatever step 6 then prints.
-6. `pdkit plan revised <n>`, which records that the round is in the plan and
-   prints the step after it, `next:`, with the reason, `why:`. Follow that
-   line, not this one. It is `/pd:plan-review <n>`, in a new session, when an
-   A item was accepted or left with no decision, when the revision changed a
-   task's Owns, After, Done when, Satisfies or Slice, the set of tasks, Frozen
-   interfaces or the slice hypothesis, or when there is no snapshot to compare
-   with. Otherwise it is the approval — `pdkit ids freeze <n> && pdkit state
-   <n> --to plan-approved` — and that is the person's to run: put the line and
-   its `why:` in front of them, and do not run it. They can still ask for a
-   round.
+`pdkit next <n>` names the step, and the files say the rest:
 
-Say to the person, at the end, which items were applied, where, and which
-were left for lack of a decision; and how many notes went to which tasks.
+| What is there | Start at |
+|---|---|
+| the issue `triaged` — or `answered`, and back for product work — and no `plan.md` | section 1 |
+| a draft `plan.md` whose `## Open decisions` holds the agreed design, and no task | section 3; the design is not asked again |
+| `planned`: "the plan is written, and the critic's round comes next" | section 4 |
+| "another round of the critic, over what the revision changed" | section 4, a delta round |
+| "the findings of review round k wait for your decisions" | section 5, from the report in `plan-review.md` |
+| "applies the operator decisions of review round k" | section 6 |
+| the approval line | section 7 |
+| an amendment: "amendment A<k> adds or replaces tasks", or its findings, or its decisions | "Reviewing an amendment", below |
 
-## Phase 1 — reconnaissance
+Nothing has to be pasted after the command. Anything that is pasted is read as
+one more answer from the person, not as a substitute for what the files hold.
+
+## 1. Reconnaissance
 
 First, what is already known, so the scouts do not find it again.
 
@@ -85,7 +70,7 @@ repository has set before, each with where it lives.
 upstream's own review skill from the base branch and prints where it is kept:
 `rules.md`, the rules a maintainer's review holds every pull request to, and
 `procedure.md`, how they are applied and what really blocks. Read both whole
-now: phase 3 decides the design by them. If it refuses, the base branch does
+now: section 2 decides the design by them. If it refuses, the base branch does
 not carry the skill — do what it says before going on.
 
 **What triage mapped.** Triage's scouts asked three questions — where the
@@ -112,7 +97,7 @@ Then `pd-scout` agents **in parallel**, one per gap, each with a question
 - the **local rules** and the **modes of the environment** below, which
   triage does not ask for — one scout for the region the change touches, or
   one per region when it spans several;
-- a fact one of the choices in phase 2 turns on.
+- a fact one of the decisions in section 2 turns on.
 
 With no `research.md`, or one that answers none of the three, it is a scout
 per question, three at least. Each scout's prompt carries, with its question,
@@ -140,7 +125,7 @@ likely touch, and asks for two sections after its answer:
 A scout answers what it is asked and nothing beside it. A directory's rule
 about what else changes with the code, or a runner that drops what the others
 pass, reaches the plan from reconnaissance only when a brief asks for it;
-otherwise a plan review finds it, one round at a time.
+otherwise the critic finds it, one round at a time.
 
 Their format is fixed: ≤ 50 lines with those two sections, every claim with
 `file:line`, no recommendations. A scout that proposes a solution has exceeded
@@ -158,21 +143,102 @@ directory it binds, the same rule from two scouts once; and
 handle it and where. A section with nothing in it keeps its heading and the
 searches that came back empty, so a reader can tell "none" from "not asked".
 
-## Phase 2 — the choices
+## 2. The design, settled in rounds
 
-Anything a scout flagged as a decision goes to the user through
-the `question` tool, with the options and what each costs. A question
-`## Decisions` of `issue.md` already answers is not one of them.
+What reconnaissance leaves open is a set of decisions about how the change is
+built, and they are the person's. Lay them out as a tree, the way triage laid
+out what the issue asks: each decision branches into the ones that hang off
+it — where the logic lives decides what a test can observe, and what the tests
+observe decides how the change can be cut into pull requests.
 
-A question you do not ask becomes `[NEEDS DECISION]` in the plan, and that
-blocks approval. This is deliberate: an unasked question does not disappear,
-it becomes an assumption nobody agreed to and nobody can find later.
+**What belongs in the tree:**
 
-Write each answer into `## Open decisions`, with its question: the review of
-the code reads that section, and a question answered there is not asked of
-the person again.
+- each question triage left under `## Open questions` marked for the plan;
+- each choice a scout's map leaves open: two places the behavior could live,
+  two helpers that could be reused, an existing one that almost fits;
+- the design upstream's rules hold a change to, where the code does not
+  settle it already: §3 where state and logic live and how data loads, §4 how
+  an error is handled and what runs in `finally`, §6 how main-process code is
+  structured, §8 the UI, §10 what is reused and how it is named — and §5, §7
+  and §9, which a plan breaks before any code exists;
+- **the seams** — the public boundaries the change is tested at, where a test
+  observes behavior without reaching inside. Propose them: an existing seam
+  before a new one, the highest the behavior can be observed at, as few as
+  hold it. What may count as a seam here is §2 of upstream's rules and what
+  the neighbors' tests do, from `research.md`, not a preference of yours. One
+  line each: what it catches, and what it misses. With them, `e2e coverage` —
+  `required`, `optional` or `no`, and why: decided afterwards, it produces a
+  test for what was built rather than for what was required;
+- **the slices** — the pull requests the change becomes, since a pull request
+  is what the person and the maintainer review, not a task. Propose the cut:
+  each slice with its type and scope (`fix(main)`, `refactor(renderer)`), its
+  one concern, what it delivers that can be seen, and how it is verified on
+  its own, main working after it. Then the questions a cut raises: too coarse
+  or too fine, a slice waiting on one that need not gate it, two that should
+  be one, one that should be two. A contract change — an IPC signature
+  through main, preload and renderer, a type every consumer reads — is one
+  slice with a commit per layer, or an expand/contract sequence the tasks
+  will plan; a prerequisite refactor is a slice of its own, first;
+- **a word.** The plan says things the way the code says them. When the
+  issue or the person names a thing by a word the code does not use for it,
+  or uses for something else, which one they mean is a question, asked once;
+  the plan uses the answer from then on.
 
-## Phase 3 — the plan
+**What does not:** what triage decided; the syntax that is the implementer's
+— how a mock is written, a cast, a rune; and anything a fact settles. The tree
+is never empty: even a one-file fix has the seam it is tested at and the one
+pull request it becomes, and a round of two questions is a round.
+
+**Facts are yours.** Before a round, look up every fact a question in it
+turns on — one more `pd-scout` for the code, context7, when it is configured,
+for a library. Never ask the person what you could look up, and never look up
+what no question needs.
+
+**A round is the whole frontier** — every decision whose prerequisites are
+settled — in one `question` call, a question each:
+
+- a short header, and a prompt that states the decision, its evidence with
+  `file:line`, and what each answer costs;
+- the answer you recommend as the first option, `(Recommended)` at the end of
+  its label, and the prompt worded so that taking it means yes;
+- the other answers that are real options. The person can always write their
+  own.
+
+```
+header:  Seam: the registry
+prompt:  Test the new entry through the registry's public methods, as its
+         neighbors are tested (research.md: registry.spec.ts:12-80)? It
+         catches a wrong entry and a missed refresh; it misses how the
+         list renders, which the second slice tests at its component.
+options: Yes, through the registry's methods (Recommended)
+         No, through the IPC handler that calls them as well
+```
+
+What does not fit a prompt goes in your message before the call, not instead
+of it. A question whose answer depends on another one still open belongs to
+the next round. Every answer reshapes the tree: write it down as it arrives,
+work out the frontier again, and ask the next round. Where the `question` tool
+is not available, the round is one message — the questions numbered, each
+with its recommended answer — and you wait for the reply. Ask in the language
+the person writes in.
+
+**Done when the frontier is empty.** Then read the design back as the plan
+will carry it: each decision with its answer, the seams with what each catches
+and misses, the slices with what each delivers and how it is verified alone,
+and what the plan leaves out. Ask whether this is the design, with `Write the
+plan` recommended; any other answer reopens the branch it touches. Moving on
+is not a yes, and no task is written before one.
+
+The decisions go under `## Open decisions` in `plan.md`, a line per question
+in the order asked: `P<k> · <question> → <answer> · recommended | own ·
+<evidence>`. A question you did not ask becomes `[NEEDS DECISION]` there, and
+that blocks approval: an unasked question does not disappear, it becomes an
+assumption nobody agreed to and nobody can find later. When the session has to
+stop here, render a draft `plan.md` with the design under `## Open decisions`
+and every other section `(not yet written)`: section 0 starts the next one at
+section 3.
+
+## 3. The plan
 
 Fill `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`, and one `${CLAUDE_PLUGIN_ROOT}/templates/task.md` per task.
 
@@ -182,7 +248,7 @@ sentence. Its Context, Steps and Notes are written in `tasks/T<k>.md` and
 nowhere else: written twice, every revision edits two places and every review
 compares them. What `plan.md` holds beyond the headers is what tasks share —
 the requirements, the plan's Context, the frozen interfaces, the slice
-hypothesis, upstream compliance.
+hypothesis, upstream compliance, and the design decisions of section 2.
 
 **Do not plan what the implementer will see in its own files.** A step names
 the file and the requirement that has to hold in it; the implementer reads
@@ -214,7 +280,7 @@ rather than patched:
 3. **Interfaces between tasks are frozen, with real signatures**, so two tasks
    cannot each invent their own version of the same boundary.
 4. **One to three files per task.**
-5. **Every context line cites `file:line`** from phase 1. A context line
+5. **Every context line cites `file:line`** from section 1. A context line
    without a location was not verified. A line saying something is **absent**
    from the codebase or an API has no line to cite, so it cites the search:
    `searched: <query> in <where> -> 0`, run case-insensitive, with no window,
@@ -234,9 +300,7 @@ rather than patched:
    - no drive-by renames or moves.
 
    Upstream's review skill rejects all three.
-8. **`e2e coverage:` is decided here** — `required`, `optional` or `no` with a
-   reason. Deciding afterwards produces a test for what was built rather than
-   for what was required.
+8. **`e2e coverage:` is what section 2 decided**, with its reason.
 9. **The order is written down, as `- After:`.** A task that cannot start
    until another is done says so: `- After: T4, T6`. A task written ahead of
    others because it has to run on the untouched tree — a safety-net test of
@@ -247,61 +311,65 @@ rather than patched:
    T20") enforces nothing and is read by nobody who picks a task. A task in a
    slice carries `- Slice: S<k>`, which is what `pdkit task list` shows beside
    it.
-10. **`Slice hypothesis` is written.** Not the final graph, but tasks are
-   ordered so cutting is possible later. Planning without it produces an
-   interleaved diff that cannot be split without redoing the work.
+10. **`Slice hypothesis` is the cut the person agreed in section 2.** Not the
+    final graph, but tasks are ordered so cutting is possible later. Planning
+    without it produces an interleaved diff that cannot be split without
+    redoing the work.
 
-   The slicer is held to it: `pdkit slice set` refuses more slices than the
-   header's count unless the slicer says why. So the count in the header is a
-   number, and the reasoning under the heading is written for somebody who will
-   see only the diff.
+    The slicer is held to it: `pdkit slice set` refuses more slices than the
+    header's count unless the slicer says why. So the count in the header is a
+    number, and the reasoning under the heading is written for somebody who
+    will see only the diff.
 
-   **Each slice names its pull request's type and scope, and one concern** —
-   `fix(main)`, `refactor(renderer)`, `test(extensions/podman)`. Upstream's
-   review reads the title before the code and holds the semantic type to
-   what the pull request does (`fix` for a feature is an `issue:`), and it
-   holds a pull request to one concern: an API change, an extension change,
-   a UI change, a refactor, docs and a bug fix are reviewed apart, and a
-   prerequisite refactor lands first, alone. A slice whose type you cannot
-   name in one word is two slices.
+    **Each slice names its pull request's type and scope, its one concern,
+    what it delivers and how it is verified on its own** — `fix(main)`,
+    `refactor(renderer)`, `test(extensions/podman)`. Upstream's review reads
+    the title before the code and holds the semantic type to what the pull
+    request does (`fix` for a feature is an `issue:`), and it holds a pull
+    request to one concern: an API change, an extension change, a UI change, a
+    refactor, docs and a bug fix are reviewed apart, and a prerequisite
+    refactor lands first, alone. A slice whose type you cannot name in one
+    word is two slices.
 
-   **Every slice leaves main working on its own.** A contract change, such as
-   an IPC signature through main, preload and renderer or a type every consumer
-   reads, has no subset that does. It is one slice, with a commit per layer if
-   the reviewer should read the layers apart. If it should be several pull
-   requests, plan expand/contract: add the new path beside the old one, move the
-   callers, remove the old one. Each step then leaves main working, and that
-   split has to be in the tasks, because no slicer can cut it out of a diff that
-   replaced the old path.
+    **Every slice leaves main working on its own.** A contract change, such as
+    an IPC signature through main, preload and renderer or a type every
+    consumer reads, has no subset that does. It is one slice, with a commit
+    per layer if the reviewer should read the layers apart. If it should be
+    several pull requests, plan expand/contract: add the new path beside the
+    old one, move the callers, remove the old one. Each step then leaves main
+    working, and that split has to be in the tasks, because no slicer can cut
+    it out of a diff that replaced the old path.
 11. **Every task that owns code lists its tests**, under `## Tests` in its
-    task file: a row per case — the behavior or path, the conditions, what the
-    test asserts that a reader can observe, and why it fails without the
-    change. The list is whole when it has every path the task adds or changes,
-    the error path included; both sides of every condition it adds — what it
-    now leaves out and what it still lets through — and a change of state
-    across it; every side effect: what is written, cleaned up, removed or sent;
-    and, for anything asynchronous, an assertion that waits on completion
-    rather than on what the UI shows halfway. A case whose last column is empty
-    is one the implementer can make green with the requirement unmet. A task
-    that adds no behavior — a refactor, a move — lists the existing tests that
-    hold it, each passing before and after. `pd-implementer` writes exactly
-    these cases and names any it adds. `plan check` refuses a task that owns
-    code, not only specs, with no `## Tests`.
-12. **The design follows upstream's rules, and is decided here.** Upstream's
-    `rules.md`, read whole in phase 1, and the calibration of `procedure.md`.
-    Most of those rules are a design before they are a line of code, and the
-    plan is where the design is chosen: §2 how a behavior is tested, §3 the
-    shape of the state, how data loads and where logic lives, §4 how errors
-    are handled and what runs in `finally`, §6 how main-process code is
-    structured, §8 the UI, §10 what is reused and how it is named — and §5,
-    §7 and §9, which a plan breaks before any code exists. Where a task's
-    Intent, Steps or Tests settle one of these — a value kept in state, a
-    computation placed in a component, a list copied under a new name, a test
-    that waits on a halfway state — they settle it the way the rule says, and
-    name the rule when that is not obvious. A design left to the implementer
-    is decided twice: once in the code, and again by the review that sends it
-    back. Only the syntax is the implementer's: how a mock is written, a
-    cast, a rune.
+    task file, at the seams agreed in section 2: a row per case — the
+    behavior or path, the conditions, what the test asserts that a reader can
+    observe, and why it fails without the change. A case at a seam nobody
+    agreed is a question for the person, not a row. The list is whole when it
+    has every path the task adds or changes, the error path included; both
+    sides of every condition it adds — what it now leaves out and what it
+    still lets through — and a change of state across it; every side effect:
+    what is written, cleaned up, removed or sent; and, for anything
+    asynchronous, an assertion that waits on completion rather than on what
+    the UI shows halfway. A case whose last column is empty is one the
+    implementer can make green with the requirement unmet. A task that adds no
+    behavior — a refactor, a move — lists the existing tests that hold it,
+    each passing before and after. `pd-implementer` writes exactly these cases
+    and names any it adds. `plan check` refuses a task that owns code, not
+    only specs, with no `## Tests`.
+12. **The design follows upstream's rules, as section 2 settled it.**
+    Upstream's `rules.md`, read whole in section 1, and the calibration of
+    `procedure.md`. Most of those rules are a design before they are a line
+    of code, and the plan is where the design is chosen: §2 how a behavior is
+    tested, §3 the shape of the state, how data loads and where logic lives,
+    §4 how errors are handled and what runs in `finally`, §6 how
+    main-process code is structured, §8 the UI, §10 what is reused and how
+    it is named — and §5, §7 and §9, which a plan breaks before any code
+    exists. Where a task's Intent, Steps or Tests settle one of these — a
+    value kept in state, a computation placed in a component, a list copied
+    under a new name, a test that waits on a halfway state — they settle it
+    the way the rule says and the person agreed, and name the rule when that
+    is not obvious. A design left to the implementer is decided twice: once
+    in the code, and again by the review that sends it back. Only the syntax
+    is the implementer's: how a mock is written, a cast, a rune.
 
     **Each task file says which rules it answers to**, under `## Rules`: a
     line per section, `- §n <what the design does about it>`, and at least
@@ -310,7 +378,7 @@ rather than patched:
     sections twice and reports on each; `pdkit plan check` refuses a `Rules`
     that leaves one of them out.
 
-**Four sections answer what the review would ask.** Each is a question
+**Four sections answer what the critic would ask.** Each is a question
 `pd-plan-critic` puts to every plan; left to it, they are answered one round
 at a time.
 
@@ -334,34 +402,35 @@ at a time.
   for that file.
 - `## Body must disclose` — what a slice's pull request body has to say
   because the plan decided it: a behavior that changes without being asked
-  for, a duplication kept on purpose, a decision the person made. One line
-  per item, naming its slice; `none` when there is nothing.
+  for, a duplication kept on purpose, and a decision of section 2 that is
+  hard to reverse, would surprise a reader without its context, and was a
+  real choice between alternatives — all three; the rest of the decisions
+  stay in the plan. One line per item, naming its slice; `none` when there
+  is nothing.
 
 A section with nothing to say says so, with the search that came back empty.
 
-## Then
+**Then render and check it.** `pdkit render plan --issue <n> --values <f>
+--path plan.md`, one `pdkit render task --issue <n> --values <f> --path
+tasks/T<k>.md` per task — the task's values carry its Rules, Context, Tests,
+Steps and Notes — then `pdkit task sync --issue <n>` so the ownership map the
+pre-write hook enforces comes from the task files rather than from anyone's
+memory of them.
 
-`pdkit render plan --issue <n> --values <f> --path plan.md`, one
-`pdkit render task --issue <n> --values <f> --path tasks/T<k>.md` per task —
-the task's values carry its Rules, Context, Tests, Steps and Notes — then
-`pdkit task sync --issue <n>` so the ownership map the pre-write hook enforces
-comes from the task files rather than from anyone's memory of them.
-
-**Then read it the way the critic will, before anyone else does.** Take each
-task through the checklist in `${CLAUDE_PLUGIN_ROOT}/agents/pd-plan-critic.md`
-and the columns of its coverage map — order, runs on base, fails if unmet,
+Read it the way the critic will, before the critic does. Take each task
+through the checklist in `${CLAUDE_PLUGIN_ROOT}/agents/pd-plan-critic.md` and
+the columns of its coverage map — order, runs on base, fails if unmet,
 neighbor's pattern, local rules, environment modes, duplication, tests,
 maintainer's rules — against `research.md` and the plan's own sections. A
 check you cannot answer from them is a gap to close now, with a scout or a
-`[NEEDS DECISION]`; a check the plan fails is a fix to make now. Each one the
-critic finds instead costs a round.
+question to the person; a check the plan fails is a fix to make now. Each
+one the critic finds instead costs a round.
 
-`pdkit plan check <n>` before showing the plan to anybody: everything it finds
-is something `/pd:plan-review` would find anyway, and finding it here costs one
-command instead of a review round. Beside the shape, it refuses a task that
-owns code with no `## Tests`, one whose `Done when` leaves out the typecheck
-or the lint of its files, and one whose `Rules` leaves out a section its
-files lie in.
+`pdkit plan check <n>`: everything it finds is something the critic's round
+would stop on anyway, and finding it here costs one command instead of a
+round. Beside the shape, it refuses a task that owns code with no `## Tests`,
+one whose `Done when` leaves out the typecheck or the lint of its files, and
+one whose `Rules` leaves out a section its files lie in.
 
 Then **run every `Done when`**, from the main checkout, which is on the base
 branch:
@@ -384,36 +453,285 @@ exists and runs only its old cases. Make it fail there: a new spec file, a
 filter that names the new cases, a guard that fails on the base. A refactor's
 command passes on both sides, and its `## Tests` says so. `pdkit plan check`
 then lists every task whose command was never run, did not exit 0, or exited
-0 while the task changes code, for the review.
+0 while the task changes code, for the critic.
 
-Then `pdkit state <n> --to planned`.
+Then `pdkit state <n> --to planned`, and section 4.
 
-Approval is a human action. On approval — and only then — `pdkit ids freeze
-<n>` and `pdkit state <n> --to plan-approved`. The freeze is what makes R-IDs
-a trace rather than a numbering: after it, they cannot be renumbered under a
-PR that already cites them.
+## 4. The critic's round
+
+Machine first, then the model. In that order, and the order is the point.
+
+**The plan this round reads.** `pdkit plan snapshot <n>`, before anything
+reads the plan: it copies `plan.md` and `tasks/` to `reviews/r<k>/`, `k` being
+this round, and the next round compares the plan with that copy. Nothing else
+writes under `reviews/`. Run again in the same round it changes nothing, unless
+the plan changed before this round's report was written — then the copy is of
+the plan as it is now.
+
+**The mechanical failures.** `pdkit plan check <n>`: sections present; `Owns`
+exclusive between tasks; `Done when` a command rather than prose; every R-ID
+closed by a task and every task pointing at a real R-ID; `e2e coverage`
+decided; `Slice hypothesis` written; no `[NEEDS DECISION]` left; and, in a
+plan written with `## Reuse`, `## Modes`, `## Gates` and `## Body must
+disclose`, a `## Tests` for every task that owns code and a `Done when` that
+runs the typecheck and the lint of its files. None of these need judgment, and
+none of them should cost any. Red here sends the plan back to section 3, to be
+redone rather than patched, before any critic starts. Its warnings include the
+probe: a task never run is run now, `pdkit plan probe <n> --task <the tasks it
+names>`, from the main checkout — the critic reads, and does not run.
+
+**Full or delta.** `pdkit plan diff <n> --json` compares the plan with the
+snapshot of the plan the last round read.
+
+- **Delta** when `base.round` equals `lastRound` — the plan the last round
+  read was kept: one critic, with `pdkit plan brief <n> --mode delta`. Its
+  brief carries the diff, the last round's decisions, and each changed task
+  with its neighbors: its `After` both ways and the frozen interfaces it
+  shares. A task added since is a changed task, read whole; the neighbors of
+  a removed one are the tasks that waited on it; a changed slice hypothesis,
+  or an interface entry no task is in, is a changed part of the plan.
+- **Full** otherwise: the first round, or a last round whose plan was not
+  kept, so nothing says what changed.
+
+A second round is there for the first round's A items and what applying them
+changed. A repeat round reviewed whole costs about what the first did, and
+most of what it reads it read last time; a full round where a delta is
+possible is the person's call, not yours.
+
+**One critic or several.** A full round reviews the whole plan, and one
+critic does not hold a large one: on a plan of a dozen tasks a single critic
+reached the ceiling of its context every round and read a different part of
+the plan each time, so findings that had been in it from the first round
+surfaced one round at a time. So first, `pdkit plan areas <n> --json`:
+
+- **Four live tasks or fewer, or one area besides `gate`**: one critic, with
+  `pdkit plan brief <n>`.
+- **Otherwise**, group the areas, and launch every critic **in one message**,
+  so they run side by side: one critic per group, `pdkit plan brief <n>
+  --area <a>,<b>`, and one more across the whole plan, `pdkit plan brief <n>
+  --axis duplication`.
+
+Grouping the areas, into three groups at most: areas that share a task are
+one group, since the task is one change and its contract is read on both
+sides of it; while more than three groups remain, join the two with the
+fewest tasks, `gate` counting as a group of its own; and every area is in
+exactly one group, never split between critics.
+
+**The brief, as printed.** Each critic's prompt is its brief: the scope with
+its tasks and the edges that leave it, where the plan, the research and the
+code are, the check report with every probe warning, what the last round
+accepted and every round rejected, and the shape of the report with its
+coverage map. Fill in its `Language:` line with the language the person
+reads, and change nothing else, add nothing to it. You wrote the plan: a line
+of yours in its critic's prompt — where to look, what to weigh, a fact you
+checked — is a choice of findings made before the review, and what a critic
+finds follows what its prompt mentions.
+
+**The report.** `plan-review.md` under the issue. If one is already there from
+an earlier round, move it to `plan-review.r<k>.md` first, `k` being its round,
+so every round keeps its own file and `plan-review.md` is always the latest.
+Title it `# PLAN REVIEW: DESKTOP-<n> — round <k>`, and under the title write
+the line `Mode: full` or `Mode: delta`, and why, as the brief's Mode section
+gives it. Then what must change before approval (A1, A2…), what is worth
+discussing (B1…), what the critic could not judge from the plan alone (C1…),
+and the sections the brief asks of a critic.
+
+With one critic, its report is the review, written as it came back. With
+several, wait for every one of them, then merge their reports into one:
+
+- **Numbered again**, A1, A2… across the merged report, each item naming the
+  scope of the critic that raised it.
+- **One defect, one item.** The same finding from two critics is one item, in
+  the more severe of their sections, with both citations.
+- **A disagreement is shown, not settled.** When two critics contradict each
+  other, it is one item with both positions, each with its `file:line`, in the
+  more severe section.
+- **Outside a critic's scope.** A line the critic of that scope also raised is
+  dropped. One it did not raise is a C item naming the critic that saw it.
+- **Probes, decisions of the last round, checked without findings, notes for
+  exec**: the union, a note two critics wrote once.
+
+Merging is all you do to a report. A finding you think is wrong is not edited,
+softened or dropped: it is answered in section 5, with the fact that says so.
+
+Then `## Coverage map`, after C and before any decisions: a row per task in
+the round's scope, the columns of the critics' maps. A cell is `✓` when any
+critic made the check, `—` when none did and one found it does not apply, and
+`?` otherwise. Every `?` is a C item of its own,
+`### C<k>. <T-ID> — <column>: not checked`: a part of the plan nobody read is
+then a line the person decides on, not a finding a later round turns up.
+
+An empty "must change" section is a valid result. A critic that finds
+something wrong with every plan is one nobody reads by the third time.
+
+Once the report is written, merged or not, `pdkit plan reviewed <n>`. It reads
+the round from the title, the `Mode:` line under it, and the items under
+`## A`, `## B` and `## C`, and journals them as `plan-reviewed`: where the
+round's review ends and its revision begins, which `pdkit cost --planning`
+measures by, and where `pdkit next` resumes when the session ends before the
+person decides. It refuses a report whose title names no round or that leaves
+out one of the three sections: an empty section is written, not left out.
+
+## 5. The findings, settled in rounds
+
+The report is now a set of decisions, and they are the person's. First the
+facts.
+
+**Facts first.** A C item is what the critic could not judge from the plan
+alone, and most are facts: whether a command passes on the base, whether an
+event fires in a packaged build, what a loader requires, whether a library
+does what the plan assumes. Look each one up before a round — a `pd-scout`,
+`pdkit plan probe <n> --task <T>`, context7 — and put what it showed beside
+the item. A C that only the person or a maintainer can judge stays a question.
+So does an A or a B whose fix turns on a fact: look the fact up first.
+
+**Then rounds, as in section 2**: the frontier in one `question` call, a
+question per item, the answer you recommend first.
+
+- An A item: the recommended answer is the fix the critic gives. Recommend
+  otherwise only with a `file:line` that contradicts the finding, shown in the
+  prompt beside the critic's.
+- A B item: the answer you recommend, and why.
+- A C item: what the fact showed, and the answer it points to.
+- A disagreement between critics: both positions, each with its `file:line`;
+  recommend the one the facts back, and none when they do not settle it.
+
+An item whose fix depends on another's answer waits for the next round, and
+so do the B items while an A item is open: whether one is accepted decides
+what accepting a B costs. When none is, say so with the B items: accepted B
+items go to the approval without another round, unless applying them changes
+a task's Owns, After, Done when, Satisfies or Slice, the set of tasks, Frozen
+interfaces or the slice hypothesis — `pdkit plan revised` measures that after
+the revision. `## Notes for exec` are not items: show them with the round, and
+a note the person wants decided becomes a B item.
+
+**Knowledge candidates**, in the round after the A items are decided: an
+accepted A item that states a fact about the repository rather than about this
+plan — what a loader requires, which modes a suite runs in, what a directory's
+`AGENTS.md` obliges; not "T4 runs before T6" — is a question of its own: the
+fact as an entry would state it, with its `file:line`, checked against the
+code first, and the file of `${CLAUDE_PLUGIN_ROOT}/knowledge/` whose
+`## What to add here` it meets. An item accepted for this plan is not yet a
+verified fact. `pdkit knowledge check` lists every decision marked
+`knowledge:`, for `/pd:knowledge`.
+
+**Record the answers** into `plan-review.md` as its last section, in exactly
+this shape — `pdkit next` reads the heading, and section 6 the lines:
+
+```
+## Operator decisions (round <k>)
+- A1: accepted
+- A2: accepted, variant (a) — <what the variant is, in one line>
+- A3: accepted — knowledge: <the fact, with its file:line>
+- B1: accepted — <the change, if the finding left a choice>
+- B3: rejected — <why, in the person's words>
+- C1: rejected — checked: <the fact, with its file:line>; the plan holds
+```
+
+One line per item, every item in the report, the person's own words kept.
+An item the person chooses to leave is `- <id>: no decision`, and an A left so
+sends the plan to another round, as an accepted one does. A round that raised
+no item gets the section all the same, with a sentence saying so, and goes
+straight to the last step of section 6.
+
+## 6. The revision
+
+1. Read the decisions just recorded, the report's `## Notes for exec`, then
+   `plan.md`, `tasks/` and `research.md` as they stand. Earlier rounds are in
+   `plan-review.r<k>.md`; their decisions stand and are not reopened.
+2. Apply what was accepted, item by item, and nothing else. A rejected item is
+   left alone. A decision that needs a code fact `research.md` does not hold
+   gets one `pd-scout` for that fact, not a new reconnaissance.
+3. Append each line of `## Notes for exec` to `## Notes` in the task file of
+   the task it names, as the critic wrote it. No decision is asked for and
+   none is recorded: a note is what the implementer would learn from its own
+   files or the first run of its `Done when`, and Notes is not a part
+   execution reads, so it does not send the plan to another round. A note
+   naming a task the plan no longer has is left out and named at the end.
+4. Edit `plan.md` and the task files in place. A task's header and its
+   `Intent:` are in `plan.md`; its Context, Tests, Steps and Notes are in its
+   task file, and a decision about them is applied there. A plan written before
+   that split also has Steps, and often Context, in `plan.md`: change both
+   copies. Task IDs never change; a task the revision drops is deleted from
+   both files before approval, which is the only time that is allowed. Then
+   `pdkit task sync --issue <n>` and `pdkit plan check <n>`. The round already
+   copied the plan it read into `reviews/r<k>/`, and the next round compares
+   with it: leave `reviews/` alone.
+5. `pdkit plan probe <n> --task <every task whose Done when changed>`, from
+   the main checkout.
+6. `pdkit plan revised <n>`, which records that the round is applied and
+   prints the step after it, `next:`, with the reason, `why:`. Follow that
+   line. Another round of the critic is section 4 again, in this session, a
+   delta round: its critic is a fresh one and reads the change cold. Otherwise
+   it is the approval, section 7.
+
+Say to the person which items were applied, where, which were left for lack
+of a decision, and how many notes went to which tasks.
+
+## 7. The approval
+
+The approval is the person's, and it is a command:
+`pdkit ids freeze <n> && pdkit state <n> --to plan-approved`. Put it in front
+of them with the `why:` that `pdkit plan revised` printed, and do not run it.
+The freeze is what makes R-IDs a trace rather than a numbering: after it,
+they cannot be renumbered under a pull request that already cites them. Both
+refuse a plan that fails `pdkit plan check`. The person can still ask for
+another round, a full one included.
+
+## Reviewing an amendment
+
+`/pd:exec` drafts an amendment when tasks stop on the plan. Its tasks replace
+or add to the plan's, and until the person approves it they are only in
+`amendments/A<k>.md`. One that adds or replaces tasks is reviewed here before
+the approval, as a plan is; one that only changes the requirement table goes
+straight to the person. `pdkit next` says which step it is at.
+
+The round is sections 4 to 6, over the amendment rather than the plan:
+
+1. `pdkit plan probe <n> --amendment A<k>`, from the main checkout, when its
+   commands have not run.
+2. `pdkit plan snapshot <n>`, then `pdkit plan brief <n> --amendment A<k>`,
+   passed as printed: one critic, over the amendment's tasks, with the plan
+   they land in as context. No areas and no delta.
+3. The report, `pdkit plan reviewed <n>`, and its findings in rounds, as in
+   section 5.
+4. The revision applies the decisions to the amendment — its task blocks under
+   `## Slices affected`, their Owns, Done when, Tests and Steps — and not to
+   `plan.md`, which only the approval writes. `pdkit plan probe <n>
+   --amendment A<k>` again for a command that changed, then `pdkit plan revised
+   <n>`, which records where the decisions went and prints the step after:
+   another round over the amendment, or its approval.
+5. The approval is the person's: `pdkit amendment approve A<k> --issue <n>
+   --by <who>`. It runs the mechanical checks on the amendment's tasks,
+   applies its requirement table and writes its tasks into `plan.md` and
+   `tasks/`. Then `/pd:exec <n>`, in a new session.
+
+The design of section 2 and the decisions of triage hold for an amendment as
+for the plan: one that departs from them is an A item.
 
 ## When the phase runs long
 
 `budget.turns.plan` is the ceiling here — a rough one, since no part of this
-can count turns, you included. Well past it, stop at a point the files can
-hold: `research.md` once phase 1 is done, open choices as `[NEEDS DECISION]` in
-a draft plan. Then ask for a restart. A plan finished in a second session from
-`research.md` costs less than one finished at the end of a long first, and
-nothing in it depends on having watched the scouts work.
+can count turns, you included. Every section ends at a point the files hold:
+`research.md` after section 1; a draft `plan.md` with the agreed design after
+section 2; `planned` after section 3; the report after section 4; the
+decisions after section 5; the revision recorded after section 6. Well past
+the ceiling, stop at the nearest one and ask for a restart: `pdkit next <n>`
+names where the next session starts, and nothing there depends on having
+watched the scouts or the critics work. A session that wrote the plan carries
+it on every turn of the rounds that follow; one that has read too much to
+weigh findings well should hand over at a boundary rather than decide them
+worse.
 
 ## Next
 
-`/pd:plan-review <issue>` — before approval, not after. On approval, and only
-then, freeze and move to `plan-approved`; what runs from there is
-`/pd:exec <issue>`.
+On the approval, and only then: `/pd:exec <issue>`. It is spelled `exec`
+rather than `implement` — the state it produces is `implemented`, and that is
+the one place in the chain where the state and the command are not the same
+word.
 
-After the review, when the person has decided its findings: the review
-records the decisions in `plan-review.md`, and the next step is this skill
-again, in phase 0 — `pdkit next <issue>` says so. No context to pass.
-
-**In a new session**, and the reason is sharper here than anywhere: the review
-is meant to be read cold. A session that wrote the plan and then reviews it
-carries every justification its author gave itself, and pays to re-read them on
-every turn. `plan.md`, `tasks/` and `research.md` are what the review works
-from. `pdkit next <issue>` prints the line to run.
+**In a new session.** Exec is the longest phase in the chain — several turns
+per task, for every task — and whatever this one leaves in context is re-read
+on each of them. It starts from `plan.md` and the task files; the critic's
+case is in `plan-review.md`, and the approval is in the state record.
+`pdkit next <issue>` prints the line to run.

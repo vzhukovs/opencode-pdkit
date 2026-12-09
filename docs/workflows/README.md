@@ -26,7 +26,7 @@ accounts, with evidence per row. In short, with the Claude Code version: the
 upstream pull request, once as a two-slice graph into two of them, and one issue
 has been through the whole machine to `merged` with a reviewer and a rebase in
 the middle. Much of that was driven through `pdkit` in a terminal — so ten of
-the twenty-four skills below were never invoked as `/pd:*` even there. In Open
+the twenty-four skills it had were never invoked as `/pd:*` even there. In Open
 Code, twelve have run only on a scripted model.
 
 ## Before anything
@@ -62,8 +62,7 @@ and in one cycle the model changes here, with nothing typed for it:
 cd <fork> && opencode          ──► the model you chose, until the first command
 
 /pd:triage                                 sol#high
-/pd:plan                                   astra#high
-/pd:plan-review                            opus#high
+/pd:plan                                   astra#xhigh; its critic opus#xhigh
 /pd:exec                                   sonnet#high
 /pd:validate                               terra#medium
 /pd:audit, /pd:slice                       opus#high

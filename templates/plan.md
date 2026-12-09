@@ -86,31 +86,43 @@
 - Commit scope: {{scope}}
 
 ## Slice hypothesis
-<!-- Not the final graph — /pd:slice produces that from the real diff. But
-     tasks are ordered so that cutting is possible later. Planning without
-     this produces an interleaved diff that cannot be split without redoing
-     the work.
+<!-- The cut into pull requests the person agreed while the design was
+     settled. Not the final graph — /pd:slice produces that from the real
+     diff. But tasks are ordered so that cutting is possible later. Planning
+     without this produces an interleaved diff that cannot be split without
+     redoing the work.
 
      Each slice with the type and scope of its pull request's title —
-     `fix(main)`, `refactor(renderer)` — and its one concern. Upstream's
-     review holds the type to what the pull request does, and a pull request
-     to one concern; a prerequisite refactor is a slice of its own, first. -->
+     `fix(main)`, `refactor(renderer)` — its one concern, what it delivers
+     that a reviewer can see, and how it is verified on its own, main working
+     after it. Upstream's review holds the type to what the pull request
+     does, and a pull request to one concern; a prerequisite refactor is a
+     slice of its own, first. -->
 {{sliceHypothesis}}
 
 ## Body must disclose
 <!-- What a slice's pull request body has to say because this plan decided
      it: a behavior that changes without being asked for, a duplication kept
-     on purpose, a decision the person made. One line per item, naming its
-     slice; `none` when there is nothing. -->
+     on purpose, and a decision under Open decisions that is hard to reverse,
+     would surprise a reader without its context, and was a real choice
+     between alternatives — all three; the rest of the decisions stay here.
+     One line per item, naming its slice; `none` when there is nothing. -->
 {{bodyMustDisclose}}
 
 ## Open decisions
-<!-- What was decided, and what is still waiting. Each choice put to the
-     person, with the answer; each open question of the triage record, with
-     how the plan settles it. The review of the code — upstream's own skill,
-     as a maintainer runs it — reads none of the plan: a decision a reviewer
-     has to know goes under Body must disclose, and reaches them in the pull
-     request's body.
+<!-- The design the person settled before the tasks were written, a line per
+     question in the order asked:
+     `P<k> · <question> → <answer> · recommended | own · <evidence>` —
+     `recommended` when the person took the answer /pd:plan recommended,
+     `own` when they chose another or wrote their own. Where the logic lives,
+     what is reused, the seams the change is tested at, e2e coverage, the cut
+     into pull requests, and each open question of the triage record with how
+     it was settled. A decision is the person's: the critic holds the plan to
+     it, and only the person reopens it.
+
+     The review of the code — upstream's own skill, as a maintainer runs it —
+     reads none of the plan: a decision a reviewer has to know goes under
+     Body must disclose, and reaches them in the pull request's body.
 
      [NEEDS DECISION] here blocks approval. An unasked question does not
      disappear; it becomes an assumption nobody agreed to. -->

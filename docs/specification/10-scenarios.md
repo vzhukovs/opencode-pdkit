@@ -4,7 +4,7 @@
 
 | Scenario | Route |
 |---|---|
-| 1. Bug fix | `triage` → `plan` → `plan-review` → `exec` → `validate` → `audit` → `slice` (usually 1) → `preflight` → `pr` |
+| 1. Bug fix | `triage` → `plan`, its critic's rounds inside it → `exec` → `validate` → `audit` → `slice` (usually 1) → `preflight` → `pr` |
 | 2. One-line fix | `triage` → **`quickfix`** → `preflight` → `pr`. Planning is skipped deliberately |
 | 3. New feature | the full path; `slice` will almost certainly produce 2–5 pull requests |
 | 4. Improving something that exists | the full path; `plan` must separate the refactor from the new behavior — they become separate slices |

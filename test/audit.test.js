@@ -193,7 +193,7 @@ describe('collect', () => {
     assert.equal(report.tasks[0].command, 'pnpm test:main');
   });
 
-  test('the plan is run through the same mechanical checks as plan-review', async () => {
+  test('the plan is run through the same mechanical checks as the plan\'s review', async () => {
     const report = await audit();
 
     assert.equal(report.plan.found, true);

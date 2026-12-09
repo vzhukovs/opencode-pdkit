@@ -18,7 +18,7 @@ opencode-pdkit/                      # repository root = plugin root = the npm p
 ├── bin/pdkit                        # +x, #!/usr/bin/env node
 ├── bin/pdkit.cmd                    # bin/pdkit for PowerShell and cmd.exe, which run no shebang
 ├── lib/                             # ESM, zero-dependency, stdlib only
-├── skills/                          # 21 orchestrating + 3 phrase-triggered
+├── skills/                          # 20 orchestrating + 3 phrase-triggered
 ├── agents/                          # 14, prefixed pd- (agent names are not namespaced)
 ├── templates/                       # the shape of every artefact
 ├── knowledge/                       # the constitution, shipped with the plugin

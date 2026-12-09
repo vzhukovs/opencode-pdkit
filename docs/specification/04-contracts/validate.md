@@ -75,4 +75,4 @@ would eat the build validation exists to look at.
 
 - [§4 — Validating against the running application](../../workflows/04-validating.md)
 
-← [`/pd:plan-review`](plan-review.md) · [Contents](../README.md) · [`/pd:audit`](audit.md) →
+← [The critic's round](plan-review.md) · [Contents](../README.md) · [`/pd:audit`](audit.md) →

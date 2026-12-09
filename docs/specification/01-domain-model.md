@@ -24,7 +24,7 @@ new
                             ├─ (trivial) ──────► quickfix ──┐
                             └─ plan ──► planned              │
                                          │                   │
-                              plan-review│                   │
+                          critic's rounds│                   │
                                          ▼                   │
                                    plan-approved  ◄── human  │
                                          │                   │
@@ -151,8 +151,8 @@ exist.
 
 Nothing in the plugin had contradicted it. Every skill in the chain ended on a
 `pdkit state --to` call and named nothing after it: the forward links did not
-exist, so `/pd:plan` pointed at `/pd:plan-review`, `/pd:plan-review` pointed back
-at `/pd:plan`, and past that the chain simply stopped.
+exist, so `/pd:plan` pointed at the plan's review, a command of its own then,
+which pointed back at `/pd:plan`, and past that the chain simply stopped.
 
 So `lib/state.js` carries `ADVANCES`, a state → skill table, and `nextStep()`
 resolves it against the record — against the record rather than the state,
@@ -167,7 +167,8 @@ argument [section 6](06-hooks.md) makes for hooks.
 
 Two states answer with a sentence rather than a command, and deliberately.
 `sliced` and `planned`-after-review wait on an approval that is a person's to
-give, and naming a skill there would name one that must not run yet.
+give, and naming a skill there would name one that must not run yet. So does a
+proposed amendment once its review is done.
 
 And the next command is not always the next phase. Code changes in one place —
 `/pd:exec`, or `/pd:quickfix` on its route — so while upstream's review of the
@@ -175,8 +176,13 @@ branch, on record, leaves something open, `validated` and `quickfix` name that
 phase again rather than the audit or the preflight. From `pr-open` and
 `review-in-progress`, a maintainer's posted run of upstream's review that
 requested changes on the commit the pull request stands on names `/pd:pr-sync`
-for it. Both facts live outside the record; `lib/next-context.js` gathers them,
-and `nextStep()` stays a function of what it is handed.
+for it. The plan changes in one place too, `/pd:plan`: from `planned` the line
+names the point its review resumes at — the critic's round, the findings
+waiting for the person, the decisions to apply — and, in every state an
+amendment's tasks run in, a proposed amendment comes first, with the step its
+review is at or its approval. These facts live outside the record;
+`lib/next-context.js` gathers them, and `nextStep()` stays a function of what
+it is handed.
 
 ## The approval is read, not typed
 

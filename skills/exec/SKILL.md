@@ -257,10 +257,13 @@ neither the plan checks nor `pd-plan-critic`.
 
    New tasks take the next free T-ID. Existing IDs are never reused or
    renumbered.
-3. **If it adds or replaces tasks, review it as a plan.** `/pd:plan-review
-   <n>` in a new session, and hand the critic `amendments/A<k>.md` beside
-   `plan.md`: the review reads `plan.md`, and until approval the new tasks are
-   only in the amendment. `pdkit plan check <n>` cannot see them yet either.
+3. **If it adds or replaces tasks, review it as a plan.** `/pd:plan <n>` in a
+   new session — `pdkit next <n>` names it while the amendment is proposed.
+   There a critic of its own reviews the amendment's tasks
+   (`pdkit plan brief <n> --amendment A<k>`), since until approval they are
+   only in the amendment and `pdkit plan check <n>` cannot see them; the
+   findings go to the person in rounds, and the decisions are applied to the
+   amendment. `pdkit next` then names the approval.
 4. **A human approves it, by command.** `pdkit amendment approve A<k> --issue
    <n> --by <who>`. "Approved" in chat changes nothing. Approval runs the
    mechanical checks on the new tasks — an executable `Done when`, a live

@@ -18,7 +18,7 @@
 
 // A plan's live tasks by area, with the order edges between them.
 //
-// What these protect: the split /pd:plan-review hands its critics. A task left
+// What these protect: the split /pd:plan hands its critics. A task left
 // out of every area is a task no critic reads, and a dropped edge is a
 // dependency across the cut that neither side sees — the two ways a plan split
 // between critics ends up reviewed less than a plan read by one.

@@ -49,8 +49,8 @@ gates nothing at all: that is the `plugin` line of `doctor`.
 /pd:triage <n>       → questions in rounds, each with a recommended answer;
                        route + requirements            [you confirm them]
                        further lines of the same message → Prior context
-/pd:plan <n>         → reconnaissance, open questions, plan
-/pd:plan-review <n>  → adversarial review              [you approve the plan]
+/pd:plan <n>         → the design in rounds, the plan, its critic's
+                       findings in rounds              [you approve the plan]
 /pd:exec <n>         → implementation, a receipt per task, then upstream's
                        review of the branch, fixed until nothing blocks
 /pd:validate <n>     → evidence from the running application
@@ -64,14 +64,19 @@ gates nothing at all: that is the `plugin` line of `doctor`.
 ```
 
 Four decisions are yours and are never inferred: what the issue asks for and its
-route, the plan, the slice graph, and each push. Everything between them is the
-plugin's.
+route; how it is built, the critic's findings and the plan; the slice graph;
+and each push. Everything between them is the plugin's.
 
 **Code changes in one place.** `/pd:exec` writes the code and fixes what
 upstream's review finds in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
 pull request is out. `/pd:audit` and `/pd:pr` run the review again and report:
 a finding about the code sends the issue back to `/pd:exec`, and `pdkit next`
 says so.
+
+**The plan changes in one place too.** `/pd:plan` settles the design with you,
+writes the plan, runs its critic and applies what you decide on the findings;
+an amendment that adds tasks is reviewed there the same way before you approve
+it, and `pdkit next` names the step while one is proposed.
 
 **One line, one session.** Close the session when a phase ends and open a new
 one for the next, with `/new` in the TUI — one per slice through preflight and
@@ -135,8 +140,7 @@ the reporter still has to confirm.
 | `/pd:editor [<n>]` | to work in the issue's tree | its worktree; `editor.path` set | the worktree opened in your IDE. Without a number, the current branch's issue | `flash#none` |
 | `/pd:open home\|issue\|tree [<n>]` | to look at the files | — | `$PDKIT_HOME`, `issues/<n>`, or the worktree in the file manager | `flash#none` |
 | `/pd:triage <n>` | a new issue — or no number, to pick one. Anything typed after the first line is recorded as prior context | — | questions in rounds, each with a recommended answer; on **your yes** to the read-back, the route and requirements → `triaged` | `sol#high` |
-| `/pd:plan <n>` | the route is standard | `triaged` | scouts, `research.md`, `plan.md`, task files → `planned` | `astra#high` |
-| `/pd:plan-review <n>` | a plan exists | `planned` | must-change findings; repeat until clean → **you approve** → `plan-approved` | `opus#high` |
+| `/pd:plan <n>` | the route is standard — or an amendment adds tasks, or a session ended mid-plan | `triaged`; `planned`; a proposed amendment | scouts, `research.md`; the design in rounds, read back for **your yes**; `plan.md`, task files → `planned`; the critic's findings in rounds, revised until clean → **you approve** → `plan-approved` | `astra#xhigh`, critic `opus#xhigh` |
 | `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, a receipt each; upstream's review of the whole branch, fixed until it blocks nothing → `implemented` | `sonnet#high` |
 | `/pd:validate <n>` | the code is written | `implemented` | evidence from the running app → `validated` | `terra#medium` |
 | `/pd:audit <n>` | validation is done | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context. It changes nothing: a finding goes back to `/pd:exec` → `audited` once nothing blocks | `opus#high` |
@@ -223,8 +227,9 @@ pdkit plan diff <n>                        # what changed since the last round r
 pdkit plan brief <n>                       # the critic's brief: paths, check report, earlier decisions
 pdkit plan brief <n> --area <a>,<b>        # ... narrowed to those areas; --axis duplication: across the plan
 pdkit plan brief <n> --mode delta          # ... narrowed to what changed since the last round, with the diff
+pdkit plan brief <n> --amendment A<k>      # ... a proposed amendment's tasks, which plan.md has not got yet
 pdkit plan reviewed <n>                    # the round's report is written: journal its round, mode and A/B/C counts
-pdkit plan revised <n>                     # the review's decisions are in plan.md; says if another round or approval is next
+pdkit plan revised <n>                     # the decisions are applied, to plan.md or the amendment; says if another round or approval is next
 pdkit plan lessons <n>                     # what earlier, archived attempts' reviews raised, and what was decided
 pdkit checkpoint <n> --phase exec          # before a phase that changes things;
                                            # exec, slice, pr-sync or resume
@@ -425,7 +430,7 @@ issues/<n>/
   archaeology.json    redo only: the previous attempt, what reverted it
   research.md         what the scouts found
   plan.md             the plan, its file-ownership map and done-criteria
-  plan-review.md      what the critic found
+  plan-review.md      what the critic found, and what you decided on it
   tasks/T1.md         one per task: what it owns, and when it is done
   receipts/T1.md      what the "Done when" command actually printed
   validation.json/.md the steps and their evidence; .md is rendered
@@ -476,9 +481,9 @@ scope is a note rather than a failure, because commitlint does not require it.
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>` |
 | something must be set aside | `pdkit defer new --issue <n> --what "<it>"` — drafts the follow-up issue |
 | a task stopped because the plan is wrong | `pdkit task stop --finding <f.json>` — what is wrong, evidence, what else it reaches, the decision, what to change |
-| what goes in the amendment after a stop | `pdkit amendment draft --issue <n> --out <f.json>` in a new session on opus — `opus#high`, the model a plan is reviewed on; no command sets it, so pick it in `/models`. Finish every `[FILL IN: …]` |
+| what goes in the amendment after a stop | `pdkit amendment draft --issue <n> --out <f.json>` in a new session on opus — `opus#xhigh`, the model the plan's critic runs on; no command sets it, so pick it in `/models`. Finish every `[FILL IN: …]` |
 | a stop turned out not to be the plan's fault | `pdkit task clear --issue <n> --report T1-1 --reason "<why>"` |
-| the review is decided — how do I start `/pd:plan`? | `/pd:plan <n>`, nothing after it; `pdkit next <n>` says so while the decisions wait |
+| a `/pd:plan` session ended before the approval — how do I go on? | `/pd:plan <n>`, nothing after it; `pdkit next <n>` names where it resumes: the critic's round, the findings waiting for you, the decisions to apply |
 | an approved plan has to change | `pdkit amendment new --issue <n> --values <f>` (requirement changes as `rows`), then `approve` — applies them to the R-IDs and plan.md |
 | an approved amendment did not reach the record, plan.md or tasks/ | `pdkit amendment sync <A> --issue <n>` — writes missing task files, withdraws replaced ones |
 | a phase went wrong and should be undone, not restarted | `pdkit rollback <n>` to see what comes back, then `--confirm`. Published work and the journal stay |

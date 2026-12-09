@@ -51,6 +51,69 @@ and their links go into the repository they were released from.
   plan builds on them and does not ask them again. A fact that says one was
   wrong goes to you as that; the critic raises it as a C item, and a plan
   that departs from a decision as an A item.
+- **The plan and its review are one phase, `/pd:plan`.** It takes the issue
+  from the triage record to your approval in one session: reconnaissance, the
+  design settled with you, the plan, `pd-plan-critic`'s rounds and the
+  revisions. The critic still reviews cold — a fresh context, another
+  provider's model, a brief `pdkit plan brief` prints and nothing is added to,
+  the plan's author included — and its report is merged and never edited.
+  - **The design is asked before the tasks are written**, in rounds as
+    triage asks: where the logic lives, what is reused, the design upstream's
+    rules hold a change to, **the seams** the change is tested at — existing
+    before new, the highest and the fewest, each with what it catches and
+    misses — and **the cut into pull requests**, each slice with what it
+    delivers and how it is verified alone. A word the issue uses otherwise
+    than the code is a question too. The design is read back, and the tasks
+    are written only on your yes; it is recorded under `## Open decisions` in
+    `plan.md`, a `P<k>` line per question, and the critic holds the plan to
+    it. A task's tests are planned at the agreed seams.
+  - **The critic's findings come to you as questions**, the critic's fix
+    recommended for one that must change; the plan's author recommends
+    otherwise only with a `file:line` that contradicts the finding, shown
+    beside it. A C item that is a fact — a run on the base, an event a
+    packaged build fires — is looked up before it reaches you. Your answers
+    are recorded in `plan-review.md` as before, and applied in the same
+    session; another round follows by the same rule as before, and the
+    approval stays a command you run.
+  - **`## Body must disclose` keeps the decisions a reviewer needs**: one
+    hard to reverse, surprising without its context, and a real choice. The
+    rest stay in the plan.
+  - The method is that of `grill-with-docs`, `to-spec` and `to-tickets` in
+    mattpocock/skills: one context from the interview to the tickets, the
+    seams agreed with the person, the cut asked as a cut — of pull requests
+    rather than tasks, since upstream reviews a pull request for one concern.
+  - Why: the review was a phase of its own, and every round sent the plan
+    between sessions. On the one plan whose rounds recorded every decision,
+    the first round raised twenty-five items and twenty were left with no
+    decision; in the rounds after it, what was left was the C items, most of
+    them facts a lookup could settle. The review rounds had cost four to six
+    times what writing the plan did.
+- **An amendment that adds or replaces tasks is reviewed in `/pd:plan`**, the
+  same way, before you approve it: `pdkit plan brief <n> --amendment A<k>`
+  briefs one critic over its tasks — which `plan.md` has not got until the
+  approval — each with what its probe recorded, and a coverage map row each.
+  The decisions are applied to the amendment, and `pdkit plan revised` says
+  so. Its review took two sessions besides its drafting; it takes one.
+- **`pdkit next` names where `/pd:plan` resumes.** A session can end between
+  any two steps: after the critic's report and before you decide it, it
+  says the findings wait for you, and not that another critic is due — and
+  only for a report recorded since the plan was last written, so the report a
+  rework left behind is not taken for this plan's. While an amendment is
+  proposed, it names the step its review is at, or its approval, ahead of the
+  phase the issue is in.
+- **`/pd:plan` runs on `openai/gpt-6-astra#xhigh`, and `pd-plan-critic` on
+  `claude-agent/opus#xhigh`** — both were `#high`. A model mapped for them in
+  `options.models` still wins.
+
+### Removed
+
+- **`/pd:plan-review`.** Its round is a part of `/pd:plan`. An
+  `options.models` entry for `pd:plan-review` is dropped with a line saying
+  so. Issues in progress need nothing: the states, `plan-review.md` and its
+  `## Operator decisions`, the snapshots under `reviews/`, the journal events
+  and the cost reports are what they were, and an issue past its approval
+  meets the change only when an amendment adds tasks — then `pdkit next` names
+  `/pd:plan` for its review.
 
 ## [0.18.0] - 2026-11-30
 

@@ -178,9 +178,9 @@ describe("the plugin's commands", () => {
     { name: 'pd:sync', description: 'Report fork status.' },
   ];
 
-  test('are the 24 skills under skills/, each with the description the registrar gives it', async () => {
+  test('are the 23 skills under skills/, each with the description the registrar gives it', async () => {
     const { skills } = await readSkills(ROOT);
-    assert.equal(skills.length, 24);
+    assert.equal(skills.length, 23);
     assert.equal(skills.every((skill) => typeof skill.description === 'string' && skill.description !== ''), true);
   });
 

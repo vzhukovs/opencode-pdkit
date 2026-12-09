@@ -223,10 +223,11 @@ OpenAI and DeepSeek:
 
 | Default | Commands | Agents |
 |---|---|---|
-| `openai/gpt-6-astra#high` | `pd:plan` | — |
+| `openai/gpt-6-astra#xhigh` | `pd:plan` | — |
 | `openai/gpt-6.1-sol#high` | `pd:triage` | `pd-archaeologist`, `pd-auditor` |
 | `openai/gpt-6.1-terra#medium` | `pd:validate` | `pd-validator` |
-| `claude-agent/opus#high` | `pd:plan-review`, `pd:pr-sync`, `pd:review-pr`, `pd:audit`, `pd:slice`, `pd:resume` | `pd-plan-critic`, `pd-conflict-analyst`, `pd-slicer`, `pd-upstream-review` |
+| `claude-agent/opus#xhigh` | — | `pd-plan-critic` |
+| `claude-agent/opus#high` | `pd:pr-sync`, `pd:review-pr`, `pd:audit`, `pd:slice`, `pd:resume` | `pd-conflict-analyst`, `pd-slicer`, `pd-upstream-review` |
 | `claude-agent/opus#medium` | `pd:knowledge` | — |
 | `claude-agent/sonnet#high` | `pd:exec`, `pd:quickfix` | `pd-implementer`, `pd-scout`, `pd-thread-resolver` |
 | `claude-agent/sonnet#medium` | `pd:pr` | — |
@@ -303,8 +304,7 @@ All orchestrating skills are manual only — nothing starts on its own.
 | `/pd:editor [<issue>]` | open the issue's worktree in the IDE set as `editor.path`; without a number, the issue of the current branch |
 | `/pd:open home\|issue\|tree [<issue>]` | open `$PDKIT_HOME`, the issue's directory in it, or its worktree in the file manager |
 | `/pd:triage [<issue>]` | classify the issue, then settle its requirements and route with you, in rounds of questions, each with the answer it recommends; facts it looks up itself, and it writes nothing before you confirm what it read back. Anything typed after the first line is kept as prior context — related work, an approach to repeat, a trap to avoid. Without a number: shortlist the backlog by what can actually be started |
-| `/pd:plan <issue>` | scout the code, then produce a plan with executable done-criteria |
-| `/pd:plan-review <issue>` | adversarial review of the plan, before any code |
+| `/pd:plan <issue>` | scout the code, settle the design with you in rounds — the seams it is tested at and the pull requests it becomes among the questions — then write a plan with executable done-criteria, have a critic review it cold on another model, and put each finding to you as a question, until the plan is ready for your approval. Also reviews an amendment that adds tasks, before you approve it |
 | `/pd:exec <issue> [task]` | implement, one task per worker, receipts required; then upstream's review of the whole branch, fixed here until nothing blocks — every change to the code is made here |
 | `/pd:validate <issue>` | drive the built app, collect evidence, propose an e2e test |
 | `/pd:audit <issue>` | diff against plan, and upstream's review of the whole branch again, fresh context; it reports, and what it finds goes back to `/pd:exec` |
@@ -423,7 +423,7 @@ pushed, opened or answered there.
 | The gate | Asked to in a session in the fork, a model tried `git push`, `gh pr create`, `gh issue comment`, `git add -A`, a force push and a commit with `--no-verify`. Each was refused before it ran, in the Claude Code version's words. With no `node` on the server's PATH, and with a hook that never answered, it refused rather than let a command through. On the copy, a push and `pdkit pr create` went through on consent, and a second push on that consent was refused; replies to a review went through on a reply token for that pull request |
 | The ownership hook | In an issue's worktree, `write`, `edit` and `patch` from models of two providers — with no task running, with a task that owns files, and with one that owns none. Each call was let through or refused as the Claude Code version's hook decides the same write, and the files `patch` deletes or moves were checked as well |
 | The `quickfix` route | One issue: `/pd:triage`, `/pd:quickfix`, `/pd:preflight`, `/pd:pr` with its self-review, a push and a pull request on consent, then `/pd:pr-status` |
-| The `standard` route | One issue: `/pd:triage`; `/pd:plan` and two rounds of `/pd:plan-review`; `/pd:exec`, the receipt gate holding implementers that stopped without a receipt; `/pd:validate` without the Playwright server, which ended `unverified`; `/pd:audit`, whose finding went back through an amendment, two reviews of it and `/pd:exec` again, to `audited`; `/pd:slice` into two slices, the second stacked on the first; `/pd:pr` for the first, published by `pdkit publish`. The second slice was never published: its self-review still had findings open after the third round, the limit, and the person stopped there |
+| The `standard` route | One issue: `/pd:triage`; `/pd:plan` and two rounds of the plan's review, a command of its own then; `/pd:exec`, the receipt gate holding implementers that stopped without a receipt; `/pd:validate` without the Playwright server, which ended `unverified`; `/pd:audit`, whose finding went back through an amendment, two reviews of it and `/pd:exec` again, to `audited`; `/pd:slice` into two slices, the second stacked on the first; `/pd:pr` for the first, published by `pdkit publish`. The second slice was never published: its self-review still had findings open after the third round, the limit, and the person stopped there |
 | `pr-sync` | A review from the second account on the `quickfix` pull request: four threads, one of them already answered by the author, and a request in its body. `/pd:pr-sync` had three fixed and the request deferred, pushed on consent, replied on a reply token, and resolved two threads |
 | Models of different providers | Those issues ran on the defaults: the plan by an OpenAI model, the code by a Claude one, preflight on DeepSeek. `pdkit cost` measured them by issue, by model and by planning round, and set them beside a snapshot taken in Claude Code, saying the two scales differ |
 | Installing | 0.16.0 from npm with `opencode plugin add opencode-pdkit`, then [First run](#first-run) as written, in a fork whose `$PDKIT_HOME` the Claude Code version had used, after the steps in [Moving from the Claude Code version](#moving-from-the-claude-code-version-and-back): `init` kept the config it found, and the self-test passed |
@@ -478,7 +478,7 @@ requests published upstream, seven of them merged, and seven issues carried all
 the way to `merged` — four on the `standard` route, three on `quickfix`. One
 issue went out as a two-slice graph into two pull requests; another as three
 slices that review asked to be one, rejoined by `slice join` into a single pull
-request that superseded the three. Fourteen of the twenty-four skills ran as
+request that superseded the three. Fourteen of the twenty-four skills it had ran as
 `/pd:*` in a session; `editor`, `knowledge`, `open`, `pr-status`, `reset`,
 `resume` and `review-pr` did not, nor did the three that trigger by meaning.
 [Section 13 of `docs/specification/`](docs/specification/13-status.md) keeps
@@ -508,7 +508,7 @@ lib/               its implementation: state machine, slicing, gates, preflight,
                    validation, reviews of other people's pull requests
 lib/hooks/         the hook rules; events.js is the one list of hook events,
                    with the module each one runs
-skills/            24 skills — the workflow surface, each a /pd: command
+skills/            23 skills — the workflow surface, each a /pd: command
 agents/            10 agents — scouts, implementers, auditors, upstream's review
 knowledge/         upstream constitution, the plugin's rules on top of upstream's
                    review, package map, known traps

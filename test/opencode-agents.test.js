@@ -56,7 +56,7 @@ const EXPECTED = {
   'pd-auditor': { model: { providerID: 'openai', id: 'gpt-6.1-sol', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-conflict-analyst': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-implementer': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: ['read', 'edit', 'grep', 'glob', 'shell'] },
-  'pd-plan-critic': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: READS },
+  'pd-plan-critic': { model: { providerID: 'claude-agent', id: 'opus', variant: 'xhigh' }, actions: READS },
   'pd-scout': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-slicer': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-thread-resolver': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: ['read', 'edit', 'grep', 'glob', 'shell'] },

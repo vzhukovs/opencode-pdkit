@@ -36,14 +36,16 @@ Expected: {{expected}}
 {{context}}
 
 ## Tests
-<!-- One row per case the implementer writes: every path the task adds or
-     changes, the error path included; both sides of each condition it adds,
-     and a change of state across it; every side effect; for anything
-     asynchronous, an assertion on completion, not on a state the UI shows
-     halfway. The last column says why the case fails without the change: a
-     case that would pass anyway tests nothing. A task that adds no behavior
-     lists the existing tests that hold it, passing before and after. A test
-     the implementer adds beyond these is named in its report. -->
+<!-- One row per case the implementer writes, at the seams the plan's Open
+     decisions name — the public boundaries the person agreed the change is
+     tested at: every path the task adds or changes, the error path included;
+     both sides of each condition it adds, and a change of state across it;
+     every side effect; for anything asynchronous, an assertion on
+     completion, not on a state the UI shows halfway. The last column says
+     why the case fails without the change: a case that would pass anyway
+     tests nothing. A task that adds no behavior lists the existing tests that
+     hold it, passing before and after. A test the implementer adds beyond
+     these is named in its report. -->
 | Case | When | Asserts | Fails without the change because |
 |---|---|---|---|
 {{tests}}

@@ -155,7 +155,7 @@ describe('plan rounds', () => {
     await writeFile(path, text.replace(from, to));
   }
 
-  /** A review of the given round on disk, as /pd:plan-review leaves it. */
+  /** A review of the given round on disk, as /pd:plan leaves it. */
   async function review(round, name = 'plan-review.md') {
     await writeFile(join(dir(), name), `# PLAN REVIEW: DESKTOP-${ISSUE} — round ${round}\n\n## Operator decisions (round ${round})\n- A1: accepted\n`);
   }

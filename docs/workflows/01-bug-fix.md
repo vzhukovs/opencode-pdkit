@@ -5,8 +5,8 @@
 ```
 /pd:triage 12345      → questions in rounds; the route and
                         requirements you agree                   [you confirm]
-/pd:plan 12345        → reconnaissance, open questions, plan     [you approve]
-/pd:plan-review 12345 → adversarial review of the plan
+/pd:plan 12345        → the design in rounds, the plan, its critic's
+                        rounds; each finding yours to decide     [you approve]
 /pd:exec 12345        → implementation, one task per worker, receipts;
                         upstream's review of the branch until nothing blocks
 /pd:validate 12345    → evidence from the running application
@@ -62,6 +62,16 @@ a draft comment. Questions of how to build the change are left for
 be written, and writes it only on your yes. What you decided is under
 `## Decisions`, and `/pd:plan` does not ask it again.
 
+**Then the plan asks how.** `/pd:plan` sends its scouts, then puts to you, in
+the same rounds, what they leave open about how to build the change: where the
+logic lives, what is reused, the seams the change is tested at, and how it is
+cut into pull requests. It writes the tasks once you confirm the design read
+back. A critic reviews the plan in a context of its own, on another model, and
+each finding comes to you as a question with the critic's fix recommended; a
+finding that is a fact — does this command pass on main, does this event fire
+in a packaged build — is looked up before it reaches you. What you accept is
+applied in the same session, and the approval is a command you run.
+
 ## Sessions and models
 
 Where each step runs and on which model — the columns are explained in
@@ -75,10 +85,7 @@ cd <fork> && opencode               the fork, on main
 /pd:triage 12345
 
 /clear
-/pd:plan 12345
-
-/clear
-/pd:plan-review 12345
+/pd:plan 12345                      the critic runs inside it
 pdkit ids freeze 12345              your approval
 pdkit state 12345 --to plan-approved
 
@@ -105,9 +112,8 @@ pdkit state 12345 --to slices-approved   your approval
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `/pd:triage 12345` | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
-| `/pd:plan 12345` | **new** · main checkout | `astra#high` | `pd-scout` · `sonnet#high` |
-| `/pd:plan-review 12345` | **new** · main checkout | `opus#high` | `pd-plan-critic` · `opus#high` |
-| approve: `pdkit ids freeze`, `pdkit state --to plan-approved` | the plan-review session, or **terminal** | — | — |
+| `/pd:plan 12345` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh`, for each round of the plan's review |
+| approve: `pdkit ids freeze`, `pdkit state --to plan-approved` | the plan session, or **terminal** | — | — |
 | `/pd:exec 12345` | **new** · main checkout, then the skill moves it into `DESKTOP-12345` | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high`, for the review of the branch |
 | `/pd:validate 12345` | **new** · issue tree | `terra#medium` | `pd-validator` · `terra#medium` |
 | `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high`; `pd-upstream-review` · `opus#high` when the branch moved since `/pd:exec` reviewed it |
@@ -117,13 +123,13 @@ pdkit state 12345 --to slices-approved   your approval
 | `/pd:pr 12345` | **new** · issue tree, one per slice | `sonnet#medium` | `pd-upstream-review` · `opus#high`, for the review of the pull request |
 
 No model to type on this path. Each command switches the session to its own —
-`astra#high` for the plan, `sonnet#high` for `/pd:exec`, and so on down the
+`astra#xhigh` for the plan, `sonnet#high` for `/pd:exec`, and so on down the
 table — before its instructions reach the model, and the session keeps it
 until the next command, whatever it was on before: the planning model does not
 carry over into the implementation.
 
 ---
 
-**The design** — [`/pd:plan`](../specification/04-contracts/plan.md), [`/pd:plan-review`](../specification/04-contracts/plan-review.md)
+**The design** — [`/pd:plan`](../specification/04-contracts/plan.md), [the critic's round](../specification/04-contracts/plan-review.md)
 
 ← [0 · Picking what to work on](00-picking-what-to-work-on.md) · [Contents](README.md) · [2 · A one-line fix](02-one-line-fix.md) →

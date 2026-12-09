@@ -396,6 +396,57 @@ describe('brief', () => {
     const result = await render();
     assert.doesNotMatch(result.ok ? result.text : '<!--', /<!--/);
   });
+
+  // An amendment's tasks are not in plan.md until its approval. Handed beside
+  // the brief, they were in no row of the coverage map, and a delta brief
+  // listed the tasks the previous amendment had added instead.
+  describe('an amendment', () => {
+    /** A1, replacing T2 with T4, probed with a red run; `read`, the round that reviewed it before. */
+    const A1 = (read = null) => ({
+      id: 'A1',
+      path: '/home/issues/17002/amendments/A1.md',
+      status: 'proposed',
+      read,
+      tasks: [
+        {
+          id: 'T4',
+          title: 'b, the path it missed',
+          owns: ['src/b.ts'],
+          after: ['T1'],
+          replaces: ['T2'],
+          command: 'npx vitest run src/b.spec.ts',
+          probe: { task: 'T4', command: 'npx vitest run src/b.spec.ts', exitCode: 1, complete: true, durationMs: 10, at: '', head: null, dirty: false, tail: ['No test files found'] },
+        },
+      ],
+    });
+
+    test('its scope is its tasks, read from the amendment with their probe, each a row of the map', async () => {
+      const result = await render({ amendment: A1() });
+      assert.equal(result.ok, true);
+      if (!result.ok) return;
+      assert.match(result.text, /## Mode\n\nFull: amendment A1, its tasks read whole against the plan they land in — no round has read it\./);
+      assert.match(result.text, /Amendment A1, proposed: `\/home\/issues\/17002\/amendments\/A1\.md` — 1 task\(s\): T4\./);
+      assert.match(result.text, /- T4 — b, the path it missed \(replaces T2\)\n {2}Owns: `src\/b\.ts`\n {2}After: T1\.\n {2}Probe: exit 1 — No test files found/);
+      assert.deepEqual(coverageRows(result.text), ['T4']);
+    });
+
+    test("checks the last round's decisions only when that round read it", async () => {
+      await writeFile(join(dir(), 'plan-review.md'), ROUND_1);
+      const first = await render({ amendment: A1() });
+      assert.match(first.ok ? first.text : '', /### Accepted in the last round[^\n]*\n\nNone: no earlier round read amendment A1\./);
+      const again = await render({ amendment: A1(1) });
+      assert.match(again.ok ? again.text : '', /- A1 \(round 1\) — The order of T1 and T3 is reversed\n {2}accepted/);
+    });
+
+    test('is one critic over its tasks, and one with no task is not reviewed as a plan', async () => {
+      for (const extra of [{ area: ['src'] }, { axis: 'duplication' }, { mode: 'delta' }]) {
+        const refused = await render({ amendment: A1(), ...extra });
+        assert.match(refused.ok ? '' : refused.error, /an amendment's round is one critic over its tasks/);
+      }
+      const empty = await render({ amendment: { ...A1(), tasks: [] } });
+      assert.match(empty.ok ? '' : empty.error, /amendment A1 adds and replaces no task, so it is not reviewed as a plan/);
+    });
+  });
 });
 
 // End to end through bin/pdkit: the probe lines in the brief are the ones

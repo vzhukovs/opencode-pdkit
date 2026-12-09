@@ -7,7 +7,7 @@
 | `pd-scout` | sonnet#high | Read, Grep, Glob, Bash (ro) | reconnaissance, ≤ 40 lines (50 with local rules and modes of the environment), every claim `file:line`, proposes nothing |
 | `pd-implementer` | sonnet#high | everything except push/gh | one task, only files from `Owns`, the tests its `## Tests` lists and those it adds named, a receipt with real output; or one review finding, fixed inside the files of the task that owns it |
 | `pd-auditor` | sol#high | Read, Grep, Glob, Bash (ro) | diff against plan and against the rules the repository holds every change to — upstream's `rules.md` by section, and the plan's local rules — in fresh context; reports, fixes nothing |
-| `pd-plan-critic` | opus#high | Read, Grep, Glob | adversarial review of the **plan**, before code: the whole plan, some of its areas, or one axis across it; checks the plan's written answers and the design it settles against sections 1–10 of upstream's review rules |
+| `pd-plan-critic` | opus#xhigh | Read, Grep, Glob | adversarial review of the **plan**, before code, dispatched by `/pd:plan` with a brief nobody writes by hand: the whole plan, some of its areas, one axis across it, or a proposed amendment's tasks; checks the plan's written answers and the design it settles against sections 1–10 of upstream's review rules, and against the design the person decided |
 | `pd-slicer` | opus#high | Read, Grep, Bash | the slice graph, from the finished diff |
 | `pd-validator` | terra#medium | Bash + Playwright MCP tools | drives the built application, collects evidence |
 | `pd-archaeologist` | sol#high | Read, Bash (git log/blame) | history: reverts, regressions, who and why |

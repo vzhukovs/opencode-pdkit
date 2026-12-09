@@ -1,9 +1,11 @@
-# `/pd:plan-review <issue>` — reviewing the plan before any code
+# The critic's round of `/pd:plan` — reviewing the plan before any code
 
-[Specification](../README.md) › [4. Contracts](README.md) › `/pd:plan-review`
+[Specification](../README.md) › [4. Contracts](README.md) › The critic's round
 
-Fresh context, through `pd-plan-critic`. **The ordering matters more than the
-content: machine first, then model.**
+A round of the plan's review runs inside [`/pd:plan`](plan.md), between the plan
+written and its approval; it was a command of its own, `plan-review`, until the
+two became one phase. Fresh context, through `pd-plan-critic`, on a model of its
+own. **The ordering matters more than the content: machine first, then model.**
 
 0. `pdkit plan snapshot <n>` — the plan this round reads, copied to
    `reviews/r<k>/` before anything reads it. A revision edits `plan.md` and
@@ -28,15 +30,17 @@ content: machine first, then model.**
    run, ran as another command, or did not exit 0 — with the last line it
    printed — and, in a plan with those sections, about every task that changes
    code whose `Done when` exited 0: it passes before the change it is meant to
-   prove.
+   prove. Red sends the plan back to be redone before any critic starts.
 2. `pd-plan-critic` receives `pdkit plan brief <n>` **as it prints it**: where
    the plan, the research and the code are, that report, what the last round
-   accepted and every round rejected, and the shape of the report. The
-   orchestrator fills in the report's language and may append verified facts,
-   never hints on where to look. The critic spends itself on the questions code
-   cannot check: is this task needed at all, does a utility for it already
-   exist, and does each red probe fail because the code is not written yet or
-   because the command can never pass.
+   accepted and every round rejected, and the shape of the report. The round
+   runs in the session that wrote the plan, so its author fills in the
+   report's language and adds nothing: no fact of its own, no word on where to
+   look. What a critic finds follows what its prompt mentions, and the author's
+   line in it would be a choice of findings made before the review. The critic
+   spends itself on the questions code cannot check: is this task needed at
+   all, does a utility for it already exist, and does each red probe fail
+   because the code is not written yet or because the command can never pass.
 3. A full round of a plan with more than four live tasks in more than one area
    is split between critics. `pdkit plan areas <n>` groups the live tasks by the
    part of the repository their `Owns` names — `packages/<x>`, `extensions/<x>`,
@@ -67,13 +71,25 @@ content: machine first, then model.**
    their neighbors, and outside the change raises only a defect that would
    stop exec, marked as outside the delta. The report says under its title
    which mode the round ran in, and why.
-5. The orchestrator merges the reports: one item per defect, a disagreement
+5. The reports are merged and not edited: one item per defect, a disagreement
    shown with both positions and left to the person, and a `## Coverage map` —
    every live task against nine checks (order, `Done when` runs on the base,
    `Done when` fails while the requirement is unmet, the neighbor's pattern,
    local directory rules, environment modes, duplication, the task's tests,
    upstream's review rules its design settles), each cell `✓`, `—` or `?`.
-   Every `?` is a C item.
+   Every `?` is a C item. A finding the plan's author thinks is wrong stays in
+   the report, and is answered to the person with the fact that says so.
+
+**An amendment's round.** A proposed amendment that adds or replaces tasks is
+reviewed by one critic over its tasks: `pdkit plan brief <n> --amendment A<k>`
+reads them from the amendment, since they are not in `plan.md` until its
+approval, each with its `Owns`, `After`, what it replaces and what its probe
+(`pdkit plan probe <n> --amendment A<k>`) recorded, and a coverage map with a
+row for each. Handed beside a delta brief, they were in no row of the map, and
+the delta listed the tasks the previous amendment had added instead. An
+earlier round's decisions are handed over to check only when that round read
+the same amendment: a round belongs to the change whose journal entry it
+follows, the plan written or the amendment proposed.
 
 Why a delta: a repeat round reviewed whole cost about what the first did,
 and most of what it read had been read the round before; a round narrowed to
@@ -104,15 +120,19 @@ read as `reviews/r<k>/`. Once the report is written, `pdkit plan reviewed <n>`
 journals the round — `plan-reviewed round-<k> mode=<full|delta|unknown> A=<n>
 B=<m> C=<l>`, read from the title, the `Mode:` line and the letter sections —
 which is where the round's review ends and its revision begins for
-`pdkit cost --planning`.
+`pdkit cost --planning`, and where `pdkit next` resumes when the session ends
+before the person has decided the findings.
 
-The human's decisions go into `plan-review.md` as `## Operator decisions
-(round N)`, one line per item. While that round has not been applied,
-`pdkit next` names `/pd:plan <n>` with nothing after it: `/pd:plan` reads the
-decisions itself, applies the accepted ones, and closes the round with
+The human's decisions are taken in rounds, as the design's are: a C item that
+is a fact is looked up first, each item is a question, and for an A item the
+critic's fix is the recommended answer. They go into `plan-review.md` as
+`## Operator decisions (round N)`, one line per item. While that round has not
+been applied, `pdkit next` names `/pd:plan <n>` with nothing after it: the
+skill reads the decisions itself, applies the accepted ones — to `plan.md`, or
+to the amendment the round reviewed — and closes the round with
 `pdkit plan revised <n>`. An accepted A item that states a fact about the
-repository rather than about the plan is proposed to the human as a candidate
-for `knowledge/`, one line each. A yes is written on the item's decision line,
+repository rather than about the plan is put to the human as a candidate for
+`knowledge/`, one question each. A yes is written on the item's decision line,
 `— knowledge: <fact>`, and `pdkit knowledge check` collects those lines for
 `/pd:knowledge`.
 

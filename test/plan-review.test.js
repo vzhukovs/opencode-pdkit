@@ -177,8 +177,17 @@ describe('reviewIn', () => {
 describe('the next step from planned', () => {
   const record = { issue: ISSUE, state: 'planned', route: 'standard' };
 
-  test('with no revision waiting, the review', () => {
-    assert.equal(nextStep(/** @type {any} */ (record)), `/pd:plan-review ${ISSUE}`);
+  // The review is /pd:plan's own: a written plan goes back to it for the
+  // critic's round, and the line says that is where it resumes.
+  test('with no revision waiting, the critic, in /pd:plan', () => {
+    assert.equal(nextSkill(/** @type {any} */ (record)), 'plan');
+    assert.equal(nextStep(/** @type {any} */ (record)), `/pd:plan ${ISSUE} — the plan is written, and the critic's round comes next`);
+  });
+
+  test('with a report nobody has decided, its findings', () => {
+    const context = { undecided: { round: 3 } };
+    assert.equal(nextSkill(/** @type {any} */ (record), context), 'plan');
+    assert.equal(nextStep(/** @type {any} */ (record), context), `/pd:plan ${ISSUE} — the findings of review round 3 wait for your decisions; the report is plan-review.md`);
   });
 
   test('with one waiting, the plan — with nothing to paste', () => {

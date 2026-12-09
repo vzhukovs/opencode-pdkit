@@ -71,8 +71,7 @@ defaults, one cycle runs like this:
 cd <fork> && opencode          ──► the model you chose, until the first command
 
 /pd:triage                                 sol#high
-/pd:plan                                   astra#high
-/pd:plan-review                            opus#high
+/pd:plan                                   astra#xhigh; its critic opus#xhigh
 /pd:exec                                   sonnet#high
 /pd:validate                               terra#medium
 /pd:audit, /pd:slice                       opus#high
@@ -163,8 +162,7 @@ restart, not a limit.
 | `/pd:sync` | new · main checkout | `flash#low` | — | — |
 | `/pd:editor`, `/pd:open` | anywhere | `flash#none` | — | — |
 | `/pd:triage` | new · main checkout | `sol#high` | `pd-scout` · `sonnet#high`, `pd-archaeologist` · `sol#high` on `redo` | 40 |
-| `/pd:plan` | new · main checkout | `astra#high` | `pd-scout` · `sonnet#high` | 60 |
-| `/pd:plan-review` | new · main checkout | `opus#high` | `pd-plan-critic` · `opus#high` | — |
+| `/pd:plan` | new · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh`, for each round of the plan's review and of an amendment's | 60 |
 | `/pd:exec` | new · main checkout or the issue tree; it moves itself into the tree | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high`, for the review of the branch | 80 per task |
 | `/pd:quickfix` | new · the checkout that will carry the branch | `sonnet#high` | `pd-upstream-review` · `opus#high` | — |
 | `/pd:validate` | new · issue tree | `terra#medium` | `pd-validator` · `terra#medium` | 80 |
@@ -190,7 +188,8 @@ decided, or in a terminal afterwards — the artefact waits on disk either way:
 | Decision | Taken in |
 |---|---|
 | what the issue asks for, and its route | the `/pd:triage` session, in its rounds of questions and the read-back that ends them |
-| plan approval | the `/pd:plan-review` session, or a terminal: `pdkit ids freeze`, `pdkit state --to plan-approved` |
+| the design, and each finding of the plan's critic | the `/pd:plan` session, in its rounds of questions and the read-back of the design |
+| plan approval | the `/pd:plan` session, or a terminal: `pdkit ids freeze`, `pdkit state --to plan-approved` |
 | slice graph approval | the `/pd:slice` session, or a terminal: `pdkit state --to slices-approved` |
 | push confirmation | the `/pd:pr` or `/pd:pr-sync` session, in the turn that shows the push |
 | plan amendments from review | the `/pd:pr-sync` session that raised them |

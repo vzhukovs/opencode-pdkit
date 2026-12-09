@@ -9,10 +9,16 @@ away:
    each with the answer the plugin recommends, and the record they produce read
    back and confirmed before `issue.md` is written. Running the next command is
    not a confirmation.
-2. Plan approval — after `[NEEDS DECISION]` items are resolved.
+2. How it is built, and the plan's approval — the design's questions in
+   rounds, read back and confirmed before any task is written; each finding of
+   the plan's critic as a question, with the fix the critic gives recommended
+   for one that must change; then the approval, a command you run, once no
+   `[NEEDS DECISION]` is left.
 3. Slice graph approval.
 4. Push confirmation — per branch, in the same turn, never carried over.
-5. Plan amendments arising from review.
+5. Plan amendments — each one's review in `/pd:plan` when it adds or replaces
+   tasks, decided the way the plan's findings are, and its approval, by
+   command.
 6. Anything added to `knowledge/`, whether proposed by `/pd:close` after one issue
    or by `/pd:knowledge` over the whole base.
 

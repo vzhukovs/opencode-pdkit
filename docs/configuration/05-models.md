@@ -94,12 +94,12 @@ own review skill reads it on a Claude model.
 
 | Default | Where | What is decided there |
 |---|---|---|
-| `openai/gpt-6-astra#high` | `pd:plan` | how to build it. `pd-plan-critic` reviews the plan before any code, and a person approves it |
+| `openai/gpt-6-astra#xhigh` | `pd:plan` | how to build it. The model recommends; the person decides the design in rounds, and each of the critic's findings. It writes the plan, runs the critic's rounds and applies the decisions, and a person approves it |
 | `openai/gpt-6.1-sol#high` | `pd:triage` | what the issue is and which route it takes. The model recommends; the person decides every open question, the route among them, and confirms the record before anything is allocated |
 | `openai/gpt-6.1-sol#high` | `pd-auditor` | acceptance of the finished diff against the plan. `pdkit audit` settles ownership, receipts and orphans first; the rest is the agent's verdict, and no machine re-checks it |
 | `openai/gpt-6.1-sol#high` | `pd-archaeologist` | what the history says: reverts, regressions, why an earlier attempt failed. Findings, not a verdict |
 | `claude-agent/opus#high` | `pd-upstream-review` | the verdict upstream's own review skill reaches on our work and on someone else's, as a maintainer's run would. The skill's rules and verdict table decide; `pdkit` refuses a review whose counts disagree with its bullets, and nothing re-checks the judgment |
-| `claude-agent/opus#high` | `pd:plan-review`, `pd-plan-critic` | whether the plan holds before any code: the adversarial review, and what of it the plan takes |
+| `claude-agent/opus#xhigh` | `pd-plan-critic` | whether the plan holds before any code: the adversarial review, cold, of a plan another provider's model wrote. What of it the plan takes is the person's |
 | `claude-agent/opus#high` | `pd:pr-sync` | a machine checks that a review fix compiles and passes, not which of a reviewer's alternatives to take, nor whether a reply answers what was asked. Its resolvers, `pd-thread-resolver`, are on `claude-agent/sonnet#high`: they carry out a decision the person has already approved |
 | `claude-agent/opus#high` | `pd:review-pr` | a review of someone else's pull request is outside the issue's lifecycle, and no machine checks it |
 | `claude-agent/opus#high` | `pd:resume`, `pd-conflict-analyst` | the semantic conflict, which merges cleanly: the build is green, and the code no longer does what the plan intended |

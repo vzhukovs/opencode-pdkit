@@ -83,12 +83,14 @@ call.
 
 The phase split puts everything between `planned` and `plan-approved` into one
 figure, reviews and revisions together. `pdkit cost --planning` cuts it by the
-journal entries each round leaves: `plan-reviewed`, which `/pd:plan-review`
-writes with `pdkit plan reviewed` once the round's report is written, and
-`plan-revised`, which `/pd:plan` writes when the decisions reached the plan. A
-call belongs to the first of them at or after it — up to `plan-reviewed
-round-k`, the review of round k; from there up to `plan-revised round-k`, its
-revision.
+journal entries each round leaves: `plan-reviewed`, which `/pd:plan` writes
+with `pdkit plan reviewed` once the round's report is written, and
+`plan-revised`, which it writes when the decisions reached the plan. A call
+belongs to the first of them at or after it — up to `plan-reviewed round-k`,
+the review of round k; from there up to `plan-revised round-k`, its revision.
+The rounds run inside `/pd:plan`, and the phase they are in keeps the name it
+had as a command of its own, `plan-review`, so a report taken before compares
+with one taken since.
 
 ```
 pdkit cost --planning                       # every issue with a plan in its current cycle

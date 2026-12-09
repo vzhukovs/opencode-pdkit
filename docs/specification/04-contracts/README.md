@@ -10,7 +10,7 @@ the contracts of the key ones.
 |---|---|
 | [`/pd:triage`](triage.md) | the entry point that cannot be skipped; the `redo` route; batch mode with no number |
 | [`/pd:plan`](plan.md) | the plan as the only handoff artefact |
-| [`/pd:plan-review`](plan-review.md) | reviewing the plan before any code |
+| [The critic's round](plan-review.md) | reviewing the plan before any code, inside `/pd:plan` |
 | [`/pd:validate`](validate.md) | evidence instead of claims |
 | [`/pd:audit`](audit.md) | the diff against the plan, the branch against the rules |
 | [`/pd:slice`](slice.md) | the part no reference has |
