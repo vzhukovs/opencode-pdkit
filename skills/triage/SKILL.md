@@ -1,13 +1,22 @@
 ---
 name: triage
-description: "Triage an upstream podman-desktop issue: dedup, classify, draft requirements, and pick a route. Without an issue number, shortlist what is worth taking."
+description: "Triage an upstream podman-desktop issue: dedup, classify, then settle the requirements and the route with you in rounds of questions, each with a recommended answer. Without an issue number, shortlist what is worth taking."
 argument-hint: "[<issue-number|url>] [--label <a,b>] — further lines become prior context"
 disable-model-invocation: true
 model: openai/gpt-6.1-sol#high
 ---
 
-Decide whether planning is needed at all. Half the value of this plugin is
+Decide whether planning is needed at all, and agree with the person what the
+issue asks for before anything is written. Half the value of this plugin is
 here — the other half is spent by people who skipped it.
+
+One rule splits the phase: **finding facts is yours, deciding is the
+person's.** Sections 1 to 5 collect the facts — the thread, the pull requests,
+the map of the code, what upstream wants settled first — and draft what you
+would propose. Section 6 puts what the facts leave open to the person, in
+rounds, each question with the answer you recommend, until nothing is left
+assumed. Section 7 reads the result back, and section 8 writes it, after the
+person's yes and not before.
 
 ## 0a. What came with the command
 
@@ -17,10 +26,10 @@ Everything after it, in the same message, is prior context.** It goes into
 
 That is the whole rule, and it needs no parsing because it is a line boundary.
 
-Verbatim rather than summarized, for the reason section 4 reads the `[inferred]`
-list back: a summary is this plugin's reading of what somebody told it, and a
-wrong reading does not stay where it was made — it reaches the plan, the tasks
-and the audit as a record everything downstream trusts.
+Verbatim rather than summarized, for the reason section 7 reads everything
+back before it is written: a summary is this plugin's reading of what somebody
+told it, and a wrong reading does not stay where it was made — it reaches the
+plan, the tasks and the audit as a record everything downstream trusts.
 
 What it is for is the thing that has no other home: work already related to this
 issue, an approach to repeat or to avoid, a trap the last attempt hit, pull
@@ -29,7 +38,10 @@ the session, none of it reaches `/pd:plan` three days later — which is the who
 argument for this plugin keeping state on disk at all.
 
 A requirement drawn from it is tagged `[operator]` in section 4. Not `[issue]`:
-that tag means a maintainer can be pointed at the line that says it.
+that tag means a maintainer can be pointed at the line that says it. It needs
+no question in section 6, since the person has already said it — unless it
+contradicts the issue or a maintainer in the thread, and then the contradiction
+is the question.
 
 Nothing came with the command? Then `## Prior context` says `none given`. Most
 triages will, and it is an answer — an empty section reads as forgotten.
@@ -58,7 +70,9 @@ decides, and you do:
    with an open PR is not a bad issue, it is a taken one, and the difference
    matters when that PR goes stale.
 4. **Offer a shortlist of three at most**, each with one sentence on why it is
-   on the list and one on what is unclear about it. Then ask which to triage.
+   on the list and one on what is unclear about it. Then ask which to triage,
+   with the `question` tool: the one you would take first is the first option,
+   labeled `(Recommended)`.
 
 Nothing here writes anything or moves any issue. Listing is a read; picking is
 the user's. When they pick, continue from section 1 with that number.
@@ -81,8 +95,12 @@ Three different situations, and only one of them is this command's:
 - **The earlier run was wrong from the start** — the issue was read as
   something it is not, or the scouts mapped the wrong package. Then nothing on
   disk is worth keeping, and starting over is `/pd:reset <n>`, which forgets
-  this issue and no other. Do not do it silently: it is the user's call, and
-  the pull request it will not close is theirs to think about.
+  this issue and no other.
+
+The person decides which: ask it as one question, in the form section 6
+describes, with the situation the record points to as your recommendation. Recommend a reset only with the evidence that the record is
+wrong — it is the one of the three that discards, and the pull request it will
+not close is the person's to think about.
 
 ## 1. Read, and dedup before anything else
 
@@ -104,13 +122,17 @@ Act on that before analyzing anything:
 
 Two or three `pd-scout` agents in parallel, different questions each: where
 the behavior lives, what already exists that resembles the fix, how that area
-is tested. They return a map, ≤ 40 lines, every claim carrying `file:line`.
-Wait for every scout's map, then write them, merged and compressed, to
-`research.md` under the issue: `/pd:plan` reads it before it sends a scout of
-its own, and asks again only what it leaves open. Then go on to section 3.
+is tested. They return a map, ≤ 40 lines, every claim carrying `file:line`,
+and they flag the forks they meet rather than picking one: each flagged fork
+is a candidate for section 6. Wait for every scout's map, then write them,
+merged and compressed, to `research.md` under the issue: `/pd:plan` reads it
+before it sends a scout of its own, and asks again only what it leaves open.
+Then go on to section 3.
 
 Do not read the code broadly yourself. The compression is the point — if you
-read what the scouts read, you have paid twice for one answer.
+read what the scouts read, you have paid twice for one answer. A question in
+section 6 that turns on a fact these maps do not hold gets one more scout
+then, for that fact.
 
 `pdkit packages --of <path>` turns a path into its package and layer.
 
@@ -129,29 +151,41 @@ for having done without asking first: a change to the public extension API,
 a new extensibility domain, a new dependency — each needs an issue and a
 discussion before the code — and work that needs a platform's validation or a
 designer's approval. Name each one this issue would need, with what the
-issue thread already settles about it. One that nobody has settled goes
-under `## Open questions` in `issue.md`, for the person to decide — often by
-a comment on the issue that they post before planning. Found here it costs a
-question; found in review it costs the pull request.
+issue thread already settles about it. One that nobody has settled is a
+decision for section 6: ask upstream first — you draft the comment, the person
+posts it before planning — or go on as the issue stands. Found here it
+costs a question; found in review it costs the pull request.
 
 ## 4. Draft the requirements, with a source tag on every line
 
 - `[issue]` — stated in the issue, in its words
 - `[paraphrase]` — the same thing, reworded
 - `[inferred]` — you concluded it
-- `[operator]` — stated in the prior context that came with the command
+- `[operator]` — stated by the person: in the prior context that came with
+  the command, or as their own answer to a question in section 6
+- `[review]` — stated by a reviewer, when a rework brought the issue back
 
-**Read the `[inferred]` list back to the user before writing anything to
-disk.** Show it on its own, not buried in a summary. This is the cheap defense
-against requirements the plugin invented, and it only works if the list is
-short enough to actually read — if it is long, that is itself the finding.
+This is a draft, and it is what section 6 works from, not its result. An
+`[inferred]` line is an assumption until the person has answered for it, and
+so is a `[paraphrase]` that picks one of two readings of the issue: a rewording
+that settles what the issue left open is a decision written in the voice of a
+quotation. Each becomes a question in section 6. Once answered, the line
+carries the question's number after its tag, and the question is recorded
+under `## Decisions`: the tag stays when the person took your recommendation —
+`[inferred] Q3` — and becomes `[operator] Q3` when they chose otherwise.
 
-Allocate with `pdkit ids requirement <n>` once the set is agreed. **Not on the
-quickfix route**: it allocates nothing there, and the CLI refuses if you try.
+A long `[inferred]` list is itself the finding: the issue does not say enough
+to plan against, and section 6 starts there.
 
-## 5. Verdict
+Allocate nothing yet. `pdkit ids requirement <n>` belongs to section 8, after
+the person's yes — and **not on the quickfix route**: it allocates nothing
+there, and the CLI refuses if you try.
 
-State one route explicitly:
+## 5. The route you would recommend
+
+Pick the one you would recommend. It is the last question of section 6, not a
+verdict of yours: the route decides everything after it — a plan or none, one
+pull request or several — and once it is recorded nothing checks it again.
 
 | Route | When |
 |---|---|
@@ -240,21 +274,135 @@ Two things to carry into the requirements, and they are easy to lose:
   merged", re-submitting the same approach with better tests is a slower way to
   be reverted again.
 
-## 6. Record
+Whether the objection still holds, and what this attempt does differently, are
+questions for section 6. `pd-archaeologist`'s answers are your recommendations
+there, with its evidence; the person decides.
 
-Render `${CLAUDE_PLUGIN_ROOT}/templates/issue.md` with `pdkit render issue --issue <n> --values <f>
---path issue.md`, then `pdkit state <n> --to triaged --route <route> --reason
-"<verdict, and whether prior context was given>"`.
+## 6. Settle what is open, in rounds
 
-**Read `## Prior context` back before rendering**, the way section 4 reads the
-`[inferred]` list back. The render refuses without the section — `render(issue):
-nothing given for {{priorContext}}` — but nothing can check that what it holds
-is what you were told, and the moment to catch a dropped half is while it is
-still cheap. Show it as it will be written, not as a summary of it.
+What the facts leave open is now a set of decisions, and they are the
+person's. Lay them out as a tree: each decision branches into the ones that
+hang off it — what the issue asks for decides what is in scope, and the scope
+decides the route.
 
-Say in the `--reason` whether context came with the command. That line reaches
-the journal, which `pdkit issue rework` and `pdkit reset` both leave alone — so
-it is what survives when `issue.md` is rendered a second time over the first.
+**What belongs in the tree** — a decision whose answer changes the R-set, the
+route, or whether upstream is asked before any code:
+
+- what the issue asks for, where it reads two ways;
+- the scope: each line of the draft that neither the issue nor the prior
+  context states — every `[inferred]`, every `[paraphrase]` that picks a
+  reading — and what is left out on purpose;
+- each prerequisite from section 3 that nobody has settled;
+- on `redo`, whether the objection that reverted the last attempt still holds,
+  and what this attempt does differently;
+- the route, last, since every other answer can move it.
+
+**What does not** — how the change is built: where the logic lives, what it
+reuses, how it is tested, which state holds a value. That is `/pd:plan`'s,
+which first reads the local rules and the modes of the environment that triage
+never asks for; a design chosen without them is chosen twice. Write each under
+`## Open questions`, marked for the plan, with the evidence that raised it,
+and do not ask it.
+
+**Facts are yours.** Before a round, look up every fact a question in it turns
+on — one more `pd-scout` for the code, `pdkit issue fetch <n> --full` for what
+was said early in the thread, `pdkit issue history <n>` for an earlier
+attempt, context7, when it is configured, for a library. Never ask the person
+what you could look up, and never look up what no question needs. A fact only
+the reporter has — their version, their setup — is not the person's to answer
+either: it goes into a draft comment to the reporter, and the person decides
+whether to wait for the answer or go on, with the assumption named.
+
+**A round is the whole frontier.** The frontier is every decision whose
+prerequisites are settled: what can be asked now without guessing at answers
+not yet given. Ask all of it in one `question` call, a question each:
+
+- a short header, and a prompt that states the decision, its evidence — a
+  quote from the issue, a `file:line` from `research.md` — and what each
+  answer costs;
+- the answer you recommend as the first option, `(Recommended)` at the end of
+  its label, and the prompt worded so that taking it means yes;
+- the other answers that are real options. The person can always write their
+  own.
+
+```
+header:  Scope: existing entries
+prompt:  Leave the existing entries as they are in this change? The issue
+         asks for the new one only (body, "Solution"); moving the others
+         touches three more files (research.md: registry.ts:40-88) and is
+         a second concern for the review.
+options: Yes, leave them as they are (Recommended)
+         No, move them in this change too
+```
+
+What does not fit a prompt — a longer quote, the map behind it — goes in your
+message before the call, not instead of it. A question whose answer depends on
+another one still open belongs to the next round, not this one. Where the
+`question` tool is not available, the round is one message — the questions
+numbered, each with its recommended answer — and you wait for the reply.
+
+**Every answer reshapes the tree.** It settles its branch and unblocks what
+hangs off it, and it can open a branch nobody saw: the person takes a second
+platform into scope, and whether it ships in the same pull request is the next
+question. Write each answer into the draft as it arrives, then work out the
+frontier again and ask the next round.
+
+**More than five or six scope questions in the first round is a finding of its
+own**: the issue does not say enough to plan against. Then the first question
+is that one — ask upstream first, with the draft comment, or go on as you read
+it — and its answer decides whether the rest are asked now.
+
+**Done when the frontier is empty**: every branch visited, every fact looked
+up, nothing assumed in silence. An `[inferred]` line nobody was asked about is
+what this section exists to prevent: it reaches the plan, the tasks and the
+audit as a requirement everyone downstream trusts and nobody decided.
+
+## 7. Read it all back, and wait for a yes
+
+With the frontier empty, show the person what section 8 will write, as it will
+be written rather than as a summary of it:
+
+- `## Summary`, and `## Prior context` exactly as it will be recorded;
+- the requirements, each with its tag and, where a question settled it, the
+  question's number;
+- `## Decisions` — each question, its answer, and whether it was your
+  recommendation;
+- `## Open questions` — what is left for the plan, and what waits on the
+  reporter or a maintainer, with the draft comment;
+- the route.
+
+Then ask, with the `question` tool, whether this is the issue as you both
+understand it, with `Write it` recommended. Any other answer reopens the
+branch it touches: back to section 6 for it, and read back again after.
+
+**Only a yes is a yes.** Running the next command is not one, and silence is
+not one: the record this guards is the one every later phase trusts, and a set
+agreed by moving on was agreed by nobody. Nothing is allocated, rendered or
+moved before it.
+
+The prior context is read back here for a reason of its own. The render
+refuses an issue record without it — `render(issue): nothing given for
+{{priorContext}}` — but nothing can check that what it holds is what you were
+told, and the moment to catch a dropped half is while it is still cheap.
+
+## 8. Record
+
+On the yes, and in this order:
+
+1. `pdkit ids requirement <n>`, once for each requirement — not on the
+   quickfix route.
+2. Render `${CLAUDE_PLUGIN_ROOT}/templates/issue.md` with `pdkit render issue
+   --issue <n> --values <f> --path issue.md`. `decisions` holds a line per
+   question, in the order asked: `Q<k> · <question> → <answer> · recommended |
+   own · <evidence>`. The render refuses without it, as it refuses without the
+   prior context.
+3. `pdkit state <n> --to triaged --route <route> --reason "<verdict, whether
+   prior context was given, and what the person decided>"`.
+
+Say in the `--reason` whether context came with the command, and the
+decisions in a line. That line reaches the journal, which `pdkit issue rework`
+and `pdkit reset` both leave alone — so it is what survives when `issue.md` is
+rendered a second time over the first.
 
 The route is recorded there, not implied: `standard`, `quickfix`,
 `multi-slice` or `redo`. `invalid` is not a route — an issue that should not be
@@ -268,13 +416,16 @@ it has to be: you cannot count your own turns precisely, and nothing in the
 plugin counts them for you. Well past it, stop rather than finish — say what is
 settled and what is not, and ask for a restart. Whatever you would have carried
 over goes into the first message of the new triage, below the issue number,
-where section 0a puts it into `## Prior context` verbatim.
+where section 0a puts it into `## Prior context` verbatim — each question the
+person has already answered among it, with the answer. There it is the
+person's own word, and the new triage does not ask it again.
 
 ## Next
 
 `/pd:plan <issue>` — or `/pd:quickfix <issue>` when the route is `quickfix`.
 The route decides which, and taking a quickfix into planning is what `escalate`
-exists to undo.
+exists to undo. What the person decided is under `## Decisions`, and the plan
+does not ask it again.
 
 **In a new session.** Close this one first. Context is re-read whole on every
 call, so the duplicates weighed here, the files located and the issue thread

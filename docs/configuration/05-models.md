@@ -95,7 +95,7 @@ own review skill reads it on a Claude model.
 | Default | Where | What is decided there |
 |---|---|---|
 | `openai/gpt-6-astra#high` | `pd:plan` | how to build it. `pd-plan-critic` reviews the plan before any code, and a person approves it |
-| `openai/gpt-6.1-sol#high` | `pd:triage` | what the issue is and which route it takes. The person agrees the requirements before they are allocated |
+| `openai/gpt-6.1-sol#high` | `pd:triage` | what the issue is and which route it takes. The model recommends; the person decides every open question, the route among them, and confirms the record before anything is allocated |
 | `openai/gpt-6.1-sol#high` | `pd-auditor` | acceptance of the finished diff against the plan. `pdkit audit` settles ownership, receipts and orphans first; the rest is the agent's verdict, and no machine re-checks it |
 | `openai/gpt-6.1-sol#high` | `pd-archaeologist` | what the history says: reverts, regressions, why an earlier attempt failed. Findings, not a verdict |
 | `claude-agent/opus#high` | `pd-upstream-review` | the verdict upstream's own review skill reaches on our work and on someone else's, as a maintainer's run would. The skill's rules and verdict table decide; `pdkit` refuses a review whose counts disagree with its bullets, and nothing re-checks the judgment |

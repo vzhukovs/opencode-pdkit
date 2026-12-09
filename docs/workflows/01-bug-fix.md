@@ -3,7 +3,8 @@
 [Workflows](README.md) › Part I — Choosing and starting work · [Sessions and models](#sessions-and-models)
 
 ```
-/pd:triage 12345      → route, drafted requirements
+/pd:triage 12345      → questions in rounds; the route and
+                        requirements you agree                   [you confirm]
 /pd:plan 12345        → reconnaissance, open questions, plan     [you approve]
 /pd:plan-review 12345 → adversarial review of the plan
 /pd:exec 12345        → implementation, one task per worker, receipts;
@@ -50,6 +51,16 @@ That reaches `## Prior context` in `issue.md` and stays there. Said in a chat
 message instead, it would be gone by the time `/pd:plan` runs in a new session
 — and a requirement drawn from it is tagged `[operator]`, so later readers can
 tell what the issue asked for from what you brought to it.
+
+**Then triage asks.** What the issue and the code leave open — how to read the
+issue, what is in scope, whether upstream should be asked before any code, the
+route — comes to you in rounds: every question that can be asked now, at once,
+each with the answer triage recommends first, so that taking it is a yes. Facts
+it looks up itself and never asks you for; a fact only the reporter has becomes
+a draft comment. Questions of how to build the change are left for
+`/pd:plan`. When nothing is left open, triage shows you the record as it will
+be written, and writes it only on your yes. What you decided is under
+`## Decisions`, and `/pd:plan` does not ask it again.
 
 ## Sessions and models
 

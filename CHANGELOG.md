@@ -14,6 +14,44 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+### Changed
+
+- **`/pd:triage` asks before it writes.** What the issue and the code leave
+  open — how to read the issue, what is in scope and what is left out, whether
+  upstream should be asked before any code, and the route — is put to you in
+  rounds: every question that can be asked now, at once, through Open Code's
+  `question` tool, each with the answer triage recommends first, so that taking
+  it is a yes. An answer can open a question behind it, which the next round
+  asks. Facts are triage's to find — a scout for the code, the whole thread,
+  the history of an earlier attempt — and are never asked of you; a fact only
+  the reporter has becomes a draft comment, and whether to wait for it is
+  yours. Questions of how to build the change are left to `/pd:plan`. When
+  nothing is left open, triage shows the record as it will be written and
+  writes it only on your yes: running the next command is not one.
+  - The method is that of the `grilling` skill in mattpocock/skills, bounded
+    to what changes the requirements, the route, or whether upstream is asked
+    first.
+  - Why: a requirement set read back as one list was agreed as one list. A
+    feature issue was triaged four times and reset three; between its first
+    requirement set and its last, two scope decisions had reversed, one
+    recorded as an assumption and one as a paraphrase of the issue, and
+    neither had been put as a question with its alternatives.
+- **The route is yours.** Triage recommends one, as the last question. It was
+  the model's call, and nothing re-checked it.
+- **`issue.md` records what you decided**, under a new `## Decisions`: each
+  question, its answer, and whether it was the recommended one. The render
+  refuses an issue record without it, as it refuses one without its prior
+  context. A requirement a question settled carries its number — `[inferred]
+  Q3` when you took the recommendation, `[operator] Q3` when you answered
+  otherwise — and `[operator]` now covers your answers as well as the prior
+  context. `## Open questions` holds only what is left for the plan and what
+  waits on the reporter or a maintainer. An `issue.md` written before this
+  release is read as it is.
+- **`/pd:plan` and `pd-plan-critic` do not reopen triage's decisions.** The
+  plan builds on them and does not ask them again. A fact that says one was
+  wrong goes to you as that; the critic raises it as a C item, and a plan
+  that departs from a decision as an A item.
+
 ## [0.18.0] - 2026-11-30
 
 ### Upgrading

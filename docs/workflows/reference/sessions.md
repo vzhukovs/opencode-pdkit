@@ -189,6 +189,7 @@ decided, or in a terminal afterwards — the artefact waits on disk either way:
 
 | Decision | Taken in |
 |---|---|
+| what the issue asks for, and its route | the `/pd:triage` session, in its rounds of questions and the read-back that ends them |
 | plan approval | the `/pd:plan-review` session, or a terminal: `pdkit ids freeze`, `pdkit state --to plan-approved` |
 | slice graph approval | the `/pd:slice` session, or a terminal: `pdkit state --to slices-approved` |
 | push confirmation | the `/pd:pr` or `/pd:pr-sync` session, in the turn that shows the push |

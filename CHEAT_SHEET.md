@@ -46,7 +46,8 @@ gates nothing at all: that is the `plugin` line of `doctor`.
 ## The cycle
 
 ```
-/pd:triage <n>       → route + drafted requirements
+/pd:triage <n>       → questions in rounds, each with a recommended answer;
+                       route + requirements            [you confirm them]
                        further lines of the same message → Prior context
 /pd:plan <n>         → reconnaissance, open questions, plan
 /pd:plan-review <n>  → adversarial review              [you approve the plan]
@@ -62,8 +63,9 @@ gates nothing at all: that is the `plugin` line of `doctor`.
 /pd:close <n>        → once every pull request merged
 ```
 
-Three decisions are yours and are never inferred: the plan, the slice graph, and
-each push. Everything between them is the plugin's.
+Four decisions are yours and are never inferred: what the issue asks for and its
+route, the plan, the slice graph, and each push. Everything between them is the
+plugin's.
 
 **Code changes in one place.** `/pd:exec` writes the code and fixes what
 upstream's review finds in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
@@ -92,7 +94,8 @@ restart.
 
 ## Pick your route
 
-Triage chooses it and records it. `pdkit state <n>` says which you are on.
+Triage recommends it, you choose it, and triage records it. `pdkit state <n>`
+says which you are on.
 
 **standard** — the cycle above. The default for a bug or a feature.
 
@@ -131,7 +134,7 @@ the reporter still has to confirm.
 | `/pd:sync` | "where am I" | — | fork vs upstream, every worktree. Read-only | `flash#low` |
 | `/pd:editor [<n>]` | to work in the issue's tree | its worktree; `editor.path` set | the worktree opened in your IDE. Without a number, the current branch's issue | `flash#none` |
 | `/pd:open home\|issue\|tree [<n>]` | to look at the files | — | `$PDKIT_HOME`, `issues/<n>`, or the worktree in the file manager | `flash#none` |
-| `/pd:triage <n>` | a new issue — or no number, to pick one. Anything typed after the first line is recorded as prior context | — | route, drafted requirements → `triaged` | `sol#high` |
+| `/pd:triage <n>` | a new issue — or no number, to pick one. Anything typed after the first line is recorded as prior context | — | questions in rounds, each with a recommended answer; on **your yes** to the read-back, the route and requirements → `triaged` | `sol#high` |
 | `/pd:plan <n>` | the route is standard | `triaged` | scouts, `research.md`, `plan.md`, task files → `planned` | `astra#high` |
 | `/pd:plan-review <n>` | a plan exists | `planned` | must-change findings; repeat until clean → **you approve** → `plan-approved` | `opus#high` |
 | `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, a receipt each; upstream's review of the whole branch, fixed until it blocks nothing → `implemented` | `sonnet#high` |
@@ -144,7 +147,7 @@ the reporter still has to confirm.
 | `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | thread triage, the fixes, draft replies; every CodeRabbit finding answered | `opus#high` |
 | `/pd:resume <n>` | back after a break | — | drift, rebase, plan amendment | `opus#high` |
 | `/pd:close <n>` | every PR of the issue merged | all of them merged | knowledge harvest, worktree cleanup → `merged` | `flash#low` |
-| `/pd:quickfix <n>` | triage chose that route | `triaged`, route `quickfix` | the fix, without a plan, and upstream's review of it until nothing blocks → `quickfix` | `sonnet#high` |
+| `/pd:quickfix <n>` | you chose that route at triage | `triaged`, route `quickfix` | the fix, without a plan, and upstream's review of it until nothing blocks → `quickfix` | `sonnet#high` |
 | `/pd:review-pr <pr>` | reviewing someone else's PR | — | upstream's review skill on it, in the comment format, with its verdict. Outside the lifecycle | `opus#high` |
 | `/pd:reset <n>` | the cycle went wrong early | — | forgets one issue → `new`. Touches no other, and nothing upstream | `flash#low` |
 | `/pd:knowledge` | periodically, not per issue | — | a revision of the shipped knowledge base | `opus#medium` |
@@ -418,7 +421,7 @@ reviews/<k>.md        reviews of other people's pull requests
 review-skill/<tree>/  upstream's review skill as upstream/main had it, one directory per version
 issues/<n>/
   state.json          the machine: state, route, who approved what. Only pdkit writes it
-  issue.md            triage: the issue as read, what you knew going in, the R-set
+  issue.md            triage: the issue as read, what you knew going in, what you decided, the R-set
   archaeology.json    redo only: the previous attempt, what reverted it
   research.md         what the scouts found
   plan.md             the plan, its file-ownership map and done-criteria

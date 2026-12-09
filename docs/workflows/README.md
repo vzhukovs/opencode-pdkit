@@ -134,7 +134,7 @@ default model and subagents:
 | [Calibrating the thresholds](reference/thresholds.md) | `pdkit stats` against the four configured numbers |
 | [One session per phase](reference/sessions.md) | why a session per phase, **which session and which model for every command**, the turn budget |
 | [Measuring what a cycle costs](reference/cost.md) | `pdkit cost`, cost units, and the caveats it prints |
-| [Decision points that stay yours](reference/decision-points.md) | the five places the plugin waits, and the three it refuses |
+| [Decision points that stay yours](reference/decision-points.md) | the six places the plugin waits, and the three it refuses |
 | [Revising what the plugin thinks it knows](reference/knowledge.md) | `/pd:knowledge` and `pdkit knowledge check` |
 | [Where the state lives](reference/state.md) | `$PDKIT_HOME`, `state.json` and the append-only journal |
 | [Where a session works](reference/trees.md) | the fork and the issue trees, how the hook moves a session, the commands that refuse in the wrong tree, and **what to do when something looks wrong** |

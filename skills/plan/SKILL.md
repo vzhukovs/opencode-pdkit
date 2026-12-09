@@ -95,6 +95,15 @@ answers, with `file:line`, for the region the plan will change, is not asked
 again: on one issue the planning scouts re-read what triage's had, at four
 times the cost.
 
+**What the person decided at triage.** `## Decisions` in `issue.md` holds
+every question triage put to the person, with the answer: how the issue reads,
+what is in scope and what is left out, whether upstream was asked first, the
+route. They are settled, and the plan builds on them. A fact found here that
+says one of them was wrong goes to the person as exactly that — the decision,
+the fact with its `file:line`, and what changing it would change — and is
+never applied quietly in the plan. An `issue.md` with no such section predates
+it, and its requirements are what was agreed.
+
 Then `pd-scout` agents **in parallel**, one per gap, each with a question
 `research.md` does not answer:
 
@@ -152,7 +161,8 @@ searches that came back empty, so a reader can tell "none" from "not asked".
 ## Phase 2 — the choices
 
 Anything a scout flagged as a decision goes to the user through
-the `question` tool, with the options and what each costs.
+the `question` tool, with the options and what each costs. A question
+`## Decisions` of `issue.md` already answers is not one of them.
 
 A question you do not ask becomes `[NEEDS DECISION]` in the plan, and that
 blocks approval. This is deliberate: an unasked question does not disappear,

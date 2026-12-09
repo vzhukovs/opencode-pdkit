@@ -302,7 +302,7 @@ All orchestrating skills are manual only — nothing starts on its own.
 | `/pd:sync` | fork and worktree status |
 | `/pd:editor [<issue>]` | open the issue's worktree in the IDE set as `editor.path`; without a number, the issue of the current branch |
 | `/pd:open home\|issue\|tree [<issue>]` | open `$PDKIT_HOME`, the issue's directory in it, or its worktree in the file manager |
-| `/pd:triage [<issue>]` | classify the issue, draft requirements, pick a route. Anything typed after the first line is kept as prior context — related work, an approach to repeat, a trap to avoid. Without a number: shortlist the backlog by what can actually be started |
+| `/pd:triage [<issue>]` | classify the issue, then settle its requirements and route with you, in rounds of questions, each with the answer it recommends; facts it looks up itself, and it writes nothing before you confirm what it read back. Anything typed after the first line is kept as prior context — related work, an approach to repeat, a trap to avoid. Without a number: shortlist the backlog by what can actually be started |
 | `/pd:plan <issue>` | scout the code, then produce a plan with executable done-criteria |
 | `/pd:plan-review <issue>` | adversarial review of the plan, before any code |
 | `/pd:exec <issue> [task]` | implement, one task per worker, receipts required; then upstream's review of the whole branch, fixed here until nothing blocks — every change to the code is made here |

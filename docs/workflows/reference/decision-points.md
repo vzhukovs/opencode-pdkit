@@ -2,14 +2,18 @@
 
 [Workflows](../README.md) › [Reference](README.md)
 
-The plugin stops and waits at exactly five places, and none of them can be automated
+The plugin stops and waits at exactly six places, and none of them can be automated
 away:
 
-1. Plan approval — after `[NEEDS DECISION]` items are resolved.
-2. Slice graph approval.
-3. Push confirmation — per branch, in the same turn, never carried over.
-4. Plan amendments arising from review.
-5. Anything added to `knowledge/`, whether proposed by `/pd:close` after one issue
+1. What the issue asks for, and its route — triage's questions, asked in rounds,
+   each with the answer the plugin recommends, and the record they produce read
+   back and confirmed before `issue.md` is written. Running the next command is
+   not a confirmation.
+2. Plan approval — after `[NEEDS DECISION]` items are resolved.
+3. Slice graph approval.
+4. Push confirmation — per branch, in the same turn, never carried over.
+5. Plan amendments arising from review.
+6. Anything added to `knowledge/`, whether proposed by `/pd:close` after one issue
    or by `/pd:knowledge` over the whole base.
 
 Three more are decisions the plugin refuses to make rather than waits on: publishing

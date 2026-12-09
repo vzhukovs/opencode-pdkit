@@ -3,7 +3,7 @@
 [Workflows](README.md) › Part I — Choosing and starting work · [Sessions and models](#sessions-and-models)
 
 ```
-/pd:triage 12908      → route: quickfix
+/pd:triage 12908      → route: quickfix, on your yes
 /pd:quickfix 12908    → the fix, and upstream's review of it until nothing blocks
 /pd:preflight 12908
 /pd:pr 12908          → upstream's review of the PR, then the PR [you confirm push]

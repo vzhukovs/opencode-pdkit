@@ -245,6 +245,19 @@ describe('missing', () => {
     await render('issue', { ...values, priorContext: 'none given' });
   });
 
+  // What the person decided at triage had no section of its own: it landed
+  // among the open questions or only in the journal's reason line, and a plan
+  // read a settled scope and an assumption nobody was asked about as the same
+  // kind of line. `## Decisions` is where the answers go, and like the prior
+  // context it cannot be quietly left out of the record.
+  test('decisions are a value the issue record cannot be rendered without', async () => {
+    const values = await fillAll('issue');
+    delete values.decisions;
+
+    assert.deepEqual(await missing('issue', values), ['decisions']);
+    await assert.rejects(() => render('issue', values), /nothing given for \{\{decisions\}\}/);
+  });
+
   test('is empty exactly when the render succeeds', async () => {
     const values = await fillAll('planAmendment');
 

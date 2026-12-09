@@ -3,7 +3,8 @@
 [Specification](../README.md) › [4. Contracts](README.md) › `/pd:triage`
 
 Half the value of the plugin is here: it decides **whether planning is needed at
-all**.
+all**, and agrees with the person what the issue asks for before anything is
+written.
 
 0. **What came with the command.** The first line of `/pd:triage <n>` is the
    invocation; everything after it in the same message is prior context, and it
@@ -12,10 +13,12 @@ all**.
    issue text cannot: related work already merged, an approach to repeat or to
    avoid, a trap the previous attempt hit. Typed into a chat message it would
    die with the session, and `/pd:plan` three days later reads the disk.
-   Verbatim, for the same reason the `[inferred]` list is read back — a summary
-   is the plugin's reading of what it was told, and a wrong reading propagates
-   into the plan as a record everything trusts. `none given` when nothing came,
-   because an empty section reads as forgotten rather than as absent.
+   Verbatim, for the same reason the whole record is read back before it is
+   written — a summary is the plugin's reading of what it was told, and a wrong
+   reading propagates into the plan as a record everything trusts. `none given`
+   when nothing came, because an empty section reads as forgotten rather than as
+   absent. A line of it that contradicts the issue or a maintainer in the
+   thread is not a requirement yet but a question for step 7.
 1. `pdkit issue fetch <n>` — body (always whole), labels, the newest
    `triage.fetch_comments` comments (`--full` for all), linked pull requests.
 2. **Dedup**: open pull requests referencing the issue; closed ones (a revert
@@ -27,15 +30,29 @@ all**.
    ≤ 3 files, no `packages/extension-api`, no schema changes, no new dependencies.
 5. A draft R-set with a **source tag** on every requirement: `[issue]` verbatim,
    `[paraphrase]` reworded, `[inferred]` supplied by the agent, `[review]` stated
-   by a reviewer, `[operator]` stated in the prior context that came with the
-   command. The last two were added the same way, by finding a requirement with
-   nowhere to come from: on a rework the strongest one is a maintainer's
-   objection rather than anything in the issue, and at step 0 it is whatever the
-   person starting the work already knew. Neither may be folded into `[issue]`,
-   which means a maintainer can be pointed at the line that says it. A read-back
-   is mandatory: the `[inferred]` list is shown separately, before the file is
-   written. It is a cheap defense against "the plugin invented the requirements".
-6. Verdict: `ROUTE: quickfix | standard | multi-slice | redo | invalid`.
+   by a reviewer, `[operator]` stated by the person — in the prior context that
+   came with the command, or as their own answer to a question of step 7. The
+   last two were added the same way, by finding a requirement with nowhere to
+   come from: on a rework the strongest one is a maintainer's objection rather
+   than anything in the issue, and at step 0 it is whatever the person starting
+   the work already knew. Neither may be folded into `[issue]`, which means a
+   maintainer can be pointed at the line that says it. **A draft, not a
+   result**: every `[inferred]` line, and every `[paraphrase]` that picks one
+   reading of the issue, is a question for step 7, and once answered carries
+   its number — `[inferred] Q3` when the person took the recommendation,
+   `[operator] Q3` when they chose otherwise. It is the defense against "the
+   plugin invented the requirements", applied one requirement at a time.
+6. A recommended route: `quickfix | standard | multi-slice | redo | invalid` —
+   a recommendation, put to the person as the last question of step 7.
+7. **Rounds.** What the facts leave open goes to the person, as
+   [below](#rounds-the-facts-are-the-plugins-the-decisions-are-the-persons),
+   until nothing is left assumed.
+8. **The read-back, and a yes.** Everything the record will hold — the
+   summary, the prior context verbatim, the requirements with their tags and
+   question numbers, the decisions, the open questions, the route — is shown as
+   it will be written, and the person confirms it. Running the next command is
+   not a confirmation. Only then are R-IDs allocated, `issue.md` rendered with
+   its `## Decisions`, and the issue moved to `triaged` with the route.
 
 **On the `quickfix` route tracing goes by issue number and no R-IDs are
 allocated.** A single `R1` on a one-line fix is ceremony for the sake of
@@ -56,6 +73,65 @@ uniformity. Three consequences follow, and all three are implemented:
 The `invalid` route is also a result: duplicate, already fixed, does not
 reproduce. Its output is a draft comment; publishing is a human action.
 
+## Rounds: the facts are the plugin's, the decisions are the person's
+
+What the facts leave open is a tree of decisions, each branching into the ones
+that hang off it: what the issue asks for decides the scope, and the scope
+decides the route. Triage asks it in **rounds**. A round is the **frontier** —
+every decision whose prerequisites are settled — asked at once, in one call of
+Open Code's `question` tool: a question each, the evidence in its prompt, the
+plugin's recommended answer first and worded so that taking it is a yes, and
+the cost of each answer beside it. An answer settles its branch and can open
+another; the frontier is worked out again after each round, and a question
+that depends on one still open waits for the next. The phase is done when the
+frontier is empty. Where the tool is not available, a round is one message of
+numbered questions, each with its recommended answer.
+
+| The plugin | The person |
+|---|---|
+| looks up every fact a question turns on — a scout for the code, the whole thread, the history of an earlier attempt, a library's documentation — and asks for none of them | decides each question, and can always answer otherwise than recommended, or in their own words |
+| drafts a comment for a fact only the reporter has | decides whether to wait for it, or to go on with the assumption named |
+| recommends an answer to every question, the route among them | confirms the read-back, or reopens the branch it touches |
+| writes nothing before that confirmation | — |
+
+The method is that of the `grilling` skill in mattpocock/skills
+([section 0](../00-references.md)), with a boundary that skill does not have:
+triage's tree holds only what changes the R-set, the route, or whether
+upstream is asked before any code. How the change is built is the plan's —
+`/pd:plan` reads the local rules and the modes of the environment first, which
+triage never asks for, and a design chosen without them is chosen twice. Such
+a question goes under `## Open questions`, marked for the plan, and is not
+asked.
+
+Three choices here are not obvious:
+
+- **The route is a question.** It decides everything after it — a plan or
+  none, one pull request or several — and nothing re-checks it once it is
+  recorded. It was the model's call; it is now one answer of the person's,
+  with the model's choice as the recommendation.
+- **Moving on is not a yes.** A requirement set confirmed by running the next
+  command was agreed by nobody, and every phase after triage trusts it.
+- **What was decided has a section of its own.** `## Decisions` in `issue.md`
+  holds each question with its answer, and the render refuses an issue record
+  without it, as it refuses one without its prior context. `/pd:plan` builds on
+  the answers and does not ask them again; a fact that says one was wrong goes
+  back to the person as that, and `pd-plan-critic` raises it as a C item
+  rather than letting a plan depart from it.
+
+**Why rounds rather than the read-back of one list.** A requirement set read
+back as a list is agreed as a list. A feature issue was triaged four times and
+reset three; between its first requirement set and its last, two scope
+decisions had reversed — one recorded as an `[inferred]` assumption, the other
+as a paraphrase of the issue — and neither had been put to the person as a
+question with its alternatives. The decisions the person did take had nowhere
+to go but `## Open questions` and the journal's reason line, and that section
+mixed them with facts nobody had looked up and designs that were the plan's to
+choose.
+
+What the machine holds of this is the presence of the section. That every
+assumption reached it as a question is prose, and
+[section 13](../13-status.md) says so.
+
 ## The `redo` route
 
 The machine goes first, as everywhere. `pdkit issue history <n>` collects facts
@@ -69,6 +145,11 @@ and reaches no verdict.
 | what reviewers said: `CHANGES_REQUESTED` and blocking threads, bots collapsed | what this attempt must do differently |
 | what merged in the same files **after** the revert | |
 | what could not be established (`gaps`) | |
+
+What the right-hand column answers is a recommendation in the rounds, not a
+decision: whether the objection still applies, and what this attempt does
+differently, are put to the person with `pd-archaeologist`'s answers as the
+recommended ones.
 
 Two things here are not obvious, and both were found on a live issue:
 
@@ -128,7 +209,8 @@ number would look measured.
 
 **Batch mode writes nothing and moves nobody.** A listing that triaged for you
 would be a listing that chose for you, and choosing is the one non-mechanical
-part of the scenario.
+part of the scenario. The choice is asked the way a round asks: the shortlist
+as the options, the one the model would take first recommended.
 
 ---
 

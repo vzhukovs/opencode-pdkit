@@ -12,7 +12,10 @@ and ends with `pdkit plan revised <n>`. Nothing is pasted after the command.
 
 **Phase 1, reconnaissance.** First what is already known: triage's scouts
 asked where the behavior lives, what resembles the fix and how the area is
-tested, and their maps are in `research.md`; when the issue was reset or
+tested, and their maps are in `research.md`; the person's answers to triage's
+questions are in `## Decisions` of `issue.md`, and the plan builds on them — a
+fact that says one was wrong goes back to the person as that, never into the
+plan in silence; when the issue was reset or
 rolled back before, `pdkit plan lessons <n>` prints what the archived reviews
 raised and what was decided, and `research.md` gets it under
 `## From earlier attempts`. Then `pd-scout` runs **in parallel**, one per gap
@@ -31,8 +34,8 @@ sections, every claim carrying `file:line`. The host does not read files
 broadly itself.
 
 **Phase 2, forks in the road.** Anything the scouts flagged as a choice goes to
-the human. A question not asked becomes `[NEEDS DECISION]` in the plan, and that
-blocks approval.
+the human, but for what triage's `## Decisions` already answers. A question not
+asked becomes `[NEEDS DECISION]` in the plan, and that blocks approval.
 
 **Phase 3, the plan** by `templates/plan.md`, and a task file per task by
 `templates/task.md`. The plan is the index, the contracts and the slices: in
