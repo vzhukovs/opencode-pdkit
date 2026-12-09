@@ -68,7 +68,7 @@ What you type, session by session — `/clear` starts the next one:
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `/pd:validate 12345` | **new** · issue tree | `terra#medium` | `pd-validator` · `terra#medium` |
-| next: `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high`; `pd-upstream-review` · `opus#high` when the branch moved since `/pd:exec` reviewed it |
+| next: `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high` and `pd-upstream-review` · `opus#high`, each when the branch moved since `/pd:exec` read it |
 
 Playwright MCP is a server of the session, not of the agent, and comes from
 Open Code's global config: added there once with `--global`, every session has

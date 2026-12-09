@@ -1,6 +1,6 @@
 ---
 name: exec
-description: "Implement the plan, one task per worker, each producing a receipt; then have upstream's review skill read the branch, and fix what it rejects."
+description: "Implement the plan, one task per worker, red before green, each producing a receipt; then read the branch on two axes — upstream's review skill and the plan's auditor — and fix here what they find."
 argument-hint: "<issue-number> [task-id]"
 disable-model-invocation: true
 model: claude-agent/sonnet#high
@@ -14,10 +14,11 @@ third attempt, and that is where drift starts.
 before publishing reads the code and reports: the validation, the audit, the
 slicing, the self-review of each pull request. What they find comes back here,
 as a round of fixes (at the end of this file), and the code a pull request
-carries is code this phase wrote and upstream's own review skill accepted. A
-maintainer runs that skill on every pull request; a verdict of Request changes
-holds it until a later run approves. So the branch leaves this phase only when
-the skill, run here on the commit, does not reject it.
+carries is code this phase wrote, upstream's own review skill accepted, and
+`pd-auditor` held to the plan. A maintainer runs that skill on every pull
+request; a verdict of Request changes holds it until a later run approves. So
+the branch leaves this phase only when the skill, run here on the commit, does
+not reject it, and the person has decided what the auditor found.
 
 ## Preconditions
 
@@ -121,7 +122,11 @@ finding about the plan, like any other.
 3. The worker touches **only** the files in `Owns`. Anything else is a
    planning error to report, not a boundary to cross.
 4. `pdkit receipt write --issue <n> --task T1` runs the `Done when` command and
-   records what it printed.
+   records what it printed. A red one — the command exited non-zero — goes
+   back to a fresh `pd-implementer`: the task file, the receipt's output as
+   `receipt write` printed it, and the rules' paths; then the receipt again.
+   Not to this session: debugging is hands-on work, and every file it reads
+   and every run it makes would stay in this context for each task after it.
 5. Read the worker's report before committing. A worker that says it could not
    read a file its instructions name — upstream's `rules.md` above all —
    wrote the code without the rules a maintainer's review applies. That is
@@ -141,6 +146,16 @@ finding about the plan, like any other.
    `added test:` lines name cases the plan did not list: say them to the
    person in step 7, beside what is done, since the plan's list was meant to
    be whole.
+
+   Each row of the task's `## Tests` has a `red:` line in the report — the
+   failure that showed the case tests its row — or `held:` for a row that
+   holds existing behavior. A row with neither was never seen to fail for its
+   own reason; say which to the person in step 7, as with the `§n:` lines:
+   the auditor at the end of this phase reads every test against its row.
+   Each `deviated:` line names a step written otherwise and the rule or the
+   error that refused it: say each to the person in step 7. A deviation for
+   any other reason is drift (below), and the task goes back to a fresh
+   worker.
 6. Commit: conventional subject, one `Signed-off-by`. Squash with
    `git reset --soft <base> && git commit`, never `rebase -i`.
 7. `pdkit task stop`, then `pdkit task list --issue <n>` to the person: what is
@@ -160,6 +175,18 @@ report it, and amend the plan. Do not fix it in passing.
 The distinction that matters: discovering the plan is wrong is valuable and
 expected. Silently doing something better is what makes the audit meaningless,
 because the diff no longer corresponds to anything that was agreed.
+
+What is followed literally is what the plan decided: the requirements, each
+task's `Owns`, the signatures of the frozen interfaces, the seams its tests
+sit at, and the person's decisions. A step that shows code is the plan's
+sketch of how. Where upstream's rules, the lint or the typecheck refuse the
+code a step sketches, the worker writes it their way inside the same files and
+reports `deviated:` — the plan is held to the same rules, so that is not
+drift. And a finding of the review is fixed in the task that owns its file
+where a step sketched the code otherwise: the plan decided what, and the review
+may change how. A review fix that waited on an amendment only because a step
+had spelled the code out cost a stop report, a plan cycle and an approval each,
+and on one plan half of its stops were that.
 
 ## When the plan is wrong: the amendment
 
@@ -314,9 +341,10 @@ things:
   above. A receipt edited after capture is refused by arithmetic, not by
   suspicion.
 - **a valid receipt for a command that exited non-zero** — the work is not
-  finished. Fix it and capture again. If the command itself is wrong, that is
-  a finding about the plan; report it rather than editing `Done when` into
-  something that passes.
+  finished. A fresh `pd-implementer` takes it, with what the command printed
+  (step 4 of "Per task"), and the receipt is captured again. If the command itself is
+  wrong, that is a finding about the plan; report it rather than editing
+  `Done when` into something that passes.
 
 ## The third failure is not a fourth try
 
@@ -340,83 +368,168 @@ Report the block and what you learned from the three failures. Do not compose
 the reason yourself — the count restarts there, and in six weeks that line is
 the only record of why anyone expected a fourth attempt to differ.
 
-## Then: upstream's review of the branch
+## Then: the branch, on two axes
 
 When `pdkit task list` says every task has a passing receipt, the branch is
-reviewed by the skill a maintainer will run on its pull requests, once, before
-anything else reads it. Not by this session: by `pd-upstream-review`, which
-reads upstream's `SKILL.md` and its references and follows them as written.
+read whole, once, before anything else reads it.
+
+**First, the suites.** Each task ran the typecheck, the lint and the specs of
+its own files. Nothing has run the packages' suites on the branch whole, and a
+change in one task can break a spec of a file no task touched:
+
+```
+pdkit preflight <n> --only tests,typecheck,lint
+```
+
+A failure goes to the task that owns the failing file, as a red receipt does:
+`pdkit task start` for it, a fresh `pd-implementer` with what failed, the
+receipt, the commit. One in a file no live task owns is a finding about the
+plan, `pdkit task stop --finding`, as "When the plan is wrong" above. A check
+that could not run is said to the person, and never taken for a pass. What
+passed is kept for the tree: `target` below hands it to the review in place of
+the CI a branch with no pull request has not had, and preflight does not run
+it again on the same tree.
+
+**Then two readers, each in its own context, on one commit:**
 
 ```
 pdkit self-review target --issue <n> --whole
 ```
 
-It prints where the skill is and which version, the diff of the whole branch,
-its commits, the commit under review, what ran locally, and where to save the
-review; it starts a round. First it runs the grep, `maintainer-rules`, on that
-commit: a **fail** is a rule with no exception, and no round starts until it
-is fixed — `target` names the task that owns each line, and it is fixed as a
-finding is, below.
+It prints where upstream's review skill is and which version, the diff of the
+whole branch, its commits, the commit under review, what ran locally, and
+where to save the review; it starts a round. First it runs the grep,
+`maintainer-rules`, on that commit: a **fail** is a rule with no exception,
+and no round starts until it is fixed — `target` names the task that owns
+each line, and it is fixed as a finding is, below.
 
-1. One `pd-upstream-review`, given what `target` printed, as it printed it, and
-   nothing else: not the plan, not this session's account of the work. A
-   maintainer's run has neither, and a review handed them predicts a review
-   that will not happen.
-2. Save the comment it returns, whole, to the file `target` named on its
-   `save:` line, and record it:
+1. Dispatch both, together:
+   - **Standards: upstream's review.** One `pd-upstream-review`, given what
+     `target` printed, as it printed it, and nothing else: not the plan, not
+     this session's account of the work. A maintainer's run has neither, and
+     a review handed them predicts a review that will not happen.
+   - **Spec: the plan.** One `pd-auditor`, given the issue number and the
+     base, and nothing else. It runs `pdkit audit` and reads the diff, the
+     plan, its tasks and `research.md` in its own context; do not read the
+     diff here to hand it over. It asks what upstream's review cannot, since
+     a maintainer's run reads no plan: what the code does otherwise than
+     asked, what nobody asked for, what the plan did not anticipate, which
+     test does not test its row.
+
+   Two reports, side by side, never merged into one list and never ranked
+   against each other. Code that keeps every rule and does the wrong thing
+   passes one and fails the other, and a merged list lets the axis that
+   passes hide the one that fails.
+2. Record both, whole. The review to the file `target` named on its `save:`
+   line, then:
 
    ```
    pdkit self-review record --issue <n> --whole --report <that file>
    ```
 
    It refuses a review whose counts disagree with its own bullets. It prints
-   the verdict and each open finding with the task that owns its file.
-3. **Nothing open** — the verdict is not Rejected: go on to the move below.
-   The nits stay in the record, and so do the questions; a question is
+   the verdict and each open finding with the task that owns its file. The
+   auditor's answer to a file beside it, then:
+
+   ```
+   pdkit audit record --issue <n> --report <that file>
+   ```
+
+   It writes `audit.md` against the commit the tree stands on, the one the
+   auditor read.
+3. **The spec axis is the person's to decide; the standards axis is not.** Put
+   each auditor finding to the person, all in one `question` call, a question
+   each: a short header, the finding as the auditor wrote it with its
+   `file:line`, and the answer recommended first, `(Recommended)` at the end
+   of its label, so that taking it is a yes:
+   - **fixed in the code** — recommended for a Q1, Q2 or Q5 finding, and for
+     a Q3 the auditor answered `revert the code`;
+   - **a plan change** — recommended for a Q3 answered `amend the plan`;
+   - **accepted**, with the person's reason.
+
+   A Q3 answered `unclear` goes with no recommendation. A Q4 finding — a rule
+   the added lines break — is not asked: it is fixed, as the review's are. The
+   finding is put in the auditor's words, not softened on its way to the
+   question. Where the `question` tool is not available, the round is one
+   message, the findings numbered, each with its recommended answer, and you
+   wait for the reply. Write each decision under its finding in `audit.md`; the
+   answer above it stays as it came back. The review's open findings are not
+   asked about either: a maintainer's run raises them on the pull request.
+4. **Nothing to fix** — the review left nothing open, and no auditor finding
+   goes to the code: go on to the move below. The review's questions are
    answered in the body of the pull request, which `/pd:pr` writes, so say
-   each to the person now. A `nit:` is fixed only on lines the fix of an
-   `issue:` changes anyway, never in a round of its own: each round reads the
-   code fresh, and the code written for a nit is where the next round finds
-   its own. A nit marked pre-existing is left: fixing it here is the drive-by
-   change upstream's rules reject.
-4. **Something open** — fix it here, one task at a time, as a task is run:
-   1. `pdkit task start --issue <n> --task T<k>` for the task `record` named.
-      It accepts a task that is done; from here, writes outside its `Owns`
-      are refused.
+   each to the person now.
+5. **Something to fix** — the review's open findings, the auditor's findings
+   the person sent to the code, and with them the nits `record` lists apart:
+   under a rule, not pre-existing, on a line the change wrote. A nit on our
+   own line that cites a rule is one a later run, a maintainer's included, may
+   weigh as an `issue:`, as runs of the same skill have; a round that fixes the
+   code anyway takes it. Every other nit is left, and so is every nit when
+   nothing else is to fix: no round starts for nits alone, since each round
+   reads the code fresh, and the code written for a nit is where the next one
+   finds its own. A nit marked pre-existing is the drive-by change upstream's
+   rules reject.
+
+   Fix them here, one task at a time, as a task is run:
+   1. `pdkit task start --issue <n> --task T<k>` for the task that owns the
+      file. It accepts a task that is done; from here, writes outside its
+      `Owns` are refused.
    2. A `pd-implementer`, briefed as "A finding to fix" in
       `${CLAUDE_PLUGIN_ROOT}/agents/pd-implementer.md`: its task file, the
-      findings on its files as `record` printed them, and the paths of
-      upstream's rules. Nothing else.
+      findings on its files from both readers as they were recorded, and the
+      paths of upstream's rules. Nothing else.
    3. `pdkit receipt write --issue <n> --task T<k>`: the receipt the task has
       was captured before the fix.
-   4. `pdkit preflight <n> --only maintainer-rules`, read as step 5 above.
+   4. `pdkit preflight <n> --only maintainer-rules`, read as step 5 of "Per
+      task".
    5. Commit: a conventional subject that says what changed, typed by what
       the commit changes, one `Signed-off-by`. Then `pdkit task stop`.
 
-   A finding in a file no live task owns, or one whose fix needs a file
-   outside the task's `Owns`, is a finding about the plan: `pdkit task stop
-   --finding`, as "When the plan is wrong" below, and the amendment comes
-   before `implemented`. Then `target` again: a new commit, a new round.
+   **The plan decided what; a finding may change how.** A finding is fixed in
+   the task that owns its file even where a step of that task sketched the
+   code it asks to change. It is a finding about the plan — `pdkit task stop
+   --finding`, as "When the plan is wrong" above, and the amendment comes
+   before `implemented` — when no live task owns its file, when its fix needs
+   a file outside the task's `Owns`, when it would change what the plan
+   decided (a requirement, the signature of a frozen interface, a seam, a
+   decision the person made), or when the task's `Done when` refuses the fix:
+   a command that checks the code's wording. So is an auditor finding the
+   person answered `a plan change`.
 
-**Never edit the review to make the record clean.** The record is what the
-review said, and the gates read it. A finding that looks wrong goes back to
-`pd-upstream-review` in a new round, with the code that answers it in the
-commit; if the review keeps it, it is fixed. Arguing it away here is how it
-comes back on the pull request, from a maintainer.
+   Then `target` again: a new commit, a new round of upstream's review. The
+   auditor does not read the branch again in this phase: what it found was
+   decided, the review reads every fix, and `/pd:audit` reads the branch
+   again if it moved.
 
-**The rounds end.** At `review.self_review_rounds` — three by default — the
-next round is refused: another one costs what the last one did, and finds
-fault with the code the last one wrote. Stop and ask the person. Show what is
-still open and how the diff grew since the first round; whether to go on,
-amend the plan, or stop is theirs, and going on is theirs to word:
+**Never edit the review to make the record clean,** nor the auditor's answer:
+what the person decided goes under a finding, and the answer stays as it came
+back. The record is what the review said, and the gates read it. A finding
+that looks wrong goes back to `pd-upstream-review` in a new round, with the
+code that answers it in the commit; if the review keeps it, it is fixed.
+Arguing it away here is how it comes back on the pull request, from a
+maintainer.
+
+**The rounds end.** Each open finding `record` prints says whether its line
+changed since the review of the round before. One on a line no fix touched is
+the same code, read again by a run that weighed it otherwise. It is fixed all
+the same, since a maintainer's run may weigh it so too, but count them for the
+person. At `review.self_review_rounds` — three by default — the next round is
+refused: another one costs what the last one did, and finds fault with the
+code the last one wrote. Stop and ask the person. Show what is still open, how
+much of it sits on code no fix changed, and how the diff grew since the first
+round; whether to go on, amend the plan, or stop is theirs, and going on is
+theirs to word:
 
 ```
 pdkit self-review continue --issue <n> --whole --reason "<what is different this time>"
 ```
 
-When the review of the commit the branch stands on leaves nothing open:
+When the review of the commit the branch stands on leaves nothing open, and
+every auditor finding is decided and the ones sent to the code are fixed:
 `pdkit state <n> --to implemented`, from the issue's tree. The move reads the
-record, and refuses a review of another commit or one with anything open.
+review's record, and refuses a review of another commit or one with anything
+open; the auditor's findings it leaves to this session, and an undecided one
+stays in `audit.md` rather than being skipped quietly.
 
 ## A round of fixes
 
@@ -431,11 +544,14 @@ the code, because no later phase changes it:
   the review of a pull request found something in its code:
   `pdkit self-review show --issue <n> [--slice <i>]` lists it.
 
-Show the person the list first. Then each finding as in step 4 above: the
-task that owns its file, an implementer briefed with the finding, the
-receipt, the grep, the commit. An auditor's finding answered `amend the plan`
-takes the amendment below instead. The state does not move: the issue stays
-where the finding sent it back from.
+`show` marks the nits the round takes with the open findings `[ours, under a
+rule]`, as `record` listed them apart. Show the person the list first. Then
+each finding as in step 5 of the review of the branch above: the task that
+owns its file, an implementer briefed with the finding, the receipt, the grep,
+the commit — and a finding whose fix would change what the plan decided is a
+stop report, as there. An auditor's finding answered `a plan change` takes the
+amendment above instead. The state does not move: the issue stays where the
+finding sent it back from.
 
 Then the review again, on the new commit:
 
@@ -457,8 +573,10 @@ receipt and its commit. Past the mark, take the task in hand to its receipt,
 stop it, and ask for a restart; `/pd:exec <issue>` in the new session starts
 from `pdkit task list`, which knows where this one stopped. The review of the
 branch is a good place for a new session too: every task has its receipt,
-`target` reads the branch from git, and `pdkit self-review show --issue <n>
---whole` says what the last round left open.
+`target` reads the branch from git, `pdkit self-review show --issue <n>
+--whole` says what the last round left open, and `pdkit audit show --issue
+<n>` which commit the auditor's answer read, with the decisions under its
+findings in `audit.md`.
 
 ## Next
 

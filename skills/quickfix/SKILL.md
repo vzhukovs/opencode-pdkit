@@ -84,11 +84,13 @@ code. Start at step 2, then fix what `pdkit self-review show --issue <n>
 
    - **Nothing open**: go on. Each `question:` it asks is one the body of the
      pull request answers, so say it to the person now; `/pd:pr` writes the
-     body. A `nit:` is fixed only on lines the fix of an `issue:` changes
-     anyway; a pre-existing one is left.
+     body. The nits stay in the record: no round starts for nits alone.
    - **Something open**: fix it here, in the code and in its tests, as in
      steps 4 to 6 — a new commit, squashed — and step 7 again: a new round.
-     A finding is answered in the code, never by a comment beside it.
+     A finding is answered in the code, never by a comment beside it. The
+     nits `record` lists apart go with it: under a rule, on a line the fix
+     wrote, which a later run may weigh as an `issue:`. A pre-existing one is
+     left.
 
    **Never edit the review to make the record clean.** A finding that looks
    wrong goes to a new round with the code that answers it; if the review

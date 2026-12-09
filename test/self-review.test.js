@@ -170,6 +170,31 @@ describe('the record', () => {
     assert.equal(selfReview.bodyDigest('a\r\nb\n\n'), selfReview.bodyDigest('a\nb'));
     assert.notEqual(selfReview.bodyDigest('a\nb'), selfReview.bodyDigest('a\nc'));
   });
+
+  // Whether a nit's line is one the change wrote is read from git by the
+  // command and kept on the nit, so that a round of fixes run later, from
+  // another phase, reads which nits it takes from the record.
+  test('keeps on each nit whether the change wrote its line, and says which nits a round of fixes takes', async () => {
+    const findings = [BLOCKER, '`a.ts:3` — nit: ours, under a rule', '`a.ts:4` — nit: ours, beside the rules (outside the rule set)', '`b.ts:1` — nit: not ours', '`c.ts:2` — nit: old (pre-existing)', 'question: why?'];
+    const result = await record({ review: { findings }, written: [null, true, true, false, true, null] });
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.previous, null, 'nothing was replaced');
+
+    const entry = selfReview.entryFor(await selfReview.read(ISSUE, { home }), undefined);
+    assert.deepEqual(
+      entry.findings.map((finding) => finding.written),
+      [undefined, true, true, false, true, undefined],
+      'kept on the nits only',
+    );
+    assert.deepEqual(
+      entry.findings.filter(selfReview.ownRuleNit).map((finding) => finding.text),
+      ['ours, under a rule'],
+    );
+
+    const unknown = await record({ sha: OTHER, review: { findings: ['`a.ts:3` — nit: told nothing'] } });
+    assert.equal(unknown.previous, SHA, 'the commit the replaced entry read');
+    assert.equal(selfReview.entryFor(await selfReview.read(ISSUE, { home }), undefined).findings[0].written, null, 'not told is not known');
+  });
 });
 
 describe('the self-review check', () => {

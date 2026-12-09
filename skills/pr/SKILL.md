@@ -208,9 +208,11 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
      after it, the slice verified again and this command from step 1. On the
      quickfix route, which has no tasks, the round of fixes is
      `/pd:quickfix <n>`.
-   - a `nit:` marked pre-existing, or any nit: leave it. Fixing one here is a
-     code change, and an unasked one is the drive-by change upstream's rules
-     reject.
+   - a `nit:` marked pre-existing, or any nit: leave it here. Fixing one here
+     is a code change, and an unasked one is the drive-by change upstream's
+     rules reject. When the work goes back to `/pd:exec` for an open finding,
+     the nits `record` lists apart — under a rule, on a line the change wrote
+     — go with it, and `/pd:exec` fixes them in the same round.
    - a finding that looks wrong: say so to the person, with the code that
      answers it. A new round on the same commit reads it again; if the review
      keeps it, it stands, and it is fixed in `/pd:exec`. Arguing it away here

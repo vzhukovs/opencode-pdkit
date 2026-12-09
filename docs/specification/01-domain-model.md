@@ -220,6 +220,13 @@ record` reads the review the skill wrote, refuses one whose counts disagree
 with its own bullets, and derives what is open from the bullets and the
 verdict.
 
+The other reading of the branch, `pd-auditor`'s against the plan, holds neither
+move: what it finds is the person's to decide — fixed in the code, a plan
+change, or accepted with a reason — and the decision is written under the
+finding in `audit.md`, which names the commit the answer read. A gate cannot
+read whether a reason is good, and one that read only whether a line was
+written under each finding would be routed around by writing the line.
+
 ## The hard rule
 
 **`pdkit gate` lets `git push` and `gh pr create` through only from

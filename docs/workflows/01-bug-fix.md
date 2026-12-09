@@ -7,10 +7,12 @@
                         requirements you agree                   [you confirm]
 /pd:plan 12345        → the design in rounds, the plan, its critic's
                         rounds; each finding yours to decide     [you approve]
-/pd:exec 12345        → implementation, one task per worker, receipts;
-                        upstream's review of the branch until nothing blocks
+/pd:exec 12345        → implementation, one task per worker, red before
+                        green, receipts; the branch read on two axes —
+                        upstream's review and the plan's auditor; each
+                        auditor finding yours to decide          [you decide]
 /pd:validate 12345    → evidence from the running application
-/pd:audit 12345       → diff against plan, upstream's review again; reports only
+/pd:audit 12345       → what moved since, read again; reports only
 /pd:slice 12345       → usually one slice                        [you approve]
 /pd:preflight 12345   → deterministic gates
 /pd:pr 12345          → branch, PR body, upstream's review, PR   [you confirm push]
@@ -31,10 +33,12 @@ it.
 podman-desktop's maintainers run the review skill they keep in the repository,
 `review-podman-desktop`, on every pull request. The plan and the code are
 written to its rules, read from `upstream/main`; `/pd:exec` ends by running it
-on the whole branch and fixing what it rejects. `/pd:audit` and `/pd:pr` run it
-again and report: a finding in the code sends the work back to `/pd:exec` for a
-round of fixes, and `pdkit next 12345` says so. `/pd:pr` fixes only what it
-writes — the title, the body, the commit messages.
+on the whole branch, with `pd-auditor` beside it holding the same commit to
+the plan, and fixing what they find — what the auditor found, once you have
+decided it. `/pd:audit` and `/pd:pr` read again what moved and report: a
+finding in the code sends the work back to `/pd:exec` for a round of fixes, and
+`pdkit next 12345` says so. `/pd:pr` fixes only what it writes — the title,
+the body, the commit messages.
 
 **Starting with what you already know.** The first line is the command;
 everything after it in the same message is kept verbatim as prior context:
@@ -114,9 +118,9 @@ pdkit state 12345 --to slices-approved   your approval
 | `/pd:triage 12345` | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
 | `/pd:plan 12345` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh`, for each round of the plan's review |
 | approve: `pdkit ids freeze`, `pdkit state --to plan-approved` | the plan session, or **terminal** | — | — |
-| `/pd:exec 12345` | **new** · main checkout, then the skill moves it into `DESKTOP-12345` | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high`, for the review of the branch |
+| `/pd:exec 12345` | **new** · main checkout, then the skill moves it into `DESKTOP-12345` | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high` and `pd-auditor` · `sol#high`, dispatched together, for the review of the branch on its two axes |
 | `/pd:validate 12345` | **new** · issue tree | `terra#medium` | `pd-validator` · `terra#medium` |
-| `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high`; `pd-upstream-review` · `opus#high` when the branch moved since `/pd:exec` reviewed it |
+| `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high` and `pd-upstream-review` · `opus#high`, each when the branch moved since `/pd:exec` read it |
 | `/pd:slice 12345` | **new** · issue tree | `opus#high` | `pd-slicer` · `opus#high` |
 | approve: `pdkit state --to slices-approved` | the slice session, or **terminal** | — | — |
 | `/pd:preflight 12345` | **new** · issue tree | `flash#low` | — |

@@ -96,7 +96,7 @@ own review skill reads it on a Claude model.
 |---|---|---|
 | `openai/gpt-6-astra#xhigh` | `pd:plan` | how to build it. The model recommends; the person decides the design in rounds, and each of the critic's findings. It writes the plan, runs the critic's rounds and applies the decisions, and a person approves it |
 | `openai/gpt-6.1-sol#high` | `pd:triage` | what the issue is and which route it takes. The model recommends; the person decides every open question, the route among them, and confirms the record before anything is allocated |
-| `openai/gpt-6.1-sol#high` | `pd-auditor` | acceptance of the finished diff against the plan. `pdkit audit` settles ownership, receipts and orphans first; the rest is the agent's verdict, and no machine re-checks it |
+| `openai/gpt-6.1-sol#high` | `pd-auditor` | acceptance of the finished diff against the plan, at the end of `/pd:exec` beside upstream's review and in `/pd:audit` when the branch moved. `pdkit audit` settles ownership, receipts and orphans first; the rest is the agent's verdict, the person decides what each finding becomes, and no machine re-checks it |
 | `openai/gpt-6.1-sol#high` | `pd-archaeologist` | what the history says: reverts, regressions, why an earlier attempt failed. Findings, not a verdict |
 | `claude-agent/opus#high` | `pd-upstream-review` | the verdict upstream's own review skill reaches on our work and on someone else's, as a maintainer's run would. The skill's rules and verdict table decide; `pdkit` refuses a review whose counts disagree with its bullets, and nothing re-checks the judgment |
 | `claude-agent/opus#xhigh` | `pd-plan-critic` | whether the plan holds before any code: the adversarial review, cold, of a plan another provider's model wrote. What of it the plan takes is the person's |
@@ -106,7 +106,7 @@ own review skill reads it on a Claude model.
 | `claude-agent/opus#high` | `pd:slice`, `pd-slicer` | the cut into pull requests. `pdkit slice verify` accepts each slice; which change belongs with which is the model's |
 | `claude-agent/opus#high` | `pd:audit` | it dispatches `pd-auditor` and `pd-upstream-review`, and reports; the verdicts are the agents', and every fix is `/pd:exec`'s |
 | `claude-agent/opus#medium` | `pd:knowledge` | every later issue reads the knowledge base, and nobody re-derives what it states as settled |
-| `claude-agent/sonnet#high` | `pd:exec`, `pd-implementer`, `pd:quickfix` | the code, and every fix of it. Receipts accept a task, upstream's review the branch, and preflight the push |
+| `claude-agent/sonnet#high` | `pd:exec`, `pd-implementer`, `pd:quickfix` | the code, and every fix of it. Receipts accept a task, upstream's review and the auditor the branch, and preflight the push |
 | `claude-agent/sonnet#high` | `pd-scout` | the map of the code a plan is built on. Findings, not a verdict |
 | `claude-agent/sonnet#medium` | `pd:pr` | the pull request's title and body, the push and the pull request, after upstream's review, a green preflight and your confirmation. It changes no code |
 | `openai/gpt-6.1-terra#medium` | `pd:validate`, `pd-validator` | the running application, driven through Playwright. The outcome of a step comes from the evidence attached to it, never from the model's word |

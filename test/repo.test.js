@@ -34,12 +34,14 @@ import { promisify } from 'node:util';
 
 import {
   UNKNOWN_LAYER,
+  addedRanges,
   buildPackageMap,
   changedFiles,
   changedLines,
   changedPaths,
   commits,
   currentBranch,
+  inRanges,
   layerFor,
   packageFor,
   parseTrailers,
@@ -408,6 +410,40 @@ describe('changedLines', () => {
       assert.equal(text.added, 1);
       assert.equal(text.removed, 0);
       assert.equal(binary.added, null, 'no line count is not a line count of zero');
+    } finally {
+      await cleanup(root);
+    }
+  });
+});
+
+// Whether a line a review names is one the change wrote: the new side of the
+// diff, and only what is on it. A deletion writes no line, so the line after
+// it is not one of ours.
+describe('addedRanges', () => {
+  test('the new side of a branch, and of two commits, and nothing for lines that only went away', async () => {
+    const root = await initRepo('pdkit-added-ranges-');
+    try {
+      await writeFiles(root, { 'a.ts': 'one\ntwo\nthree\nfour\nfive\n' });
+      await commitAll(root, 'first');
+      await fixtureGit(['checkout', '-q', '-b', 'work'], root);
+      await writeFiles(root, { 'a.ts': 'one\nTWO\nthree\nfive\nsix\nseven\n' });
+      const second = await commitAll(root, 'second');
+      await writeFiles(root, { 'a.ts': 'one\nTWO\nthree\nfive\nSIX\nseven\n' });
+      const third = await commitAll(root, 'third');
+
+      const branch = await addedRanges('main...work', 'a.ts', { cwd: root });
+      assert.deepEqual(branch, [
+        [2, 2],
+        [5, 6],
+      ]);
+      assert.equal(inRanges(2, branch), true);
+      assert.equal(inRanges(4, branch), false, 'four went away above five; five is not a line the change wrote');
+      assert.equal(inRanges(6, branch), true);
+
+      const between = await addedRanges(`${second}..${third}`, 'a.ts', { cwd: root });
+      assert.deepEqual(between, [[5, 5]]);
+      assert.deepEqual(await addedRanges('main...work', 'untouched.ts', { cwd: root }), [], 'a file the diff does not touch has no line of it');
+      assert.equal(await addedRanges('no-such-ref...work', 'a.ts', { cwd: root }), null, 'a comparison git refuses is not one with no lines');
     } finally {
       await cleanup(root);
     }

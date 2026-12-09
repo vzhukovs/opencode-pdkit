@@ -27,6 +27,12 @@
 {{rules}}
 
 ## Done when
+<!-- What the code does, never its wording: the typecheck, the lint of the
+     task's files and the specs at the agreed seams. No grep of a source or a
+     spec, no count of tests, no size of the diff — the first review that asks
+     for the same behavior written otherwise would fail it, and its fix would
+     wait on an amendment. `pdkit plan check` warns of each (done-when-text).
+     Expected says the exit and what the run shows, not a number of tests. -->
 ```bash
 {{command}}
 ```

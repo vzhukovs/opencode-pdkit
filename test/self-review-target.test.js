@@ -201,6 +201,57 @@ describe('pdkit self-review target, for a pull request', () => {
     assert.equal(interactive.code, 1);
     assert.match(interactive.stderr, /not the comment format/);
   });
+
+  // Two facts for the round of fixes an open review starts: whether an open
+  // finding sits on a line no fix touched since the review before — the same
+  // code, read again — and which nits the round takes with it: under a rule,
+  // not pre-existing, on a line the change wrote. A round of nits alone never
+  // starts, so with nothing open none is listed apart.
+  test('says whether an open finding\'s line changed since the review before, and lists apart the nits a round of fixes takes', async () => {
+    assert.equal((await pdkit('self-review', 'continue', '--issue', String(ISSUE), '--reason', 'a fixture starts over')).code, 0);
+    const report = join(home, 'review-facts.md');
+    const findings = [
+      '`fix.ts:2` — issue: kept has no test',
+      '`fix.ts:1` — nit: name the value after what it counts',
+      '`fix.ts:1` — nit: a word the rules do not ask about (outside the rule set)',
+      '`README.md:1` — nit: an old typo (pre-existing)',
+    ];
+
+    await writeFiles(tree, { 'fix.ts': 'export const fixed = 6;\nexport const kept = 1;\n' });
+    const first = await commitAll(tree, 'fix(main): the thing, take 6');
+    assert.equal((await targetPr()).code, 0);
+    await writeFile(report, skillReview({ commit: first, findings }));
+    const before = await pdkit('self-review', 'record', '--issue', String(ISSUE), '--report', report, '--body', body, '--json');
+    assert.equal(before.code, 0, before.stderr);
+    const json = JSON.parse(before.stdout);
+    assert.equal(json.unresolved[0].changedSince, true, 'fix.ts:2 was written since the review before');
+    assert.deepEqual(
+      json.nitsOnWrittenLines.map((finding) => `${finding.path}:${finding.line}`),
+      ['fix.ts:1'],
+      'not the one outside the rule set, not the pre-existing one, which lies outside the change',
+    );
+
+    await writeFiles(tree, { 'other.ts': 'export const other = 1;\n' });
+    const second = await commitAll(tree, 'fix(main): the thing, take 7');
+    assert.equal((await targetPr()).code, 0);
+    await writeFile(report, skillReview({ commit: second, findings }));
+    const recorded = await pdkit('self-review', 'record', '--issue', String(ISSUE), '--report', report, '--body', body, '--title', TITLE);
+    assert.equal(recorded.code, 0, recorded.stderr);
+    assert.match(recorded.stdout, new RegExp(`fix\\.ts:2 — issue: kept has no test \\(line unchanged since ${first.slice(0, 8)}\\)$`, 'm'));
+    assert.match(recorded.stdout, /^ {2}1 nit\(s\) under a rule, on lines the change wrote — fixed with the open findings, under the task that owns each file:$/m);
+    assert.match(recorded.stdout, /^ {4}fix\.ts:1 — nit: name the value after what it counts$/m);
+    assert.match(recorded.stdout, /^ {2}2 nit\(s\) and 0 question\(s\) left, which do not hold the push/m);
+
+    const shown = await pdkit('self-review', 'show', '--issue', String(ISSUE));
+    assert.match(shown.stdout, /\[ours, under a rule\] fix\.ts:1 — nit: name the value after what it counts/);
+    assert.match(shown.stdout, /\[not blocking\] fix\.ts:1 — nit: a word the rules do not ask about/);
+    assert.match(shown.stdout, /\[pre-existing\] README\.md:1 — nit: an old typo/);
+    assert.match(shown.stdout, /the nits marked \[ours, under a rule\] are fixed with the open findings/);
+
+    await writeFile(report, skillReview({ commit: second, findings: findings.slice(1) }));
+    const clean = await pdkit('self-review', 'record', '--issue', String(ISSUE), '--report', report, '--body', body, '--json');
+    assert.deepEqual(JSON.parse(clean.stdout).nitsOnWrittenLines, [], 'nothing open: no round, and no nit starts one');
+  });
 });
 
 // The grep before a round: maintainer-rules on the commit the review would

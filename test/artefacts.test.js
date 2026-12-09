@@ -49,6 +49,7 @@ import {
   setTaskStatus,
   taskParts,
   testsIn,
+  textChecks,
   withdrawalOf,
   withdrawnStatus,
   sectionsCited,
@@ -1210,6 +1211,41 @@ describe('a plan that answers the review before it is asked', () => {
     assert.deepEqual(checks(await checkFull(fullPlan({ tasks }), { tasks: {} }), 'gates'), [
       'T1\'s Done when runs no typecheck and runs no lint: an error its own command does not show surfaces in a later task, which may not write the file',
     ]);
+  });
+
+  // A Done when that checks the code's wording holds the code to it: the
+  // first review that asks for the same behavior written otherwise, or for one
+  // more test, fails a command that was green, and the fix waits on an
+  // amendment. Warned about, never refused: the plan passes as it did.
+  test('a Done when that searches the code, expects a number of tests or measures the diff is warned about, and the plan still passes', async () => {
+    const tasks = { T1: await taskFile('T1', ROW) };
+    const gate = GATED.slice(1, -1);
+    const warned = async (more) => {
+      const result = await checkFull(fullPlan({ tasks: CODE_TASK.replace(GATED, `\`${gate}${more}\``) }), { tasks });
+      assert.deepEqual(result.problems, [], more);
+      return result.warnings.filter((warning) => warning.check === 'done-when-text').map((warning) => warning.detail);
+    };
+
+    assert.deepEqual(await warned(''), [], 'the typecheck, the lint and the spec check what the code does');
+    const [grep] = await warned(" && grep -q 'uri-handler:' packages/main/src/plugin/container-registry.spec.ts");
+    assert.match(grep, /^T1's Done when searches the text of a file \(`grep -q 'uri-handler:' packages\/main\/src\/plugin\/container\.\.\.`\): it holds the code to its wording/);
+    assert.match(grep, /a test at the agreed seam holds the behavior$/);
+    assert.match((await warned(" | grep -F 'Tests  79 passed (79)'"))[0], /expects a number of tests \(`Tests {2}79`\)/);
+    assert.match((await warned(' && test "$(git diff --numstat HEAD -- packages/main/src/plugin/container-registry.ts | cut -f1,2)" = "1 1"'))[0], /measures the size of a diff/);
+  });
+
+  test('what a Done when checks of the code\'s wording, program by program', () => {
+    assert.deepEqual(textChecks('pnpm typecheck:main && pnpm exec eslint a.ts && npx vitest run a.spec.ts'), []);
+    assert.deepEqual(textChecks(null), []);
+    assert.deepEqual(textChecks('! grep -q "Object.create(" packages/main/src/d.spec.ts'), ['searches the text of a file (`! grep -q "Object.create(" packages/main/src/d.spec.ts`)']);
+    assert.deepEqual(textChecks('test "$(grep -c \'Pick<\' a.spec.ts)" = 1'), ['searches the text of a file (`test "$(grep -c \'Pick<\' a.spec.ts)" = 1`)']);
+    assert.deepEqual(textChecks("git grep -n 'window.listImages' -- packages/renderer"), ["searches the text of a file (`git grep -n 'window.listImages' -- packages/renderer`)"]);
+    // A pattern with a pipe in it is one program, and its file is still read.
+    assert.deepEqual(textChecks("grep -E 'a|b' packages/x.ts"), ["searches the text of a file (`grep -E 'a|b' packages/x.ts`)"]);
+    assert.deepEqual(textChecks('grep -e foo -e bar packages/x.ts'), ['searches the text of a file (`grep -e foo -e bar packages/x.ts`)']);
+    assert.deepEqual(textChecks('node scripts/check.js | grep -q OK'), ['searches what a run printed (`grep -q OK`)']);
+    assert.deepEqual(textChecks('pnpm test:main | grep -q "3 passed"'), ['expects a number of tests (`3 passed`)'], 'a count, not a search of the output besides');
+    assert.deepEqual(textChecks('test $(wc -l < docs/x.md) -le 300'), ['counts lines (`test $(wc -l < docs/x.md) -le 300`)']);
   });
 
   // `test:renderer` runs with `--passWithNoTests`: on the base, before the

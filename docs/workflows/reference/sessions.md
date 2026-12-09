@@ -110,10 +110,11 @@ rather than the next one.
 
 **The effort** is the variant, part of the same default — `#high`, `#medium`,
 `#low`, `#none` — and the command sets it with the model. `/effort`, Open
-Code's `/variants`, changes the session's, never a subagent's. The verdict of
-`/pd:audit` is `pd-auditor`'s, on `sol#high`, and upstream's review skill's,
-run by `pd-upstream-review` on `opus#high`, each in its own context: the session
-reads neither the diff nor the code, and a fix is `/pd:exec`'s.
+Code's `/variants`, changes the session's, never a subagent's. The verdict on
+the branch is `pd-auditor`'s, on `sol#high`, and upstream's review skill's, run
+by `pd-upstream-review` on `opus#high`, each in its own context — at the end of
+`/pd:exec`, and in `/pd:audit` for what moved since: the session reads neither
+the diff nor the code, and a fix is `/pd:exec`'s.
 
 ### The columns
 
@@ -163,10 +164,10 @@ restart, not a limit.
 | `/pd:editor`, `/pd:open` | anywhere | `flash#none` | — | — |
 | `/pd:triage` | new · main checkout | `sol#high` | `pd-scout` · `sonnet#high`, `pd-archaeologist` · `sol#high` on `redo` | 40 |
 | `/pd:plan` | new · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh`, for each round of the plan's review and of an amendment's | 60 |
-| `/pd:exec` | new · main checkout or the issue tree; it moves itself into the tree | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high`, for the review of the branch | 80 per task |
+| `/pd:exec` | new · main checkout or the issue tree; it moves itself into the tree | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high` and `pd-auditor` · `sol#high`, dispatched together, for the review of the branch on its two axes | 80 per task |
 | `/pd:quickfix` | new · the checkout that will carry the branch | `sonnet#high` | `pd-upstream-review` · `opus#high` | — |
 | `/pd:validate` | new · issue tree | `terra#medium` | `pd-validator` · `terra#medium` | 80 |
-| `/pd:audit` | new · issue tree | `opus#high` | `pd-auditor` · `sol#high`; `pd-upstream-review` · `opus#high` when the branch moved since `/pd:exec` reviewed it | 40 |
+| `/pd:audit` | new · issue tree | `opus#high` | `pd-auditor` · `sol#high` and `pd-upstream-review` · `opus#high`, each when the branch moved since `/pd:exec` read it | 40 |
 | `/pd:slice` | new · issue tree | `opus#high` | `pd-slicer` · `opus#high` | 60 |
 | `/pd:preflight` | new · issue tree | `flash#low` | — | — |
 | `/pd:pr` | new · issue tree, one per slice | `sonnet#medium` | `pd-upstream-review` · `opus#high`, for the review of the pull request | 50 |

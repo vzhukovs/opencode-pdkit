@@ -427,7 +427,17 @@ describe('brief', () => {
       assert.match(result.text, /## Mode\n\nFull: amendment A1, its tasks read whole against the plan they land in — no round has read it\./);
       assert.match(result.text, /Amendment A1, proposed: `\/home\/issues\/17002\/amendments\/A1\.md` — 1 task\(s\): T4\./);
       assert.match(result.text, /- T4 — b, the path it missed \(replaces T2\)\n {2}Owns: `src\/b\.ts`\n {2}After: T1\.\n {2}Probe: exit 1 — No test files found/);
+      assert.doesNotMatch(result.text, /Done when checks the code's wording/, 'a spec run checks what the code does');
       assert.deepEqual(coverageRows(result.text), ['T4']);
+    });
+
+    // What `plan check` warns of in the plan's tasks, it cannot see in an
+    // amendment's until the approval: the brief says it of them.
+    test("says of a task whose Done when checks the code's wording what plan check says of the plan's", async () => {
+      const amendment = A1();
+      amendment.tasks[0].command = "npx vitest run src/b.spec.ts && ! grep -q '.then(' src/b.ts";
+      const result = await render({ amendment });
+      assert.match(result.ok ? result.text : '', /\n {2}Done when checks the code's wording: searches the text of a file \(`! grep -q '\.then\(' src\/b\.ts`\)\./);
     });
 
     test("checks the last round's decisions only when that round read it", async () => {

@@ -13,10 +13,11 @@ review skill — the one a maintainer runs on every pull request — reads the
 commit the branch stands on.
 
 **The audit reports. It changes nothing.** Every change is made in `/pd:exec`,
-which reviewed the branch with the same skill before it ended. What the audit
-finds goes to the person, and what is fixed in the code goes back to
-`/pd:exec` as a round of fixes, then the audit runs again. An audit that also
-fixed would be reading its own work.
+which had the branch read on the same two axes before it ended — upstream's
+review and the auditor, on one commit. What is read again here is only what
+moved since. What the audit finds goes to the person, and what is fixed in the
+code goes back to `/pd:exec` as a round of fixes, then the audit runs again. An
+audit that also fixed would be reading its own work.
 
 ## Preconditions
 
@@ -50,6 +51,17 @@ the diff.
 
 ## 2. The auditor: the plan, and the rules
 
+```
+pdkit audit show --issue <n>
+```
+
+`/pd:exec` had the auditor read the branch at its end, beside upstream's
+review, and recorded its answer in `audit.md` against the commit it read, with
+the person's decisions under its findings. When that answer names the commit
+the branch stands on, it stands: reading the same commit again would cost a
+run to say what it said. When the branch moved since — a fix, a test the
+validation codified — or `audit.md` names no commit, the branch is read again.
+
 Dispatch `pd-auditor` with the issue number and the base, and nothing else.
 It runs `pdkit audit` and `pdkit rules path`, and reads `git diff
 main...HEAD`, the plan, its tasks and `research.md` in its own context. Do not
@@ -57,7 +69,14 @@ read the diff here, not even to hand it over: the auditor's context ends when
 it returns, and this session's is paid for again on every turn until it ends.
 What comes back is the short form at the end of
 `${CLAUDE_PLUGIN_ROOT}/agents/pd-auditor.md`, and that is all this session
-needs.
+needs. Save it whole to a file, then:
+
+```
+pdkit audit record --issue <n> --report <that file>
+```
+
+It writes `audit.md` against the commit the tree stands on, and keeps the
+answer it replaces as `audit.r<k>.md`, with what was decided under it.
 
 It does not get the implementer's account of the work — a summary of why the
 code is right is the most persuasive thing in the room and the least
@@ -70,6 +89,9 @@ evidential.
 4. Which added lines break a rule the repository holds the change to: upstream's
    `rules.md`, by section, and the local rules of the directories the change
    touches, which the plan collected under `## Local rules`?
+5. Which test does not test its row: written at a seam the plan did not agree,
+   observing what the code keeps to itself, or passing without the branch it
+   names?
 
 ## 3. Upstream's review of the commit
 
@@ -92,7 +114,8 @@ pdkit self-review target --issue <n> --whole
 then one `pd-upstream-review`, given what `target` printed, as it printed it,
 and nothing else; its comment saved whole to the file on the `save:` line;
 then `pdkit self-review record --issue <n> --whole --report <that file>`.
-Dispatch the auditor beside it: both read the same commit.
+Dispatch the auditor beside it when its answer is read again too: both read
+the same commit.
 
 Do not read the diff here either. **Never edit the review to make the record
 clean.** The record is what the review said, and the move to `audited` reads
@@ -100,14 +123,14 @@ it.
 
 ## 4. The report
 
-`audit.md` under the issue: the auditor's answer as it came back — findings
-first, each with a file and a line, then what it could not judge by reading —
-and after it the review's verdict as recorded, with each finding it left open
-and the task that owns its file, as `record` or `show` printed them. Write
-both as returned. Opening the files to check a finding is reading the diff here
-after all; a finding you doubt goes back to `pd-auditor` as a question, and a
-review finding you doubt goes back to `pd-upstream-review` in a new round. If
-it keeps the finding, the finding stands.
+`audit.md` under the issue: the auditor's answer as `pdkit audit record` wrote
+it — findings first, each with a file and a line, then what it could not judge
+by reading — and after it the review's verdict as recorded, with each finding
+it left open and the task that owns its file, as `record` or `show` printed
+them; write that part as returned too. Opening the files to check a finding is
+reading the diff here after all; a finding you doubt goes back to `pd-auditor`
+as a question, and a review finding you doubt goes back to `pd-upstream-review`
+in a new round. If it keeps the finding, the finding stands.
 
 Two disciplines, both from the same failure mode. A reader told to find
 problems will find them in correct code, so: an empty findings section is a
@@ -119,11 +142,17 @@ plan, not blind spots shared with the model that wrote the code.
 ## Then: the person decides, and nothing is changed here
 
 Show the person `audit.md` and `pdkit self-review show --issue <n> --whole`,
-and ask about each auditor finding. Each one ends one of three ways:
+and ask about each auditor finding not decided yet: all of them in one round
+through the `question` tool, each with the answer recommended first, as
+`/pd:exec` asks them. A finding decided at the end of `/pd:exec`, which the
+auditor raises again on code nobody changed since, keeps that decision —
+`audit.r<k>.md` holds it — and is shown with it rather than asked again. Each
+one ends one of three ways:
 
 - **fixed in the code** — a `revert the code` answer, a rule the added lines
-  break, code that answers no requirement. It is a round of fixes in
-  `/pd:exec <n>`, in a new session; this audit runs again after it;
+  break, code that answers no requirement, a test that does not test its row.
+  It is a round of fixes in `/pd:exec <n>`, in a new session; this audit runs
+  again after it;
 - **a plan change** — an `amend the plan` answer. The amendment, as
   `/pd:exec` describes it under "When the plan is wrong", before `audited`;
 - **accepted**, with the person's reason, written under the finding in

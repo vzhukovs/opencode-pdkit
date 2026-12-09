@@ -277,6 +277,19 @@ rather than patched:
    beside its tests — `pnpm typecheck:<package>` and
    `pnpm exec eslint <its files>`, say. An error a task's own command does not
    show surfaces in a later task, which may not write the file.
+
+   It checks what the code does, never its wording: no grep of a source or a
+   spec, no count of tests, no size of the diff. A requirement is held by a
+   case in `## Tests` that fails without it; a grep holds a spelling, and the
+   first review that asks for the same behavior written otherwise — or for one
+   more test — fails a command that was green, and the fix waits on an
+   amendment. On one plan, most tasks' commands grepped the code, and half of
+   the stops in its execution were a review's fix that such a command, or a
+   step that spelled the code out, refused. `Expected:` says the exit and what
+   the run shows, not a number of tests. `pdkit plan check` warns of each
+   such check as `done-when-text`; one that checks what a verification task
+   writes, or a generated file, can be what the task is for — say so in its
+   Notes.
 3. **Interfaces between tasks are frozen, with real signatures**, so two tasks
    cannot each invent their own version of the same boundary.
 4. **One to three files per task.**

@@ -51,10 +51,12 @@ gates nothing at all: that is the `plugin` line of `doctor`.
                        further lines of the same message → Prior context
 /pd:plan <n>         → the design in rounds, the plan, its critic's
                        findings in rounds              [you approve the plan]
-/pd:exec <n>         → implementation, a receipt per task, then upstream's
-                       review of the branch, fixed until nothing blocks
+/pd:exec <n>         → implementation, red before green, a receipt per task;
+                       then the branch on two axes — upstream's review and
+                       the plan's auditor — fixed until nothing blocks
+                                                       [you decide the auditor's findings]
 /pd:validate <n>     → evidence from the running application
-/pd:audit <n>        → diff against plan, upstream's review again; reports only
+/pd:audit <n>        → what moved since, read again; reports only
 /pd:slice <n>        → graph of pull requests          [you approve the graph]
 /pd:preflight <n>    → the deterministic gates
 /pd:pr <n>           → branch, body, upstream's review, pull request
@@ -68,7 +70,7 @@ route; how it is built, the critic's findings and the plan; the slice graph;
 and each push. Everything between them is the plugin's.
 
 **Code changes in one place.** `/pd:exec` writes the code and fixes what
-upstream's review finds in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
+upstream's review and the plan's auditor find in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
 pull request is out. `/pd:audit` and `/pd:pr` run the review again and report:
 a finding about the code sends the issue back to `/pd:exec`, and `pdkit next`
 says so.
@@ -141,9 +143,9 @@ the reporter still has to confirm.
 | `/pd:open home\|issue\|tree [<n>]` | to look at the files | — | `$PDKIT_HOME`, `issues/<n>`, or the worktree in the file manager | `flash#none` |
 | `/pd:triage <n>` | a new issue — or no number, to pick one. Anything typed after the first line is recorded as prior context | — | questions in rounds, each with a recommended answer; on **your yes** to the read-back, the route and requirements → `triaged` | `sol#high` |
 | `/pd:plan <n>` | the route is standard — or an amendment adds tasks, or a session ended mid-plan | `triaged`; `planned`; a proposed amendment | scouts, `research.md`; the design in rounds, read back for **your yes**; `plan.md`, task files → `planned`; the critic's findings in rounds, revised until clean → **you approve** → `plan-approved` | `astra#xhigh`, critic `opus#xhigh` |
-| `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, a receipt each; upstream's review of the whole branch, fixed until it blocks nothing → `implemented` | `sonnet#high` |
+| `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, each case red before green, a receipt each; the touched packages' suites; upstream's review of the whole branch and `pd-auditor` beside it, what they find fixed — the auditor's findings **you decide** → `implemented` | `sonnet#high` |
 | `/pd:validate <n>` | the code is written | `implemented` | evidence from the running app → `validated` | `terra#medium` |
-| `/pd:audit <n>` | validation is done | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context. It changes nothing: a finding goes back to `/pd:exec` → `audited` once nothing blocks | `opus#high` |
+| `/pd:audit <n>` | validation is done | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec` → `audited` once nothing blocks | `opus#high` |
 | `/pd:slice <n>` | the audit is clean | `audited` | a verified slice graph → `sliced` → **you approve** → `slices-approved` | `opus#high` |
 | `/pd:preflight <n>` | before every push | the slice branch cut | twenty-six checks, in two passes → `preflight-green` | `flash#low` |
 | `/pd:pr <n> [slice]` | preflight is green | `preflight-green` and a body | upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then push and pull request → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
@@ -251,12 +253,16 @@ pdkit validate supersede <Vk> --issue <n> --by <Vn> --reason <t>
                                            # set aside for one that showed the change
 pdkit drift <n>                            # what landed upstream under this work
 pdkit audit <n> --base main                # facts, no verdict
+pdkit audit record --issue <n> --report <answer.md>
+                                           # pd-auditor's answer as audit.md, against the commit the tree stands on
+pdkit audit show --issue <n>               # the answer on record, the commit it read, whether the branch still stands on it
 pdkit rules path                           # upstream's review skill: its version, its files, its sections
 pdkit rules for <path>...                  # the sections whose area those files lie in
 pdkit rules check                          # a section the plugin cites that moved, a rule the grep enforces that is gone
 pdkit self-review target --issue <n> --whole   # the whole branch, for pd-upstream-review: the skill, the diff, its commits; refused while maintainer-rules fails
 pdkit self-review record --issue <n> --whole --report <review.md>
-                                           # the review as the skill wrote it; names the task that owns each open finding's file
+                                           # the review as the skill wrote it; names the task that owns each open finding's file,
+                                           # whether its line changed since the review before, and the nits a round of fixes takes
 ```
 
 **Publish**
@@ -437,7 +443,7 @@ issues/<n>/
   self-review.json    upstream's review of our own work: the branch, and each PR per commit and body
   upstream-review-*.md  each review as the skill wrote it, before it is recorded
   validation/         captures: runs, screenshots, the e2e series
-  audit.md            the diff against the plan
+  audit.md            pd-auditor's answer, against the commit it read; earlier ones in audit.r<k>.md
   slices.json/.md     the graph, merge order, and what each PR body must carry
   verify/S1.md        each slice built alone, and what came back
   preflight.json      every run, both passes — what preflight-green is earned from

@@ -10,10 +10,13 @@ request — reads the commit the branch stands on, before it is cut into pull
 requests.
 
 **The audit reports; it changes nothing.** Every change to the code is made in
-`/pd:exec`, which ran the same review on the branch before it ended and fixed
-what it rejected. What the audit finds goes to the person, and a finding fixed
-in the code goes back to `/pd:exec` as a round of fixes; then the audit runs
-again. An audit that also fixed would be reading its own work.
+`/pd:exec`, which had the branch read on the same two axes before it ended —
+upstream's review and the auditor, on one commit, the person deciding what the
+auditor found — and fixed what they found. What is read again here is what
+moved since: a fix, a test the validation codified. What the audit finds goes
+to the person, and a finding fixed in the code goes back to `/pd:exec` as a
+round of fixes; then the audit runs again. An audit that also fixed would be
+reading its own work.
 
 The machine goes first here too. `pdkit audit <n> [--base main] [--json]`
 collects facts and reaches no verdict:
@@ -33,12 +36,29 @@ says nothing when there is no active task, so an implementer launched around
 catches it for certain.
 
 What is left to `pd-auditor`: a requirement with code against it that is the
-wrong code; code answering no requirement that nevertheless looks reasonable; a
-change inside `Owns` that the task did not ask for; and an added line that
-breaks a rule the repository holds the change to — upstream's `rules.md`, which
-it reads through `pdkit rules path`, by section, and the local rules of the
-directories the change touches, which the plan collected under `## Local
-rules`. None of the four is greppable as a whole.
+wrong code; code answering no requirement that nevertheless looks reasonable —
+a rename, a helper that only passes its arguments on, code moved with nothing
+changed, the fix of another issue, the forms a maintainer sends back most; a
+change inside `Owns` that the task did not ask for; an added line that breaks a
+rule the repository holds the change to — upstream's `rules.md`, which it reads
+through `pdkit rules path`, by section, and the local rules of the directories
+the change touches, which the plan collected under `## Local rules`; and a test
+that does not test its row — at a seam the plan's decisions do not name,
+observing what the code keeps to itself, or passing without the branch it
+names. None of the five is greppable as a whole.
+
+## The auditor's answer on record
+
+`pdkit audit record --issue <n> --report <file>` keeps the answer as
+`pd-auditor` returned it, in `audit.md`, under a header naming the commit the
+issue's tree stands on — the one it read, resolved by the command and never
+typed — and refuses an answer whose `## Findings` lists nothing in a shape the
+count reads. An `audit.md` already there is kept as `audit.r<k>.md`, with what
+was decided under its findings. `pdkit audit show --issue <n>` prints the answer
+on record, the commit it read, and whether the branch still stands on it: when
+it does, the answer stands, and reading the same commit again would cost a run
+to say what it said — the rule the review of the branch follows. An `audit.md`
+written before answers named their commit stands for none.
 
 ## Upstream's review of the commit
 
@@ -63,18 +83,28 @@ apart from those of the pull requests, against the same
 `review.self_review_rounds`.
 
 `record` and `show` name, for each open finding, the live task whose `Owns`
-cover its file: that is the task the fix starts under in `/pd:exec`. A finding
-in a file no live task owns, or whose fix needs a file outside the task's, is a
-finding about the plan, and goes the way of a stop report and an amendment.
+cover its file: that is the task the fix starts under in `/pd:exec`, where a
+step of the task sketched the code otherwise too — the plan decided what, and
+the review may change how. A finding in a file no live task owns, or whose fix
+needs a file outside the task's, would change what the plan decided, or is
+refused by the task's `Done when`, is a finding about the plan, and goes the way
+of a stop report and an amendment. `record` also says, for each open finding,
+whether its line changed since the review of the round before, and lists apart
+the nits a round of fixes takes with the open findings: under a rule, not
+pre-existing, on a line the change wrote — kept on the record, which `show`
+marks `[ours, under a rule]`.
 
 ## What the person decides
 
 Each auditor finding ends one of three ways: fixed in the code, in a round of
 fixes in `/pd:exec`; a plan change, by amendment; or accepted, with the
-person's reason written under it in `audit.md`. A finding about upstream's
-rules is never accepted there: the maintainer's run would raise it on the pull
-request. Neither is an open finding of upstream's review: it is fixed in
-`/pd:exec`, and `pdkit next` names that while it stands.
+person's reason written under it in `audit.md`. They are put to the person in
+one round, through Open Code's `question` tool, each with the answer
+recommended first; one decided at the end of `/pd:exec` and raised again on
+code nobody changed keeps its decision. A finding about upstream's rules is
+never accepted there: the maintainer's run would raise it on the pull request.
+Neither is an open finding of upstream's review: it is fixed in `/pd:exec`, and
+`pdkit next` names that while it stands.
 
 `pdkit state <n> --to audited` is earned rather than asserted: it is refused
 until a review by upstream's skill is recorded on the commit the branch stands

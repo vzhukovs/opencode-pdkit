@@ -321,8 +321,10 @@ or into nothing at all.
    reads the whole pull request again after every push, not only this round's
    commits, so this one does too. An open finding is a new row for step 4,
    with source `self (§n)`, decided and fixed like any row before the push —
-   this command changes code, by the person's decision; a `nit:` or a
-   `question:` is not, and stays in the record. A round that changed what the
+   this command changes code, by the person's decision. So is a `nit:` that
+   `record` lists apart beside an open finding — under a rule, on a line the
+   change wrote — since a later run may weigh it as an `issue:`; any other
+   `nit:`, and a `question:`, is not, and stays in the record. A round that changed what the
    pull request does changes its body too: the review rejects a body that no
    longer describes the diff. The `self-review` check fails until a review of
    the commit being pushed leaves nothing open. The rounds end as in `/pd:pr`

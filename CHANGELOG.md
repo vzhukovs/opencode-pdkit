@@ -104,6 +104,75 @@ and their links go into the repository they were released from.
 - **`/pd:plan` runs on `openai/gpt-6-astra#xhigh`, and `pd-plan-critic` on
   `claude-agent/opus#xhigh`** — both were `#high`. A model mapped for them in
   `options.models` still wins.
+- **`pd-implementer` builds a task red before green, one row of its tests at a
+  time.** For each row of `## Tests`, at the seam it names: the case, run and
+  seen to fail for the reason the row gives; then only the code that makes it
+  pass; then the next row, with the typecheck run as it goes. Every condition
+  the code adds is there to turn a red case green, so both of its sides have a
+  case. The report has a `red:` line per row, or `held:` for a row that holds
+  existing behavior, and `/pd:exec` says to you which rows have neither. The
+  ways a case tests nothing are named: an expected value computed the way the
+  code computes it, an outcome read through what the code keeps to itself, a
+  case that never failed for its own reason. Mocking stays upstream's.
+  - Why: on the one branch whose review ran round after round, six of the
+    first round's ten blockers were tests — a condition with no case on one
+    side, a case that passed without the branch it named.
+- **The plan decides what the code does; a review may change how.** A
+  finding of the review, or an auditor finding you send to the code, is fixed
+  in the task that owns its file even where a step of that task sketched the
+  code otherwise. Where upstream's rules, the lint or the typecheck refuse the
+  code a step sketches, the implementer writes it their way inside the same
+  files and reports `deviated:`. A stop report is for a fix that needs another
+  task's file, changes a requirement, a frozen interface's signature, a seam
+  or a decision of yours, or is refused by the task's `Done when`.
+  - Why: half the stops of one execution were a review's fix that the plan's
+    own text refused — a `Done when` that grepped the code, a step that spelled
+    it out — and each cost a stop report, a plan cycle and an approval.
+- **A `Done when` checks what the code does, not its wording.** `pdkit plan
+  check` warns, as `done-when-text`, of a `Done when` that searches a source
+  or a spec, expects a number of tests, counts lines or measures the diff;
+  `pd-plan-critic` raises each as a B item, asking for the test case that
+  replaces it; and the brief of an amendment's review says it of the
+  amendment's tasks. A warning and never a refusal: an approved plan passes
+  `plan check` as it did, its exit unchanged.
+- **The branch is read on two axes at the end of `/pd:exec`.** After the last
+  receipt, `pdkit preflight <n> --only tests,typecheck,lint` runs the suites of
+  the packages the branch touches; then `pd-upstream-review` — the standards,
+  upstream's own skill — and `pd-auditor` — the spec, the diff held to the plan
+  — read one commit, dispatched together, their reports side by side and never
+  merged. You decide each auditor finding in one round, through the `question`
+  tool: fixed in the code, a plan change, or accepted. What is fixed goes to
+  the task that owns the file, in the same session.
+  - `pd-auditor` asks a fifth question — which test does not test its row —
+    and looks for the forms of a change nobody asked for that maintainers send
+    back most: a rename, a helper that only passes its arguments on, code
+    moved with nothing changed, the fix of another issue. `pd-implementer` is
+    told the same forms, so it does not write them.
+  - Why: a change nobody asked for was the maintainers' most frequent comment
+    on our pull requests, about fifteen of thirty-three, and the reader who has
+    the plan read the branch only in `/pd:audit`, after validation, each of its
+    findings a trip back to `/pd:exec`.
+- **`pdkit audit record` and `pdkit audit show`.** The auditor's answer is kept
+  in `audit.md` under a header naming the commit it read, resolved from the
+  issue's tree; an earlier answer is kept as `audit.r<k>.md`, with what was
+  decided under it. `/pd:audit` reads the branch again only when it moved since
+  `/pd:exec` read it, and keeps a decision you made there for a finding raised
+  again on code nobody changed. An `audit.md` written before stands for no
+  commit, and the auditor reads the branch again, as before.
+- **A round of fixes takes the nits a later run may weigh as issues.** With
+  something open, `pdkit self-review record` lists apart the nits under a rule —
+  not pre-existing, not outside the rule set — on lines the change wrote, and
+  keeps that on the record, where `self-review show` marks them `[ours, under
+  a rule]`; `/pd:exec`, `/pd:quickfix` and `/pd:pr-sync` fix them with the open
+  findings. No round starts for nits alone. `record` also says, of each open
+  finding, whether its line changed since the review of the round before: one
+  on a line no fix touched is the same code read again, which you see counted
+  when the rounds reach their limit.
+  - Why: two nits of a first round, on our own lines and citing a rule, came
+    back as blockers in the third.
+- **A red receipt goes to a fresh implementer** with what its command printed.
+  The session that runs the tasks no longer debugs one itself, and its context
+  stays the size of the queue.
 
 ### Removed
 
