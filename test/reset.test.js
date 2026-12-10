@@ -35,7 +35,7 @@ import { defer, open as openDeferrals } from '../lib/deferrals.js';
 import * as gate from '../lib/gate.js';
 import { append as appendJournal, read as readJournal } from '../lib/journal.js';
 import { register } from '../lib/pr.js';
-import { EVENT, apply, belongsTo, collect, format } from '../lib/reset.js';
+import { EVENT, apply, collect, format } from '../lib/reset.js';
 import { read as readState, transition } from '../lib/state.js';
 import { status as attemptStatus } from '../lib/attempts.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
@@ -261,31 +261,6 @@ describe('the journal is read differently after a reset', () => {
     const status = await attemptStatus({ issue: 18548, taskId: 'T1', config, home });
     assert.equal(status.attempts, 1);
     assert.deepEqual(status.details, ['T1 failed (new)']);
-  });
-});
-
-describe('which working trees belong to an issue', () => {
-  test('a prefix of another issue number is not a match', () => {
-    // The whole promise of the command is that it touches one issue, and
-    // `path.includes("DESKTOP-1854")` is true of `.../DESKTOP-18548`.
-    assert.equal(belongsTo({ path: '/w/DESKTOP-18548', branch: null, head: null, main: false }, 1854), false);
-    assert.equal(belongsTo({ path: '/w/DESKTOP-18548', branch: null, head: null, main: false }, 18548), true);
-  });
-
-  test('the detached verification tree is matched by its name', () => {
-    assert.equal(belongsTo({ path: '/w/verify-DESKTOP-18548', branch: null, head: null, main: false }, 18548), true);
-  });
-
-  // The tree /pd:diagnose reproduces a bug in is detached, like the verify
-  // tree, and starting the issue over takes it with the rest.
-  test('the detached repro tree is matched by its name, and only for its own issue', () => {
-    assert.equal(belongsTo({ path: '/w/repro-DESKTOP-71504', branch: null, head: null, main: false }, 71504), true);
-    assert.equal(belongsTo({ path: '/w/repro-DESKTOP-71504', branch: null, head: null, main: false }, 7150), false);
-  });
-
-  test('a tree under any name is matched by the branch it holds', () => {
-    assert.equal(belongsTo({ path: '/w/scratch', branch: 'DESKTOP-18548/2-fix', head: null, main: false }, 18548), true);
-    assert.equal(belongsTo({ path: '/w/scratch', branch: 'DESKTOP-18549/2-fix', head: null, main: false }, 18548), false);
   });
 });
 

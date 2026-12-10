@@ -489,6 +489,17 @@ and their links go into the repository they were released from.
   meets the change only when an amendment adds tasks — then `pdkit next` names
   `/pd:plan` for its review.
 
+### Fixed
+
+- **`pdkit close --finish` could remove another issue's trees.** `close` took a
+  tree as the issue's when its path or branch merely contained `DESKTOP-<n>`,
+  so for issue 123 it listed the trees of issue 1234 as well, and `--finish`
+  removed them: its verify and repro trees outright, and its work tree once
+  the branch held nothing the base did not. It now matches as `pdkit reset`
+  does, by one rule both read: the tree named `DESKTOP-<n>`,
+  `verify-DESKTOP-<n>` or `repro-DESKTOP-<n>`, or one on a `DESKTOP-<n>/…`
+  branch.
+
 ## [0.18.0] - 2026-11-30
 
 ### Upgrading

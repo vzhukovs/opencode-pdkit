@@ -34,7 +34,7 @@ import { access, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promise
 import { basename, join } from 'node:path';
 
 import { cleanup, commitAll, git, initRepo, seedWorkspace, writeFiles } from './helpers/repo-fixture.js';
-import { create, list, prepare, remove, rootFor, verifyName } from '../lib/worktree.js';
+import { belongsTo, create, list, prepare, remove, rootFor, verifyName } from '../lib/worktree.js';
 import { read as readJournal } from '../lib/journal.js';
 
 let repo;
@@ -186,6 +186,33 @@ describe('list', () => {
     assert.equal(entry.branch, null);
     assert.equal(entry.main, false);
     assert.match(entry.head, /^[0-9a-f]{40}$/);
+  });
+});
+
+// The one rule `close --finish` and `reset --worktrees` remove trees by. Both
+// promise to touch one issue, and `path.includes("DESKTOP-123")` is true of
+// every tree of issue 1234: `close` matched that way, and took them.
+describe('belongsTo: which trees are an issue\'s', () => {
+  /** @param {string} path @param {string|null} [branch] */
+  const tree = (path, branch = null) => ({ path, branch, head: null, main: false });
+
+  test('a prefix of another issue number is not a match, under any of the names', () => {
+    for (const name of ['DESKTOP-1234', 'verify-DESKTOP-1234', 'repro-DESKTOP-1234']) {
+      assert.equal(belongsTo(tree(`/w/${name}`), 123), false, `${name} is not issue 123's`);
+      assert.equal(belongsTo(tree(`/w/${name}`), 1234), true, `${name} is issue 1234's`);
+    }
+    assert.equal(belongsTo(tree('/w/scratch', 'DESKTOP-1234/fix'), 123), false);
+  });
+
+  test('the work tree and the detached verify and repro trees are matched by their names', () => {
+    for (const name of ['DESKTOP-123', 'verify-DESKTOP-123', 'repro-DESKTOP-123']) {
+      assert.equal(belongsTo(tree(`/w/${name}`), 123), true, `${name} is issue 123's`);
+    }
+  });
+
+  test('a tree under any name is matched by the branch it holds', () => {
+    assert.equal(belongsTo(tree('/w/scratch', 'DESKTOP-123/2-fix'), 123), true);
+    assert.equal(belongsTo(tree('/w/scratch', 'DESKTOP-124/2-fix'), 123), false);
   });
 });
 

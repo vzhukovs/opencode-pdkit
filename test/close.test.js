@@ -31,14 +31,20 @@
 // `amendment approve` recorded the decision correctly and `close` read a
 // different record of it.
 
-import { test, describe, beforeEach, after } from 'node:test';
+import { test, describe, beforeEach, afterEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+
+import { markMerged, register } from '../lib/pr.js';
+import { transition } from '../lib/state.js';
+import { list } from '../lib/worktree.js';
+import { preflightGreen } from './helpers/preflight-evidence.js';
+import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
 const exec = promisify(execFile);
 
@@ -245,5 +251,62 @@ describe('close: pull requests it could not re-read', () => {
 
     assert.notEqual(result.code, 0);
     assert.match(result.stderr, /is not finished — #18562/);
+  });
+});
+
+// --finish removes every tree `close` lists, so the list is all that keeps it
+// to one issue. It was a substring test, and for issue 123 it listed the trees
+// of 1234 as well, then removed them: the detached verify and repro trees
+// outright, and the work tree once its branch was an ancestor of the base.
+describe('close: the trees it takes are the issue\'s own', () => {
+  let repo;
+  let trees;
+
+  /** Each issue's three trees, as the plugin names them, side by side. */
+  const NAMES = (issue) => [`DESKTOP-${issue}`, `repro-DESKTOP-${issue}`, `verify-DESKTOP-${issue}`];
+
+  beforeEach(async () => {
+    repo = await initRepo('pdkit-close-repo-');
+    trees = join(dirname(repo), `${basename(repo)}-trees`);
+    await writeFiles(repo, { 'README.md': 'a fixture\n', '.gitignore': '.pdkit.yaml\n' });
+    await commitAll(repo, 'chore: seed');
+    // Read from the repository --repo names: the trees go beside the fixture.
+    await writeFile(join(repo, '.pdkit.yaml'), `worktrees:\n  root: ${trees}\n`);
+    // Offline: the one pull request below is merged, and nothing re-reads it.
+    await writeFile(join(home, 'config.yaml'), 'repo:\n  upstream: ""\n');
+
+    for (const issue of [123, 1234]) {
+      await git(['worktree', 'add', '-q', '-b', `DESKTOP-${issue}/fix`, join(trees, `DESKTOP-${issue}`), 'main'], repo);
+      await git(['worktree', 'add', '-q', '--detach', join(trees, `repro-DESKTOP-${issue}`), 'main'], repo);
+      await git(['worktree', 'add', '-q', '--detach', join(trees, `verify-DESKTOP-${issue}`), 'main'], repo);
+    }
+
+    // Issue 123 landed: one pull request, merged, from its work tree's branch.
+    await transition(123, 'triaged', { home, route: 'quickfix' });
+    await transition(123, 'quickfix', { home });
+    await preflightGreen(123, { home });
+    await transition(123, 'preflight-green', { home });
+    await transition(123, 'pr-open', { home });
+    await register({ issue: 123, number: 9123, branch: 'DESKTOP-123/fix', home });
+    await markMerged({ issue: 123, number: 9123, home });
+  });
+
+  afterEach(async () => {
+    await cleanup(repo, trees);
+  });
+
+  test('lists the issue\'s trees, and none of the issue whose number begins with its own', async () => {
+    const facts = JSON.parse(await pdkit('close', '123', '--json', '--repo', repo));
+
+    assert.deepEqual([...facts.worktrees].sort(), NAMES(123).map((name) => join(trees, name)));
+  });
+
+  test('--finish removes them, and leaves the other issue\'s trees where they were', async () => {
+    const out = await pdkit('close', '123', '--finish', '--repo', repo);
+    assert.match(out, /^DESKTOP-123 is merged$/m);
+
+    const left = (await list(repo)).filter((tree) => !tree.main).map((tree) => basename(tree.path));
+    assert.deepEqual(left.sort(), NAMES(1234));
+    for (const name of NAMES(1234)) await access(join(trees, name));
   });
 });
