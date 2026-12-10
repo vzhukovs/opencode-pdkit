@@ -71,6 +71,7 @@ defaults, one cycle runs like this:
 cd <fork> && opencode          ──► the model you chose, until the first command
 
 /pd:triage                                 sol#high
+/pd:diagnose                               sol#high; its diagnostician opus#high — a bug only
 /pd:plan                                   astra#xhigh; its critic opus#xhigh
 /pd:exec                                   sonnet#high
 /pd:validate                               terra#medium
@@ -100,7 +101,9 @@ Outside the commands — before the first one, in a conversation of your own, an
 in `package-map`, `upstream-rules` and `worktree-kit`, which name no model — the
 session runs on the model you chose.
 
-`pdkit next <n>` prints the command alone. From `pr-open` it points at
+`pdkit next <n>` prints the command alone. After triage it names
+`/pd:diagnose` for a bug on a route that plans, until a diagnosis is on record,
+and `/pd:plan` once it is. From `pr-open` it points at
 `/pd:pr-status`, and going to a review round is your call — unless a
 maintainer's run of upstream's review skill requested changes on the commit the
 pull request stands on, which `pdkit pr refresh` read: then it names
@@ -163,6 +166,7 @@ restart, not a limit.
 | `/pd:sync` | new · main checkout | `flash#low` | — | — |
 | `/pd:editor`, `/pd:open` | anywhere | `flash#none` | — | — |
 | `/pd:triage` | new · main checkout | `sol#high` | `pd-scout` · `sonnet#high`, `pd-archaeologist` · `sol#high` on `redo` | 40 |
+| `/pd:diagnose` | new · main checkout; the agent works in `repro-DESKTOP-<n>` | `sol#high` | `pd-diagnostician` · `opus#high`, a phase at a time | 40 |
 | `/pd:plan` | new · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh`, for each round of the plan's review and of an amendment's | 60 |
 | `/pd:exec` | new · main checkout or the issue tree; it moves itself into the tree | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high` and `pd-auditor` · `sol#high`, dispatched together, for the review of the branch on its two axes | 80 per task |
 | `/pd:quickfix` | new · the checkout that will carry the branch | `sonnet#high` | `pd-upstream-review` · `opus#high` | — |
@@ -189,6 +193,7 @@ decided, or in a terminal afterwards — the artefact waits on disk either way:
 | Decision | Taken in |
 |---|---|
 | what the issue asks for, and its route | the `/pd:triage` session, in its rounds of questions and the read-back that ends them |
+| the order a bug's hypotheses are tested in; an answer instead of a plan; a waiver of the diagnosis | the `/pd:diagnose` session, in its one round on the hypotheses; a waiver also in a terminal: `pdkit diagnosis waive --issue <n> --reason <why>` |
 | the design, and each finding of the plan's critic | the `/pd:plan` session, in its rounds of questions and the read-back of the design |
 | plan approval | the `/pd:plan` session, or a terminal: `pdkit ids freeze`, `pdkit state --to plan-approved` |
 | slice graph approval | the `/pd:slice` session, or a terminal: `pdkit state --to slices-approved` |

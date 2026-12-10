@@ -2,7 +2,7 @@
 
 [Workflows](../README.md) › [Reference](README.md)
 
-`pdkit preflight <issue>` runs twenty-six checks, and on podman-desktop it takes
+`pdkit preflight <issue>` runs twenty-seven checks, and on podman-desktop it takes
 minutes, because it runs the repository's real scripts. Script names are resolved
 from the repository's own `package.json` — there is no `pnpm lint` there, and
 `pnpm test` drags in the e2e suite. A tree is tested once: after a squash or a

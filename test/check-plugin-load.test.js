@@ -126,17 +126,17 @@ describe("the plugin's agents", () => {
   const BUILTIN = ['build', 'general', 'explore', 'compaction', 'title', 'summary', 'plan'].map((id) => ({ id, mode: id === 'build' || id === 'plan' ? 'primary' : 'subagent' }));
   const listing = (ids, mode = 'subagent') => [...BUILTIN, ...ids.map((id) => ({ id, mode }))];
 
-  test('are the 10 files under agents/', async () => {
+  test('are the 11 files under agents/', async () => {
     const { agents, problems } = await readAgents(ROOT);
 
-    assert.equal(agents.length, 10);
+    assert.equal(agents.length, 11);
     assert.deepEqual(problems, []);
   });
 
   test('pass when every one is listed as a subagent', async () => {
     const ids = (await readAgents(ROOT)).agents.map((agent) => agent.id);
 
-    assert.deepEqual(agentsVerdict(listing(ids), ids), { ok: true, detail: "17 registered, the plugin's 10 among them as subagents" });
+    assert.deepEqual(agentsVerdict(listing(ids), ids), { ok: true, detail: "18 registered, the plugin's 11 among them as subagents" });
   });
 
   test('fail when one is missing, and name it', () => {
@@ -178,9 +178,9 @@ describe("the plugin's commands", () => {
     { name: 'pd:sync', description: 'Report fork status.' },
   ];
 
-  test('are the 23 skills under skills/, each with the description the registrar gives it', async () => {
+  test('are the 24 skills under skills/, each with the description the registrar gives it', async () => {
     const { skills } = await readSkills(ROOT);
-    assert.equal(skills.length, 23);
+    assert.equal(skills.length, 24);
     assert.equal(skills.every((skill) => typeof skill.description === 'string' && skill.description !== ''), true);
   });
 

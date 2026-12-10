@@ -45,6 +45,11 @@ Two rules split the phase, and neither is new:
 Nothing has to be pasted after the command. Anything that is pasted is read as
 one more answer from the person, not as a substitute for what the files hold.
 
+A bug with no diagnosis on record, where `pdkit next <n>` names
+`/pd:diagnose <n>`, is not planned here yet: the move to `planned` at the end
+of section 3 refuses it, and a plan written first is written from the map the
+diagnosis exists to replace. Say so, and stop.
+
 ## 1. Reconnaissance
 
 First, what is already known, so the scouts do not find it again.
@@ -97,6 +102,27 @@ says one of them was wrong goes to the person as exactly that — the decision,
 the fact with its `file:line`, and what changing it would change — and is
 never applied quietly in the plan. An `issue.md` with no such section predates
 it, and its requirements are what was agreed.
+
+**What the diagnosis measured.** A bug was diagnosed before it reached here,
+and `diagnosis.md` under the issue holds what `/pd:diagnose` found; `pdkit
+diagnosis show --issue <n>` says which outcome. It is fact, and the plan builds
+on it rather than deriving it again — no scout maps the cause a second time:
+
+- **reproduced** — the confirmed cause at `file:line` is what the fix
+  addresses; the loop is the symptom on the base, counted by pdkit; the
+  minimized scenario is where the first task's tests start, where it fits —
+  their red is the loop's red, at the seam; and the seam verdict says whether a
+  test can hold the fix there. A verdict of none is a decision for section 2:
+  the refactor that makes a seam, as a task of its own first, or a test at
+  another seam with what it misses said.
+- **not reproduced** — the cause is a hypothesis, the likeliest of those the
+  diagnosis left, and the plan says so wherever it relies on it; `## Body must
+  disclose` gets a line saying the bug was not reproduced, and why.
+- **waived** — the person's reason is in it; the plan proceeds from the map,
+  as before the diagnosis existed.
+
+A plan that moves away from what the diagnosis found takes it to the person as
+a decision, with the fact that moves it — as for triage's.
 
 Then `pd-scout` agents **in parallel**, one per gap, each with a question
 `research.md` does not answer:
@@ -174,8 +200,10 @@ observe decides how the change can be cut into pull requests.
   observes behavior without reaching inside. Propose them: an existing seam
   before a new one, the highest the behavior can be observed at, as few as
   hold it. What may count as a seam here is §2 of upstream's rules and what
-  the neighbors' tests do, from `research.md`, not a preference of yours. One
-  line each: what it catches, and what it misses. With them, `e2e coverage` —
+  the neighbors' tests do, from `research.md`, not a preference of yours. For
+  a diagnosed bug, the seam verdict in `diagnosis.md` comes first: the seam it
+  names, or its finding that none exists. One line each: what it catches, and
+  what it misses. With them, `e2e coverage` —
   `required`, `optional` or `no`, and why: decided afterwards, it produces a
   test for what was built rather than for what was required;
 - **the slices** — the pull requests the change becomes, since a pull request
@@ -372,9 +400,11 @@ rather than patched:
     what is written, cleaned up, removed or sent; and, for anything
     asynchronous, an assertion that waits on completion rather than on what
     the UI shows halfway. A case whose last column is empty is one the
-    implementer can make green with the requirement unmet. A task that adds no
-    behavior — a refactor, a move — lists the existing tests that hold it,
-    each passing before and after. `pd-implementer` writes exactly these cases
+    implementer can make green with the requirement unmet. On a reproduced
+    bug, the first task's first row starts from the minimized scenario of
+    `diagnosis.md`, and fails without the fix on the reporter's symptom, as
+    the loop does. A task that adds no behavior — a refactor, a move — lists
+    the existing tests that hold it, each passing before and after. `pd-implementer` writes exactly these cases
     and names any it adds. `plan check` refuses a task that owns code, not
     only specs, with no `## Tests`.
 12. **The design follows upstream's rules, as section 2 settled it.**
@@ -429,8 +459,9 @@ at a time.
   event already sent, an API extensions build against — and a decision of
   section 2 that is hard to reverse, would surprise a reader without its
   context, and was a real choice between alternatives — all three; the rest
-  of the decisions stay in the plan. One line per item, naming its slice;
-  `none` when there is nothing.
+  of the decisions stay in the plan; and, for a bug the diagnosis could not
+  reproduce, that it was not reproduced and why. One line per item, naming its
+  slice; `none` when there is nothing.
 
 A section with nothing to say says so, with the search that came back empty.
 

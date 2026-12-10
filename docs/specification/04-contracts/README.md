@@ -9,6 +9,7 @@ the contracts of the key ones.
 | Command | Contract |
 |---|---|
 | [`/pd:triage`](triage.md) | the entry point that cannot be skipped; the `redo` route; batch mode with no number |
+| [`/pd:diagnose`](diagnose.md) | a bug reproduced on the base before it is planned |
 | [`/pd:plan`](plan.md) | the plan as the only handoff artefact |
 | [The critic's round](plan-review.md) | reviewing the plan before any code, inside `/pd:plan` |
 | [`/pd:validate`](validate.md) | evidence instead of claims |

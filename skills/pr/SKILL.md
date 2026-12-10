@@ -116,9 +116,13 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
 
    - `What does this PR do?`: the problem and the change, in two to four
      sentences — upstream's review holds a body to the problem, not only the
-     solution. Then a sentence on where the logic is, only when the diff mixes
-     it with edits that just follow from it, and a sentence on what is
-     elsewhere, only when something is: on a sliced issue, the slices the rest
+     solution. For a bug, the problem is the confirmed cause `diagnosis.md`
+     names — what goes wrong, and where — said in the reviewer's words, not
+     the symptom alone; one the diagnosis did not reproduce says so, as the
+     plan's `Body must disclose` asks. Then a sentence on where the logic
+     is, only when the diff mixes it with edits that just follow from it,
+     and a sentence on what is elsewhere, only when something is: on a
+     sliced issue, the slices the rest
      went to, by branch — that is what stops a reviewer looking for the other
      half — or a follow-up already filed. A single pull request says nothing
      about a half it does not have. At most one sketch, in place of
@@ -143,7 +147,11 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
      without the change — what to undo, and what comes back — quoting a
      failure `pdkit task red --issue <n>` lists for a task whose files this
      pull request carries; with none kept for it, the step names the test and
-     claims no failure. Then one command for the specs the pull request
+     claims no failure. A bug `diagnosis.md` records as reproduced starts
+     from its loop: what shows the reporter's symptom on the base, as pdkit
+     counted it, and that it is gone on the branch — the loop itself when it
+     is a test the pull request carries, the scenario it minimized when it
+     ran in the repro tree. Then one command for the specs the pull request
      touches rather than a step per spec, then the application. Not the
      typecheck, the lint or the formatter: CI runs them on every push. **This
      is the section to be generous with**: commands to paste, fixtures to

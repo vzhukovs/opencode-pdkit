@@ -234,4 +234,4 @@ decision was asked rather than assumed is prose, and
 
 - [§1 — A bug fix](../../workflows/01-bug-fix.md)
 
-← [`/pd:triage`](triage.md) · [Contents](../README.md) · [The critic's round](plan-review.md) →
+← [`/pd:diagnose`](diagnose.md) · [Contents](../README.md) · [The critic's round](plan-review.md) →

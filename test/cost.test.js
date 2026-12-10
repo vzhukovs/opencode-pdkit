@@ -45,6 +45,7 @@ import { promisify } from 'node:util';
 
 import {
   ATTRIBUTION_WINDOW_MS,
+  PHASES,
   attributor,
   build,
   byModel,
@@ -175,6 +176,17 @@ describe('attribution', () => {
     assert.equal(phaseOf(at(0.5)), 'triage');
     assert.equal(phaseOf(at(1.5)), 'plan');
     assert.equal(phaseOf(at(3.5)), 'exec');
+  });
+
+  // A bug's diagnosis has no state of its own: it runs in `triaged`, from the
+  // repro tree's start to its outcome, and the plan's calls come after it.
+  test("a bug's diagnosis is a phase of its own, between triage and the plan", () => {
+    const phaseOf = phaser([entry(0, 1, 'triaged'), entry(1, 1, 'diagnosis-started'), entry(2, 1, 'diagnosed'), entry(3, 1, 'planned')]);
+    assert.equal(phaseOf(at(0.5)), 'plan');
+    assert.equal(phaseOf(at(1.5)), 'diagnose');
+    assert.equal(phaseOf(at(2.5)), 'plan');
+    assert.equal(phaseOf(at(3.5)), 'plan-review');
+    assert.deepEqual(PHASES.slice(0, 3), ['triage', 'diagnose', 'plan']);
   });
 
   test('the unattributed share is counted over every call in the window', () => {

@@ -276,6 +276,13 @@ describe('which working trees belong to an issue', () => {
     assert.equal(belongsTo({ path: '/w/verify-DESKTOP-18548', branch: null, head: null, main: false }, 18548), true);
   });
 
+  // The tree /pd:diagnose reproduces a bug in is detached, like the verify
+  // tree, and starting the issue over takes it with the rest.
+  test('the detached repro tree is matched by its name, and only for its own issue', () => {
+    assert.equal(belongsTo({ path: '/w/repro-DESKTOP-71504', branch: null, head: null, main: false }, 71504), true);
+    assert.equal(belongsTo({ path: '/w/repro-DESKTOP-71504', branch: null, head: null, main: false }, 7150), false);
+  });
+
   test('a tree under any name is matched by the branch it holds', () => {
     assert.equal(belongsTo({ path: '/w/scratch', branch: 'DESKTOP-18548/2-fix', head: null, main: false }, 18548), true);
     assert.equal(belongsTo({ path: '/w/scratch', branch: 'DESKTOP-18549/2-fix', head: null, main: false }, 18548), false);

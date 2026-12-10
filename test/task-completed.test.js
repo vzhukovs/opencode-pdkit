@@ -844,6 +844,23 @@ describe('re-anchoring', () => {
       });
     });
 
+    // The step `pdkit next` names, and the budget of the phase it opens: a
+    // triaged bug not yet diagnosed goes to /pd:diagnose, not to the plan.
+    test('a triaged bug not yet diagnosed is sent to /pd:diagnose, with its budget', async () => {
+      await stop({ worktree: WORKTREE, home });
+      await transition(7140, 'triaged', { home, route: 'standard' });
+      await writeFile(join(home, 'issues', '7140', 'issue.md'), '# ISSUE 7140: a title\n\n- Route: standard\n- Nature: bug\n');
+
+      await onBranch('DESKTOP-7140/status-after-resume', async () => {
+        const decision = await startIn(LINKED);
+        assert.match(decision.message, /run {5}: \/pd:diagnose 7140 — a bug, and nothing has reproduced it yet/);
+        const { get, load } = await import('../lib/config.js');
+        const turns = get(await load({}), 'budget.turns.diagnose');
+        assert.equal(typeof turns, 'number');
+        assert.match(decision.message, new RegExp(`budget {2}: about ${turns} turns, then a fresh session`));
+      });
+    });
+
     test('but a terminal issue is not a reason to talk', async () => {
       await stop({ worktree: WORKTREE, home });
       await transition(18249, 'triaged', { home });

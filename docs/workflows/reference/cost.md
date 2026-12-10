@@ -35,6 +35,12 @@ split by phase at the state transitions, the tokens and units of each model,
 and the cost per task, slice, requirement, changed line, merged pull request and
 agent run. A denominator that is not known says so and why.
 
+A bug's diagnosis has no state of its own, and is a phase all the same,
+`diagnose`: from `diagnosis-started`, which `pdkit diagnosis start` journals,
+to `diagnosed`, which an outcome does; the plan's calls are counted from there.
+A waiver with no diagnosis started leaves the phase empty, and the first plan
+is then counted from `triaged`, as for any other issue.
+
 The scale is **cost units**: `input + 0.1·cache-read + 1.25·cache-write +
 5·output`, times five on Opus. They are Anthropic's list-price ratios, so a
 "before" and an "after" months apart are on the same scale; a model with no

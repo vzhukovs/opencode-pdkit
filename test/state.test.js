@@ -122,10 +122,10 @@ describe('transition table integrity', () => {
 
 // The conditions for entering a state are a list, in the order their refusals
 // are reported. What each one refuses is covered where the rule is exercised;
-// this only holds the shape an eighth rule has to take.
+// this only holds the shape a tenth rule has to take.
 describe('the conditions for entering a state', () => {
-  test('are eight rules, each saying when it applies and what it refuses', () => {
-    assert.equal(ENTRY_RULES.length, 8);
+  test('are nine rules, each saying when it applies and what it refuses', () => {
+    assert.equal(ENTRY_RULES.length, 9);
     for (const rule of ENTRY_RULES) {
       assert.equal(typeof rule.applies, 'function');
       assert.equal(typeof rule.refuse, 'function');

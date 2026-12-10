@@ -22,6 +22,7 @@ Transitions are permitted by `pdkit`, never by an agent.
 new
  └─ triage ──────────────► triaged
                             ├─ (trivial) ──────► quickfix ──┐
+                            │  (a new bug: [diagnose] first) │
                             └─ plan ──► planned              │
                                          │                   │
                           critic's rounds│                   │
@@ -62,6 +63,9 @@ new
      triaged ─┐
      planned ─┴─► answered ──► resolved | planned | abandoned
                 (the answer is published; we are waiting on the reporter)
+
+     [diagnose]   a bug's diagnosis, in `triaged`: no state of its own, and
+                  what a new bug needs before `planned`
 ```
 
 ## The `answered` branch — an issue whose deliverable is not a diff
@@ -75,7 +79,8 @@ Entry is guarded by the same rule as PASS: **`answered` cannot be entered while
 nothing has been captured.** What is checked is the presence of a capture under
 `validation/` — a file only a real run produces, since `lib/evidence.js` has no
 input through which text could be handed to it. The same device holds ordering
-on the `redo` route through `archaeology.json`. The guarantee is narrow and is
+on the `redo` route through `archaeology.json`, and a new bug's diagnosis
+through `diagnosis.json`. The guarantee is narrow and is
 stated narrowly: a capture happened. That the workaround *works* is not
 something code can confirm, and promising it would buy a check that reports on
 work it did not do.
@@ -92,6 +97,25 @@ answer implies product work → back to `planned`; nobody answers → `abandoned
 first claims a change landed when none did; the second says the work was
 dropped, when here the work *was* the entire deliverable. Either reading would
 be false, and nothing on disk would correct it.
+
+## A bug's diagnosis — a phase with no state
+
+A bug used to go from `triaged` to a plan designed from the scouts' map, and in
+the plugin's own record three of the four bugs that went through a plan had it
+rebuilt once the cause was measured. `/pd:diagnose` reproduces the bug on the
+base first ([its contract](04-contracts/diagnose.md)), and its outcome is what
+the move to `planned` asks for: `triaged -> planned` is refused for an issue
+whose `issue.md` says `Nature: bug`, on the standard, multi-slice or redo route,
+until `diagnosis.json` holds an outcome — reproduced, not reproduced, a cause
+outside the repository, or the person's waiver.
+
+It is a rule on a move rather than a state, deliberately. The diagnosis ends in
+one of four outcomes, and three of them lead to `planned` and one to
+`answered`, edges `triaged` already has; a state in between would only repeat
+them. And the rule is for new work: an issue planned before it existed — a
+pull request reworked back to triage, an answer turned into product work — and
+an adopted one, whose history before adoption was never recorded, move as they
+did.
 
 ## The `rework` edge
 
@@ -251,7 +275,8 @@ exactly that after a slice graph landed, opened a token and pushed.
 The repair is the device every other guarded state already used: something on
 disk that only a real run could have produced. `answered` refuses while nothing
 has been captured; the redo route refuses to leave `triaged` until the previous
-attempt has been looked up. Preflight had no such file — it printed a report and
+attempt has been looked up, and a new bug refuses `planned` until a diagnosis is
+recorded. Preflight had no such file — it printed a report and
 forgot it — which is precisely why this was the one rule with nothing behind it.
 It now writes `preflight.json`, and the transition asks three questions of it:
 

@@ -14,8 +14,88 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+### Upgrading
+
+- **With fewer than the three providers, map the diagnosis too.** `/pd:diagnose`
+  defaults to `openai/gpt-6.1-sol#high`, as `/pd:triage` does, and
+  `pd-diagnostician` to `claude-agent/opus#high`. An `options.models` that
+  maps the other commands and agents onto the providers you have needs a
+  `pd:diagnose` and a `pd-diagnostician` entry as well: a command refuses to
+  start on a model Open Code cannot use, and an agent fails when it is called.
+  Issues in progress need nothing (below).
+
+### Added
+
+- **`/pd:diagnose`: a bug is reproduced before it is planned.** A phase of its
+  own between triage and the plan, after the `diagnosing-bugs` skill of
+  mattpocock/skills. `pd-diagnostician`, a new agent on
+  `claude-agent/opus#high`, works in a throwaway tree, `repro-DESKTOP-<n>`, on
+  the base: it builds a loop — one command that goes red on the reporter's
+  exact symptom, deterministic or at a pinned rate — raises its rate, cuts the
+  scenario down until every part is load-bearing, drafts three to five ranked,
+  falsifiable hypotheses, and tests them one variable at a time with logs
+  tagged `[DEBUG-<4 hex>]`; its last answer is whether a correct seam exists
+  for the regression test. You rank the hypotheses in one round before any is
+  tested. Nothing is fixed here: exec's tasks fix, red before green, and
+  nothing from the tree reaches the issue's branch.
+  - Why: in the plugin's own record, three of the four bugs that went through
+    a plan had that plan rebuilt once the cause was finally measured — a plan
+    carrying two hypotheses whose first task reproduced the stall half the
+    time and blamed the other one, then amendments that changed the fix and
+    went looking for a seam a test could hold it at; a plan rewritten on what
+    its first task, attributing a freeze, found; and a cause retracted twice
+    because a wall-clock gap could not tell a suspended machine from a
+    blocked event loop. Each plan had been designed from the scouts' map,
+    with nothing that had seen the bug fail, and the reproduction notes and
+    the throwaway tree of the first were improvised by hand.
+- **`pdkit diagnosis start|run|record|waive|show`.** `start` makes the repro
+  tree on the base and journals the start of the phase. `run --command <loop>
+  --symptom <text> --runs <N>` runs the loop in it N times: a run is red when
+  it exits non-zero and its output carries the symptom, counted k of N, with
+  red runs on something else and killed ones counted apart; the first red run
+  is kept whole, digested, in `diagnosis/L<k>.md`. `record --outcome
+  reproduced|not-reproduced|out-of-repo --values <f>` writes `diagnosis.json`
+  — which `lib/diagnosis.js` alone writes, appended to and never rewritten —
+  and renders `diagnosis.md` from `templates/diagnosis.md`. A reproduced
+  outcome is refused without a loop pdkit saw go red on its symptom over three
+  runs or more, three ranked hypotheses with one confirmed, the cause at
+  `file:line` and the seam verdict. Not reproduced names what was tried and
+  why, and drafts a comment to the reporter — "What we've established so far"
+  and "What we still need from you" — for you to post in your own words. Out
+  of the repository goes on to the answer of triage's section 5b. `waive
+  --reason` is yours, required and journaled.
+- **A new bug enters `planned` only with a diagnosis on record.** `pdkit state
+  <n> --to planned` from `triaged` refuses an issue whose `issue.md` says
+  `Nature: bug`, on the standard, multi-slice or redo route, until
+  `diagnosis.json` holds an outcome — any outcome, a waiver included — and
+  names `/pd:diagnose <n>`. The quickfix route is untouched. `pdkit next`,
+  `pdkit state` and the session summary name `/pd:diagnose` after triage for
+  such a bug, and `/pd:plan` once an outcome is recorded.
+- **The `debug-tags` preflight check**, blocking: a `[DEBUG-xxxx]` tag in the
+  added lines is the diagnosis's instrumentation, and never correct in a
+  branch. A check of its own rather than a row of `debug-leftovers`, which
+  warns by design. Preflight now runs twenty-seven checks.
+
 ### Changed
 
+- **`/pd:plan` reads `diagnosis.md` as fact.** The confirmed cause is what the
+  fix addresses, the first task's tests start from the minimized scenario, and
+  the seam verdict comes first among the seams — none is a decision the plan
+  takes, a refactor that makes one. A bug not reproduced is planned on a
+  hypothesis, and `## Body must disclose` says so. `pd-plan-critic`'s brief
+  names `diagnosis.md`, and the critic holds the plan to it.
+- **`/pd:pr` names the cause and starts from the loop.** `What does this PR
+  do?` gives the confirmed cause as the problem; the proof the steps start
+  with shows the symptom on the base and gone on the branch, beside the red
+  lines `pdkit task red` keeps.
+- **`pdkit close --finish` and `pdkit reset --worktrees` remove the repro
+  tree** with the issue's other trees, whatever it holds.
+- **`pdkit cost` has a `diagnose` phase**, from `diagnosis-started` to
+  `diagnosed`, and `budget.turns.diagnose` is 40.
+- **Issues in progress move as they did.** The rule holds new work only: an
+  issue planned before — a pull request reworked back to triage — an answered
+  bug going back to `planned` for product work, and an adopted issue are not
+  asked for a diagnosis.
 - **`/pd:triage` asks before it writes.** What the issue and the code leave
   open — how to read the issue, what is in scope and what is left out, whether
   upstream should be asked before any code, and the route — is put to you in

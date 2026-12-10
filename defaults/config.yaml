@@ -149,6 +149,9 @@ exec:
 budget:
   turns:
     triage: 40
+    # The session orchestrates and talks to the person; the loop, the runs and
+    # the probes are pd-diagnostician's, in a context of their own.
+    diagnose: 40
     plan: 60
     exec_per_task: 80
     validate: 80

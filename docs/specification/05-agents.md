@@ -5,12 +5,13 @@
 | Agent | Model | Tools | Role |
 |---|---|---|---|
 | `pd-scout` | sonnet#high | Read, Grep, Glob, Bash (ro) | reconnaissance, ≤ 40 lines (50 with local rules and modes of the environment), every claim `file:line`, proposes nothing |
-| `pd-implementer` | sonnet#high | everything except push/gh | one task, only files from `Owns`, built one row of its `## Tests` at a time, each case seen red for its row's reason before the code that turns it green; the tests it adds named, a step written otherwise only where a rule or the lint refused it, and named; a receipt with real output. Or one finding — of a review, of the auditor, of a reviewer on the pull request, a red receipt, a change a rebase left on upstream's side — fixed inside the files of the task that owns it; the one agent that writes code |
+| `pd-implementer` | sonnet#high | everything except push/gh | one task, only files from `Owns`, built one row of its `## Tests` at a time, each case seen red for its row's reason before the code that turns it green; the tests it adds named, a step written otherwise only where a rule or the lint refused it, and named; a receipt with real output. Or one finding — of a review, of the auditor, of a reviewer on the pull request, a red receipt, a change a rebase left on upstream's side — fixed inside the files of the task that owns it; the one agent whose code reaches a branch |
 | `pd-auditor` | sol#high | Read, Grep, Glob, Bash (ro) | the spec axis: the diff against the plan — the requirement done otherwise, the change nobody asked for, the test that does not test its row — and against the local rules the plan collected, which no maintainer's run reads; not against upstream's `rules.md`, which is the review's alone; in fresh context, at the end of `/pd:exec` beside upstream's review, and in `/pd:audit` when the branch moved since; reports, fixes nothing |
 | `pd-plan-critic` | opus#xhigh | Read, Grep, Glob | adversarial review of the **plan**, before code, dispatched by `/pd:plan` with a brief nobody writes by hand: the whole plan, some of its areas, one axis across it, or a proposed amendment's tasks; checks the plan's written answers and the design it settles against sections 1–10 of upstream's review rules, and against the design the person decided |
 | `pd-slicer` | opus#high | Read, Grep, Bash | the slice graph, from the finished diff |
 | `pd-validator` | terra#medium | Bash + Playwright MCP tools | drives the built application, collects evidence |
 | `pd-archaeologist` | sol#high | Read, Bash (git log/blame) | history: reverts, regressions, who and why |
+| `pd-diagnostician` | opus#high | Read, Write, Edit, Grep, Glob, Bash | a bug reproduced before it is planned, dispatched by `/pd:diagnose` a phase at a time, in the repro tree on the base and nowhere else: the loop that goes red on the reporter's symptom, run by `pdkit diagnosis run`; the reproduction minimized; three to five ranked hypotheses, tested one variable at a time in the order the person settled, with tagged logs; the seam verdict. Writes only in a tree that is thrown away, and fixes nothing |
 | `pd-conflict-analyst` | opus#high | Read, Grep, Glob, Bash | each conflict of a rebase, by whether what the plan decided still holds: mechanical in form, mechanical in code — the task that owns the file makes its change again — or semantic, which stops for an amendment; resolves nothing |
 | `pd-thread-resolver` | sonnet#high | Read, Grep, Glob, Bash | the replies of one review round, drafted from the decisions and the implementers' reports; changes no code, publishes nothing |
 | `pd-upstream-review` | opus#high | Read, Grep, Glob, Bash | runs upstream's own review skill, `review-podman-desktop`, as written, and returns the comment it writes: on the whole branch at the end of `/pd:exec` and in `/pd:audit`, on our own pull request before a push, on someone else's pull request |
@@ -61,7 +62,7 @@ in the server's log. Two consequences follow:
 - **An MCP server lives at session level, not agent level.** Playwright is not
   "granted" to `pd-validator`; the user connects the server, and `tools:` decides
   which agents can see its tools. The main session sees the server too, as it
-  did under Claude Code; the other nine agents do not.
+  did under Claude Code; the other ten agents do not.
 - **The `pd-implementer` restriction is its permissions plus the hooks**: the
   gate on every command it runs (`pre-bash`) and the ownership check on every
   file it writes (`pre-write`). A prompt does not hold that, which is why it is
@@ -117,7 +118,7 @@ Code's global config, `options.models`, keyed by agent or by command
 (`pd:plan`). For an agent, Open Code's own `agents.<id>.model` wins over both;
 for a command, the map does. A value that is not `provider/model#variant`, or a
 key that names nothing in the plugin, is dropped with a line in the log, and
-the default stays. `pdkit doctor` lists all thirty-one — ten agents,
+the default stays. `pdkit doctor` lists all thirty-two — eleven agents,
 twenty-one commands with a model — with the model each runs on, where it came
 from, and whether this Open Code can use it. How to write the map is in
 [`configuration/05-models.md`](../configuration/05-models.md).

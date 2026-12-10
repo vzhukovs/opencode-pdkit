@@ -2,7 +2,7 @@
 
 [Specification](README.md) › Section 7
 
-`pdkit preflight [--slice N]` returns a machine-readable report. Twenty-six checks,
+`pdkit preflight [--slice N]` returns a machine-readable report. Twenty-seven checks,
 in the order `CHECK_IDS` in `lib/preflight/index.js` runs them:
 
 | Check | How | Blocking |
@@ -29,6 +29,7 @@ in the order `CHECK_IDS` in `lib/preflight/index.js` runs them:
 | **validation evidence** | a validation step with no attached artefact is named in `Notes for reviewers`. Skipped on `quickfix` and when `validation.require_evidence: false` | ✅ |
 | **UI evidence** | a pull request that changes a component (a `.svelte` file in its diff) shows it in `Screenshot / video of UI`: an image or a video — a markdown image, an `<img>` or `<video>` tag, the link GitHub writes for an uploaded file. A screenshot placeholder left in the body, or a section that shows nothing and says no `n/a`, fails; `n/a` beside a changed component warns, for upstream's review to judge whether nothing visible changed. The first pass lists the components and the validation's screenshots with their files: nothing in the plugin can upload an image, so the person does | ✅ |
 | debug leftovers | `console.log`, `.only`, `.skip`, `@ts-ignore`, `any` in the diff | ⚠️ warn, listing them |
+| **debug tags** | a `[DEBUG-<4 hex>]` tag in the added lines: the tag `/pd:diagnose` puts on its instrumentation, in a repro tree that is thrown away. Never correct in a branch, unlike what debug leftovers lists, which is why that check warns and this one is a check of its own that blocks. A diff that cannot be read is a skip, never a pass | ✅ |
 | **maintainer rules** | the greppable part of upstream's review rules — the `rules.md` of `review-podman-desktop` — in the added lines, each pattern scoped to the files its rule covers and carrying the phrase of the rule it stands for, which `pdkit rules check` and the doctor hold against the rules as they are now. **Strict** patterns are rules with no exception: `vi.spyOn`, `Object.defineProperty(window)`, `vi.stubGlobal`, `clearAllMocks`, `afterEach`, a real `setTimeout` sleep, `toBeDefined()`, a typed `Mock` (`: Mock`, `: MockInstance<…>`, `as Mock`) and a cast of a value (`card as HTMLElement`; not `as const`) in unit specs; `as unknown as`, `any`, `!`, `eslint-disable` (bar the empty-interface exception section 4 names), `*Sync(`, an empty `catch`, `void` on a promise, `../` imports, built-ins without `node:`; an exported or file-scope function and `app.name` in `packages/main`; `<style>`, `$:`, `tick()` and Node types in renderer code; a hardcoded "Podman Desktop", a hex color in the color registry; a copyright year other than this one; **a comment the branch adds**, the plugin's own rule (below). **Judged** patterns are rules with a condition a grep cannot see: a `vi.mock` factory, `vi.hoisted`, `vi.importActual`, `mockImplementation(async () =>`, a cast of an object or array literal in a unit spec (a fixture), `sort()`, `await import()`. `pdkit self-review target` runs this check on the commit it hands upstream's review and refuses one it fails, before a round starts | ✅ on a strict hit; ⚠️ warn on a judged one, which upstream's review rules on |
 | **self-review** | upstream's own review skill, run by `pd-upstream-review`, read this commit, this title and this body (`pdkit self-review record`, keyed by slice in `self-review.json`), and its verdict is not Rejected: no `issue:` is open, and no Rejected verdict stands with none listed. A `nit:` or a `question:` stays in the record and is counted in the summary, and does not block — upstream's verdict table accepts a pull request with them. A review of another commit or another body, or one not written by upstream's skill, is a `fail`. After `review.self_review_rounds` commits in a row reviewed without a clean review — a round starts at `pdkit self-review target` — the remedy is to stop and ask the person rather than to run another round. Reads the body | ✅ |
 | CI blind spots | the diff touches build, packaging, platform-specific behavior or the **dependency graph** — CI will not check it; a `Notes for reviewers` entry is required, worded per the area that fired | ✅ |
@@ -120,7 +121,7 @@ already open, from `--body-from-pr <k>` — after a rebase or a review round, wh
 the body that matters is the one upstream has.
 
 **working tree** was not added out of tidiness. The checks in this table read two
-different states: file checks (`spdx`, `api-surface`, `debug-leftovers`) look at
+different states: file checks (`spdx`, `api-surface`, `debug-leftovers`, `debug-tags`) look at
 the committed diff `base...ref`, while command checks (`tests`, `lint`,
 `typecheck`) run whatever is on disk. On a clean tree those are one thing. On a
 dirty one the report mixes two and can go green on a diff that will not be
@@ -160,7 +161,7 @@ the tree stands.
 **The base comes from the graph, not from the config.** Every file check reads
 `base...ref`, and for a stacked slice the base is the predecessor's branch. From
 `main` the stack's diff contains the previous slice's changes, and `spdx`,
-`api-surface`, `debug-leftovers` and `conventional-commits` start reporting on
+`api-surface`, `debug-leftovers`, `debug-tags` and `conventional-commits` start reporting on
 somebody else's work — confidently, with no sign they are reading the wrong
 thing.
 

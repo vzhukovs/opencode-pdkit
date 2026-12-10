@@ -4,7 +4,10 @@
 
 An issue moves through a state machine that only `pdkit` may advance. The usual
 path runs triage → plan → exec → validate → audit → slice → preflight → pull
-request, and ends at `merged` once every pull request has landed.
+request, and ends at `merged` once every pull request has landed. A bug takes
+one more step before the plan, the diagnosis, which reproduces it on the base:
+it has no state of its own, and a new bug does not enter `planned` until it has
+an outcome.
 
 Two branches off it are worth knowing about, because both are ordinary outcomes
 that the first version of the machine could not express.

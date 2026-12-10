@@ -2569,3 +2569,54 @@ describe('body-must-disclose and ui-evidence', () => {
     });
   });
 });
+
+// The tag /pd:diagnose puts on its instrumentation, in the repro tree that is
+// thrown away. In a branch it is never correct, so it blocks, where
+// debug-leftovers only lists what is sometimes correct.
+describe('debug-tags', () => {
+  let tagged;
+
+  before(async () => {
+    tagged = await initRepo('pdkit-preflight-tags-');
+    await writeFiles(tagged, { 'packages/main/src/status.ts': "export const before = 1; // [DEBUG-0b1d] the base's own\n" });
+    await commitAll(tagged, 'chore: base');
+    await gitIn(['checkout', '-q', '-b', 'DESKTOP-5002/fix'], tagged);
+  });
+
+  after(async () => {
+    await cleanup(tagged);
+  });
+
+  const check = async (base = 'main') => (await loadChecks(['debug-tags']))[0].run(/** @type {any} */ ({ base, ref: 'HEAD', repoRoot: tagged }));
+
+  test('blocks on a tag in an added line, and names the file and the line', async () => {
+    await writeFiles(tagged, {
+      'packages/main/src/status.ts':
+        "export const before = 1; // [DEBUG-0b1d] the base's own\nconsole.warn('[DEBUG-a4f2] status before resume', status);\nexport const after = 2;\n",
+    });
+    await commitAll(tagged, 'fix(main): the status after resume');
+
+    const result = await check();
+    assert.equal(result.status, 'fail');
+    assert.equal(result.blocking, true);
+    assert.match(result.summary, /^1 added line carries a \[DEBUG-xxxx\] tag/);
+    assert.equal(result.output, "packages/main/src/status.ts: console.warn('[DEBUG-a4f2] status before resume', status);");
+    assert.match(result.remedy ?? '', /git grep -n/);
+  });
+
+  test("passes a diff with none, the base's own tag not counted", async () => {
+    await writeFiles(tagged, { 'packages/main/src/status.ts': "export const before = 1; // [DEBUG-0b1d] the base's own\nexport const after = 2;\n" });
+    await commitAll(tagged, 'fix(main): without the instrumentation');
+
+    const result = await check();
+    assert.equal(result.status, 'pass');
+    assert.equal(result.summary, 'no [DEBUG-xxxx] tag in the added lines');
+  });
+
+  // A skip is never a pass: an unreadable diff is a branch nobody searched.
+  test('a diff that cannot be read is a skip that says so', async () => {
+    const result = await check('no-such-base');
+    assert.equal(result.status, 'skip');
+    assert.match(result.summary, /the diff could not be read .* so the added lines were not searched/);
+  });
+});

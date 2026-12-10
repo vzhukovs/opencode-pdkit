@@ -96,9 +96,11 @@ own review skill reads it on a Claude model.
 |---|---|---|
 | `openai/gpt-6-astra#xhigh` | `pd:plan` | how to build it. The model recommends; the person decides the design in rounds, and each of the critic's findings. It writes the plan, runs the critic's rounds and applies the decisions, and a person approves it |
 | `openai/gpt-6.1-sol#high` | `pd:triage` | what the issue is and which route it takes. The model recommends; the person decides every open question, the route among them, and confirms the record before anything is allocated |
+| `openai/gpt-6.1-sol#high` | `pd:diagnose` | what the diagnosis of a bug concludes, from what `pd-diagnostician` measured. pdkit runs the loop and counts its red runs, and refuses a reproduced outcome without one on the symptom; the person ranks the hypotheses before any is tested, and decides an answer instead of a plan, or a waiver |
 | `openai/gpt-6.1-sol#high` | `pd-auditor` | acceptance of the finished diff against the plan, at the end of `/pd:exec` beside upstream's review and in `/pd:audit` when the branch moved. `pdkit audit` settles ownership, receipts and orphans first; the rest is the agent's verdict, the person decides what each finding becomes, and no machine re-checks it |
 | `openai/gpt-6.1-sol#high` | `pd-archaeologist` | what the history says: reverts, regressions, why an earlier attempt failed. Findings, not a verdict |
 | `claude-agent/opus#high` | `pd-upstream-review` | the verdict upstream's own review skill reaches on our work and on someone else's, as a maintainer's run would. The skill's rules and verdict table decide; `pdkit` refuses a review whose counts disagree with its bullets, and nothing re-checks the judgment |
+| `claude-agent/opus#high` | `pd-diagnostician` | the loop that reproduces a bug, what is load-bearing in it, which hypothesis its probes confirm, and whether a seam can hold the test. The loop's runs are pdkit's to count; the cause is the agent's reading, and the plan builds on it |
 | `claude-agent/opus#xhigh` | `pd-plan-critic` | whether the plan holds before any code: the adversarial review, cold, of a plan another provider's model wrote. What of it the plan takes is the person's |
 | `claude-agent/opus#high` | `pd:pr-sync` | a machine checks that a review fix compiles and passes, not which of a reviewer's alternatives to recommend, nor whether a reply answers what was asked. Its fixes are `pd-implementer`'s and its replies `pd-thread-resolver`'s, both on `claude-agent/sonnet#high`: they carry out decisions the person has already taken |
 | `claude-agent/opus#high` | `pd:review-pr` | a review of someone else's pull request is outside the issue's lifecycle, and no machine checks it |
@@ -266,7 +268,7 @@ own.
 
 The `models` line of `pdkit doctor` asks the running Open Code about the
 directory it runs in: the config documents it read, the agents as registered,
-and the models it can use there. The line counts the thirty-one — ten
+and the models it can use there. The line counts the thirty-two — eleven
 agents, twenty-one commands with a model — by where each model came from, says
 how many are missing from the catalog, and names every key it dropped or that
 does nothing; a table under it has a row each. For the map above, with a variant
@@ -274,7 +276,7 @@ DeepSeek does not have:
 
 ```
 optional:
-  ! models                 31 agents and commands: 27 by their frontmatter, 4 by options.models in ~/.config/opencode/opencode.json; 2 not in Open Code's catalog for ~/podman-desktop, as the table says — an agent on such a model fails when it is called, a command refuses to run; pd:package-map, pd:upstream-rules, pd:worktree-kit set no model and run on the session's
+  ! models                 32 agents and commands: 28 by their frontmatter, 4 by options.models in ~/.config/opencode/opencode.json; 2 not in Open Code's catalog for ~/podman-desktop, as the table says — an agent on such a model fails when it is called, a command refuses to run; pd:package-map, pd:upstream-rules, pd:worktree-kit set no model and run on the session's
       pd-archaeologist        openai/gpt-6.1-sol#high         frontmatter     in the catalog
       pd-auditor              openai/gpt-6.1-sol#high         frontmatter     in the catalog
       …

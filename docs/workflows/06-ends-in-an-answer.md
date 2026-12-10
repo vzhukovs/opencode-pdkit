@@ -14,6 +14,13 @@ pdkit findings new --issue 12345
 pdkit state 12345 --to answered
 ```
 
+**Most often a diagnosis finds it.** A bug triaged on a route that plans goes
+to `/pd:diagnose` first, and when the loop puts the cause outside this
+repository, its `out-of-repo` outcome asks whether you publish an answer
+instead of planning a change, and on your yes goes on to the steps above in the
+same session: the loop is the reproduction, and the detector separates this
+problem from its look-alikes.
+
 **Entry is guarded by a capture.** `answered` is refused while nothing is
 attached, and for a specific reason: a workaround nobody ran is a suggestion, and
 a suggestion posted in the voice of a finding costs the reporter their evening.

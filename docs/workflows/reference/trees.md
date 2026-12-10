@@ -6,6 +6,7 @@
 podman-desktop/                    → the base branch, always   the template: fetch, trees made from it
 pd-worktrees/DESKTOP-<n>/          → the issue's branch        everything done for the issue
 pd-worktrees/verify-DESKTOP-<n>/                               slice verification; not yours to touch
+pd-worktrees/repro-DESKTOP-<n>/    → the base, detached        a bug's diagnosis; thrown away
 ```
 
 **The fork stays on the base branch.** It is the template the trees are made
@@ -102,6 +103,13 @@ Without `--slug` it is created on the base branch with a detached HEAD, and is
 still the issue's tree by its directory name; the branch is named later. From
 then on any command about `<n>` moves the session there. Otherwise `/pd:exec`
 makes it, with the slug, before its first task.
+
+**A bug is diagnosed in a tree of its own.** `pdkit diagnosis start --issue <n>`
+makes `repro-DESKTOP-<n>` on the base — `upstream/main` where the clone has it
+— detached, for `/pd:diagnose`: the loop, its harness and the tagged
+instrumentation are written there, and none of it reaches the issue's branch.
+It is never the issue's tree, whatever the hook or a command asks, and `pdkit
+close --finish` and `pdkit reset --worktrees` remove it whatever it holds.
 
 **Dependencies are not installed.** `worktree create` copies `.env` and the rest
 of `worktrees.copy_files`, and nothing else. Run `pnpm install` in the tree

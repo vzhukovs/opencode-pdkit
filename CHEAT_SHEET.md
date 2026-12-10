@@ -49,6 +49,8 @@ gates nothing at all: that is the `plugin` line of `doctor`.
 /pd:triage <n>       → questions in rounds, each with a recommended answer;
                        route + requirements            [you confirm them]
                        further lines of the same message → Prior context
+/pd:diagnose <n>     → a bug only: reproduced on the base, a loop pdkit
+                       counts, the cause found      [you rank the hypotheses]
 /pd:plan <n>         → the design in rounds, the plan, its critic's
                        findings in rounds              [you approve the plan]
 /pd:exec <n>         → implementation, red before green, a receipt per task;
@@ -67,7 +69,8 @@ gates nothing at all: that is the `plugin` line of `doctor`.
 ```
 
 These decisions are yours and are never inferred: what the issue asks for and
-its route; how it is built, the critic's findings and the plan; what the
+its route; the order a bug's hypotheses are tested in, and a waiver of its
+diagnosis; how it is built, the critic's findings and the plan; what the
 auditor found; the slice graph; each push; each item of a review round, and the
 replies. Everything between them is the plugin's.
 
@@ -116,7 +119,11 @@ restart.
 Triage recommends it, you choose it, and triage records it. `pdkit state <n>`
 says which you are on.
 
-**standard** — the cycle above. The default for a bug or a feature.
+**standard** — the cycle above. The default for a bug or a feature. A bug is
+diagnosed first, here and on the multi-slice and redo routes: `pdkit state <n>
+--to planned` refuses a bug never planned until `/pd:diagnose` has recorded an
+outcome, or you have waived it with `pdkit diagnosis waive --issue <n>
+--reason "<why>"`.
 
 **quickfix** — the diff fits in one sentence, so planning is overhead.
 
@@ -154,12 +161,13 @@ the reporter still has to confirm.
 | `/pd:editor [<n>]` | to work in the issue's tree | its worktree; `editor.path` set | the worktree opened in your IDE. Without a number, the current branch's issue | `flash#none` |
 | `/pd:open home\|issue\|tree [<n>]` | to look at the files | — | `$PDKIT_HOME`, `issues/<n>`, or the worktree in the file manager | `flash#none` |
 | `/pd:triage <n>` | a new issue — or no number, to pick one. Anything typed after the first line is recorded as prior context | — | questions in rounds, each with a recommended answer; on **your yes** to the read-back, the route and requirements → `triaged` | `sol#high` |
+| `/pd:diagnose <n>` | triage recorded a bug on a route that plans | `triaged`, `Nature: bug` | a repro tree on the base; a loop pdkit runs and counts; the bug minimized; hypotheses **you rank**, tested one at a time; the cause and whether a test can hold it → `diagnosis.md`. Fixes nothing. Not reproduced: a comment draft for you to post. A cause outside: an answer, not a plan | `sol#high`, diagnostician `opus#high` |
 | `/pd:plan <n>` | the route is standard — or an amendment adds tasks, or a session ended mid-plan | `triaged`; `planned`; a proposed amendment | scouts, `research.md`; the design in rounds, read back for **your yes**; `plan.md`, task files → `planned`; the critic's findings in rounds, revised until clean → **you approve** → `plan-approved` | `astra#xhigh`, critic `opus#xhigh` |
 | `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, each case red before green, a receipt each; the touched packages' suites; upstream's review of the whole branch and `pd-auditor` beside it, what they find fixed — the auditor's findings **you decide** → `implemented` | `sonnet#high` |
 | `/pd:validate <n>` | the code is written | `implemented` | evidence from the running app → `validated` | `terra#medium` |
 | `/pd:audit <n>` | validation is done | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec` → `audited` once nothing blocks | `opus#high` |
 | `/pd:slice <n>` | the audit is clean | `audited` | a verified slice graph → `sliced` → **you approve** → `slices-approved` | `opus#high` |
-| `/pd:preflight <n>` | before every push | the slice branch cut | twenty-six checks, in two passes → `preflight-green` | `flash#low` |
+| `/pd:preflight <n>` | before every push | the slice branch cut | twenty-seven checks, in two passes → `preflight-green` | `flash#low` |
 | `/pd:pr <n> [slice]` | preflight is green | `preflight-green` and a body | upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then push and pull request → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
 | `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered | `opus#high` |
@@ -222,6 +230,19 @@ pdkit issue fetch <n>                      # the issue, its whole body, the newe
 pdkit issue fetch <n> --full               # ... and every comment
 pdkit issue history <n>                    # what was tried before, and what reverted it
 pdkit packages --of <path>                 # which package and layer owns a file
+```
+
+**Diagnose a bug**
+
+```bash
+pdkit diagnosis start --issue <n>          # the repro tree, on the base, thrown away later
+pdkit diagnosis run --issue <n> --command "<loop>" --symptom "<text a red run prints>" --runs 10
+                                           # pdkit runs the loop and counts: red is a non-zero
+                                           # exit that carries the symptom; the first red run kept
+pdkit diagnosis record --issue <n> --outcome reproduced --values <f.json>
+                                           # or not-reproduced, out-of-repo → diagnosis.md
+pdkit diagnosis waive --issue <n> --reason "<why>"   # plan it without one: your call
+pdkit diagnosis show --issue <n>           # is one due, each loop, the outcome
 ```
 
 **While working**
@@ -368,7 +389,7 @@ spelled command is not a fix.
 
 ## What preflight will ask of you
 
-Twenty-six checks. Every one blocks except the three marked `warn`.
+Twenty-seven checks. Every one blocks except the three marked `warn`.
 
 | Check | | What satisfies it |
 |---|---|---|
@@ -394,6 +415,7 @@ Twenty-six checks. Every one blocks except the three marked `warn`.
 | `validation-evidence` | | every validation step has an artefact, or the body explains |
 | `ui-evidence` | | a pull request that changes a component shows it: an image or a video in `Screenshot / video of UI`, or `n/a` and why (a warning, for the self-review); never a placeholder or a screenshot promised for later. The first pass lists the components and the validation's screenshots |
 | `debug-leftovers` | `warn` | no `console.log`, `.only`, `.skip`, `@ts-ignore`, bare `any` in added lines |
+| `debug-tags` | | no `[DEBUG-xxxx]` tag in added lines: the diagnosis's instrumentation, never correct in a branch |
 | `maintainer-rules` | | added lines clear of the rules in upstream's `rules.md` that have no exception: `vi.spyOn` in a new test, `as unknown as`, `any`, `!`, `../` imports, `export function` in `packages/main`, a hardcoded product name or color — and of comments, which the plugin allows only where a rule asks for one (a new file's license header, extension-API JSDoc, the `eslint-disable` of an empty interface; `knowledge/maintainer-rules.md`). A rule with its own condition (a `vi.mock` factory) only warns, and upstream's review rules on it |
 | `self-review` | | upstream's review skill read this commit, this title and this body, and its verdict is not Rejected: no `issue:` open (`pdkit self-review record`). A `nit:` or a `question:` stays in the record and does not block |
 | `ci-blind-spots` | | build, packaging or platform behavior CI cannot judge is named in the body |
@@ -448,6 +470,8 @@ issues/<n>/
   state.json          the machine: state, route, who approved what. Only pdkit writes it
   issue.md            triage: the issue as read, what you knew going in, what you decided, the R-set
   archaeology.json    redo only: the previous attempt, what reverted it
+  diagnosis.json/.md  a bug's loops as pdkit ran them, and what the diagnosis found; .md is rendered
+  diagnosis/L1.md     each loop's first red run, kept whole
   research.md         what the scouts found
   plan.md             the plan, its file-ownership map and done-criteria
   plan-review.md      what the critic found, and what you decided on it

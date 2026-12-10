@@ -220,4 +220,4 @@ as the options, the one the model would take first recommended.
 - [§2 — A one-line fix](../../workflows/02-one-line-fix.md)
 - [§5 — Work that was already tried and reverted](../../workflows/05-tried-and-reverted.md)
 
-← [4 · Contracts of the key commands](README.md) · [Contents](../README.md) · [`/pd:plan`](plan.md) →
+← [4 · Contracts of the key commands](README.md) · [Contents](../README.md) · [`/pd:diagnose`](diagnose.md) →

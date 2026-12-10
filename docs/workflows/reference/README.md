@@ -14,7 +14,7 @@ rules for sessions. Each page stands on its own.
 | [Calibrating the thresholds](thresholds.md) | `pdkit stats` against the four configured numbers |
 | [One session per phase](sessions.md) | why a session per phase, which session and which model for every command, the turn budget |
 | [Measuring what a cycle costs](cost.md) | `pdkit cost`, cost units, and the caveats it prints |
-| [Decision points that stay yours](decision-points.md) | the eight places the plugin waits, and the three it refuses |
+| [Decision points that stay yours](decision-points.md) | the nine places the plugin waits, and the three it refuses |
 | [Revising what the plugin thinks it knows](knowledge.md) | `/pd:knowledge` and `pdkit knowledge check` |
 | [Where the state lives](state.md) | `$PDKIT_HOME`, `state.json` and the append-only journal |
 | [Where a session works](trees.md) | the fork and the issue trees, how the hook moves a session, the commands that refuse in the wrong tree, `pnpm install`, and what to do when something looks wrong |

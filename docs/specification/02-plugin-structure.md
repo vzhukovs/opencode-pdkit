@@ -18,8 +18,8 @@ opencode-pdkit/                      # repository root = plugin root = the npm p
 ├── bin/pdkit                        # +x, #!/usr/bin/env node
 ├── bin/pdkit.cmd                    # bin/pdkit for PowerShell and cmd.exe, which run no shebang
 ├── lib/                             # ESM, zero-dependency, stdlib only
-├── skills/                          # 20 orchestrating + 3 phrase-triggered
-├── agents/                          # 14, prefixed pd- (agent names are not namespaced)
+├── skills/                          # 21 orchestrating + 3 phrase-triggered
+├── agents/                          # 11, prefixed pd- (agent names are not namespaced)
 ├── templates/                       # the shape of every artefact
 ├── knowledge/                       # the constitution, shipped with the plugin
 ├── defaults/config.yaml             # section 9 defaults
@@ -47,7 +47,7 @@ a handful of modules that reach nothing beyond one another — the `LEAVES` of
 | `config.js` | three layers: `defaults/config.yaml` ← `$PDKIT_HOME/config.yaml` ← `<repo>/.pdkit.yaml` |
 | `yaml.js` | a reader for a deliberate subset of YAML (see [section 9](09-configuration.md#the-yaml-subset)) |
 | `state.js` | the [section 1](01-domain-model.md#the-state-machine) machine on disk; validates transitions; owns `state.json`, and is the facade that re-exports `state/` under the names callers know |
-| `state/` | `machine.js` (the machine as data: states, transitions, gate-eligible states, routes, the next step), `requirements.js` (what an amendment does to a requirement set, computed), `entry.js` (what a state asks for before it can be entered, as an ordered list of rules: the redo route's archaeology, preflight's record, an answer's capture, the reason for a re-cut or a rework); none writes a file, and only `entry.js` reads one, to ask whether evidence exists |
+| `state/` | `machine.js` (the machine as data: states, transitions, gate-eligible states, routes, the next step), `requirements.js` (what an amendment does to a requirement set, computed), `entry.js` (what a state asks for before it can be entered, as an ordered list of rules: the redo route's archaeology, a new bug's diagnosis, preflight's record, an answer's capture, the reason for a re-cut or a rework); none writes a file, and only `entry.js` reads one, to ask whether evidence exists |
 | `active.js` | which task is running **in which working tree**; one file per tree |
 | `ids.js` | R-IDs, task IDs, slice IDs; allocation and freeze |
 | `globs.js` | path matching for `Owns` (`**`, `*`, `?`), pure strings, no disk access |
@@ -55,6 +55,7 @@ a handful of modules that reach nothing beyond one another — the `LEAVES` of
 | `absence.js` | what a claim that something is absent looks like in prose, and whether it cites a location or a search; read by `plan check` and the `post-claim` hook |
 | `amendment.js` | reconciliation with amendments: what each one ended up as, and what an approved one changes in the requirement set, `plan.md` and the task files; writes through `state.js`, `render.js`, `journal.js`, prints nothing |
 | `archaeology.js` | facts about a previous attempt; owns `archaeology.json`; reaches no verdict |
+| `diagnosis.js` | a bug's diagnosis before its plan: whether one is due — a bug, never planned, on the standard, multi-slice or redo route, its nature read from `issue.md` — the loops pdkit ran in the repro tree and what each run did, counted from its own captures, and the outcome; appended to, never rewritten; owns `diagnosis.json`. A leaf, so the entry rule and the next step read it; `pdkit diagnosis` captures the runs and renders `diagnosis.md` |
 | `attempts.js` | how many times a task has been tried; **derived** from the journal, never stored |
 | `audit.js` | facts for `pd-auditor`, including every file changed outside every `Owns`; no verdict |
 | `audit-answer.js` | the auditor's answer on record: `audit.md`, written as `pd-auditor` returned it under a header naming the commit it read, an earlier one kept as `audit.r<k>.md`; read back for that commit and the count of its findings, so `/pd:audit` reads the branch again only when it moved |
@@ -66,7 +67,7 @@ a handful of modules that reach nothing beyond one another — the `LEAVES` of
 | `slice.js` | the slice graph: read and save, recording a proposal and a pull request; owns `slices.json`, and is the facade that re-exports `slice/` under the names callers know |
 | `slice/` | `graph.js` (the graph model: topological sort, chains and dependents, the diff a slice is and its digest, the refs it is built on — a leaf the others import directly), `draft.js` (facts for a proposal, the draft, the rules a proposal is held to), `verify.js` (standalone verification in a scratch worktree), `materialize.js` (branches from slices, cascade, joining), `format.js` (rendering); none names `slices.json` — reading and saving the graph, and `verifyBranch`, which does both, are handed over by `slice.js` |
 | `contracts.js` | which IPC channels a file's changed lines belong to; facts for `slice set`, no verdict |
-| `worktree.js` | creates, lists, removes trees and prepares the verification tree |
+| `worktree.js` | creates, lists, removes trees and prepares the verification tree; names it and the repro tree a bug is diagnosed in |
 | `pr.js` | pull requests as entities; CI verdicts; the merge rollup; the latest run of upstream's review skill somebody posted on one, and the commit it was about; the commits a reply names that the head does not contain; the decisions of each review round, as the person took them; owns `prs.json` |
 | `publishing.js` | where a pull request is opened: the base it opens against, checked against upstream before the push; the opening through the gate; its record in `prs.json` and the move to `pr-open`, in that order; called by `pr create` and `publish`, owns no file |
 | `threads.js` | facts about review threads: bot or human, thread → file → slice → task → R-ID, and whether an automated review's finding is still owed an answer; no verdict |
@@ -193,6 +194,8 @@ $PDKIT_HOME/                     # default: ~/.pdkit/podman-desktop
 │   ├── preflight.json           # every run, both passes; what `preflight-green` is earned from
 │   ├── issue.md                 # issue snapshot + prior context + verdict + R-set
 │   ├── archaeology.json / .md   # facts about a previous attempt, and their reading
+│   ├── diagnosis.json / .md     # a bug's loops, as pdkit ran them, and what the diagnosis found; .md is rendered
+│   ├── diagnosis/L1.md …        # each loop's run kept whole, receipt format
 │   ├── research.md              # triage's and the plan's scouts' map, file:line only
 │   ├── plan.md                  # the plan; R-IDs are frozen here
 │   ├── plan-review.md           # latest round; earlier ones in plan-review.r<k>.md

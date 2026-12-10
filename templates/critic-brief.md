@@ -36,6 +36,7 @@
 - Tasks: {{tasksPath}}
 - Research: {{researchPath}}
 - Issue: {{issuePath}}
+- Diagnosis: {{diagnosisPath}}
 - Worktree: {{worktree}}
 - Base commit: {{base}}
 - Upstream's review rules: {{rules}}

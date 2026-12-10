@@ -389,6 +389,9 @@ describe('brief', () => {
     assert.match(result.ok ? result.text : '', /- Plan: `[^`]+plan\.md`\n/);
     assert.match(result.ok ? result.text : '', /- Tasks: `[^`]+tasks` — 0 task file\(s\)\n/);
     assert.match(result.ok ? result.text : '', /- Research: `[^`]+research\.md` — absent\n/);
+    // Only a bug has one: the brief says it is absent rather than leave the
+    // critic to look for it.
+    assert.match(result.ok ? result.text : '', /- Diagnosis: `[^`]+diagnosis\.md` — absent\n/);
     assert.match(result.ok ? result.text : '', /- Worktree: none — not inside a git repository\n/);
   });
 

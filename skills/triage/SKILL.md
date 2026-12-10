@@ -142,6 +142,10 @@ then, for that fact.
 ## 3. Classify
 
 **Nature:** bug, feature, enhancement, tech-debt, dep-bump, docs.
+A `bug` on a route that plans — standard, multi-slice, redo — is reproduced
+before it is planned, by `/pd:diagnose`; the `Nature:` line of `issue.md` is
+what says so, and `pdkit state <n> --to planned` reads it there. Record what
+the issue is, not the nature that skips a step.
 
 **Size:** `trivial` only when all of these hold — estimated diff ≤ 20 lines,
 ≤ 3 files, nothing under `packages/extension-api`, no schema change, no new
@@ -207,7 +211,9 @@ and the gate refuses it anyway.
 what changes is where it ends: the state `answered`, and a findings artefact
 instead of a diff. Do not decide this at triage: a report can read as a plain
 bug while the version skew behind it only appears once someone has built the
-machine and run the pull. Section 5b is where that lands.
+machine and run the pull — which is what `/pd:diagnose` does, and its
+`out-of-repo` outcome goes on to the same section. Section 5b is where that
+lands.
 
 ## 5b. When the answer turns out not to be a diff
 
@@ -428,10 +434,13 @@ person's own word, and the new triage does not ask it again.
 
 ## Next
 
-`/pd:plan <issue>` — or `/pd:quickfix <issue>` when the route is `quickfix`.
+`/pd:plan <issue>` — or `/pd:quickfix <issue>` when the route is `quickfix`,
+and `/pd:diagnose <issue>` first when the issue is a bug on any other route.
 The route decides which, and taking a quickfix into planning is what `escalate`
-exists to undo. What the person decided is under `## Decisions`, and the plan
-does not ask it again.
+exists to undo. A bug is reproduced on the base before anyone plans its fix:
+`pdkit state <issue> --to planned` refuses one with no diagnosis on record, and
+names the command. What the person decided is under `## Decisions`, and
+neither the diagnosis nor the plan asks it again.
 
 **In a new session.** Close this one first. Context is re-read whole on every
 call, so the duplicates weighed here, the files located and the issue thread

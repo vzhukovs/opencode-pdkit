@@ -32,6 +32,10 @@ Two things are easy to get wrong here, and both were found on a live issue:
 Carry the regression into the requirements alongside the original ask. A redo that
 satisfies only the original one lands and is reverted for the same reason.
 
+A redo of a bug is diagnosed before it is planned, as on the standard route:
+`/pd:diagnose 12775` reproduces it on the base, where the revert left the code,
+and the archaeology tells it what the last attempt measured, if anything.
+
 ## Sessions and models
 
 Where each step runs and on which model — the columns are explained in
@@ -44,6 +48,9 @@ What you type, session by session — `/clear` starts the next one:
 pdkit issue history 12775
 
 /clear
+/pd:diagnose 12775                  a bug only
+
+/clear
 /pd:plan 12775
 ```
 
@@ -51,7 +58,8 @@ pdkit issue history 12775
 |---|---|---|---|
 | `/pd:triage 12775` | **new** · main checkout | `sol#high` | `pd-archaeologist` · `sol#high`, `pd-scout` · `sonnet#high` |
 | `pdkit issue history 12775` | **terminal**, or the triage session | — | — |
-| next: `/pd:plan 12775` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh` |
+| next, for a bug: `/pd:diagnose 12775` | **new** · main checkout; the work happens in `repro-DESKTOP-12775` | `sol#high` | `pd-diagnostician` · `opus#high` |
+| then: `/pd:plan 12775` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh` |
 
 ---
 

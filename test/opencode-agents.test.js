@@ -55,6 +55,7 @@ const EXPECTED = {
   'pd-archaeologist': { model: { providerID: 'openai', id: 'gpt-6.1-sol', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-auditor': { model: { providerID: 'openai', id: 'gpt-6.1-sol', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-conflict-analyst': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
+  'pd-diagnostician': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: ['read', 'edit', 'grep', 'glob', 'shell'] },
   'pd-implementer': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: ['read', 'edit', 'grep', 'glob', 'shell'] },
   'pd-plan-critic': { model: { providerID: 'claude-agent', id: 'opus', variant: 'xhigh' }, actions: READS },
   'pd-scout': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: [...READS, 'shell'] },
@@ -475,7 +476,7 @@ describe('the transform', () => {
 
     for (const transform of transforms) transform(host);
 
-    assert.equal(host.agents.size, 9);
+    assert.equal(host.agents.size, 10);
     assert.deepEqual(lines, ['cannot register the agent pd-scout: no scouts today']);
   });
 });
@@ -520,7 +521,7 @@ describe('tools and permissions', () => {
     const { agents } = await register();
     const { agents: files } = await readAgents(ROOT);
 
-    assert.equal(files.length, 10);
+    assert.equal(files.length, 11);
     for (const file of files) {
       assert.deepEqual(agents.get(file.id).permissions, permissionsFor(file.tools, [ROOT, resolveHome()]).rules, file.id);
     }
@@ -558,13 +559,17 @@ describe("Open Code's own tools an action shows besides Claude Code's", () => {
   });
 
   // The thread resolver drafts replies and no longer writes code: the
-  // implementer is the one agent left with Write or Edit.
-  test('are taken from the requests of the agents with Write or Edit: the implementer', async () => {
+  // implementer writes the fix, and the diagnostician its loop and probes in
+  // the repro tree. They are the agents with Write or Edit.
+  test('are taken from the requests of the agents with Write or Edit: the diagnostician and the implementer', async () => {
     const { report } = await register();
 
     assert.deepEqual(
       report.agents.filter((agent) => agent.hidden.length > 0).map((agent) => [agent.id, agent.hidden]),
-      [['pd-implementer', ['opencode_worktree_remove']]],
+      [
+        ['pd-diagnostician', ['opencode_worktree_remove']],
+        ['pd-implementer', ['opencode_worktree_remove']],
+      ],
     );
   });
 
@@ -618,7 +623,7 @@ describe("Open Code's own tools an action shows besides Claude Code's", () => {
     assert.deepEqual(order, ['session.hook context', 'agent.transform']);
     assert.equal(agents.size, Object.keys(EXPECTED).length);
     assert.deepEqual(lines, [
-      'cannot register its hiding of tools (unknown session hook: compaction; unknown session hook: generate); pd-implementer may be offered opencode_worktree_remove, which Claude Code did not give them',
+      'cannot register its hiding of tools (unknown session hook: compaction; unknown session hook: generate); pd-diagnostician, pd-implementer may be offered opencode_worktree_remove, which Claude Code did not give them',
     ]);
   });
 

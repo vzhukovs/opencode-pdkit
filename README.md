@@ -224,10 +224,10 @@ OpenAI and DeepSeek:
 | Default | Commands | Agents |
 |---|---|---|
 | `openai/gpt-6-astra#xhigh` | `pd:plan` | — |
-| `openai/gpt-6.1-sol#high` | `pd:triage` | `pd-archaeologist`, `pd-auditor` |
+| `openai/gpt-6.1-sol#high` | `pd:triage`, `pd:diagnose` | `pd-archaeologist`, `pd-auditor` |
 | `openai/gpt-6.1-terra#medium` | `pd:validate` | `pd-validator` |
 | `claude-agent/opus#xhigh` | — | `pd-plan-critic` |
-| `claude-agent/opus#high` | `pd:pr-sync`, `pd:review-pr`, `pd:audit`, `pd:slice`, `pd:resume` | `pd-conflict-analyst`, `pd-slicer`, `pd-upstream-review` |
+| `claude-agent/opus#high` | `pd:pr-sync`, `pd:review-pr`, `pd:audit`, `pd:slice`, `pd:resume` | `pd-conflict-analyst`, `pd-diagnostician`, `pd-slicer`, `pd-upstream-review` |
 | `claude-agent/opus#medium` | `pd:knowledge` | — |
 | `claude-agent/sonnet#high` | `pd:exec`, `pd:quickfix` | `pd-implementer`, `pd-scout`, `pd-thread-resolver` |
 | `claude-agent/sonnet#medium` | `pd:pr` | — |
@@ -281,7 +281,7 @@ model against the ones Open Code can use before it switches to it, and refuses t
 start on one it cannot use, saying which model and where it came from; the
 session stays on its model. An agent on such a model fails when it is called.
 `opencode models` lists what your providers offer, and the `models` line of
-`pdkit doctor` lists all 31 agents and commands with the model each one runs on,
+`pdkit doctor` lists all 32 agents and commands with the model each one runs on,
 where that came from, and whether Open Code can use it — and every key it
 dropped. To try another model on one phase or one agent, and go back:
 [Trying another model](docs/configuration/05-models.md#trying-another-model).
@@ -304,6 +304,7 @@ All orchestrating skills are manual only — nothing starts on its own.
 | `/pd:editor [<issue>]` | open the issue's worktree in the IDE set as `editor.path`; without a number, the issue of the current branch |
 | `/pd:open home\|issue\|tree [<issue>]` | open `$PDKIT_HOME`, the issue's directory in it, or its worktree in the file manager |
 | `/pd:triage [<issue>]` | classify the issue, then settle its requirements and route with you, in rounds of questions, each with the answer it recommends; facts it looks up itself, and it writes nothing before you confirm what it read back. Anything typed after the first line is kept as prior context — related work, an approach to repeat, a trap to avoid. Without a number: shortlist the backlog by what can actually be started |
+| `/pd:diagnose <issue>` | a bug, before it is planned: a loop that goes red on the reporter's symptom, run by pdkit in a throwaway tree on the base and counted; the bug reproduced and minimized; three to five hypotheses you rank before any is tested, tested one variable at a time; and whether a test can hold the fix. Fixes nothing. A bug that is not reproduced ends in a draft comment for you to post; a cause outside the repository, in an answer |
 | `/pd:plan <issue>` | scout the code, settle the design with you in rounds — the seams it is tested at and the pull requests it becomes among the questions — then write a plan with executable done-criteria, have a critic review it cold on another model, and put each finding to you as a question, until the plan is ready for your approval. Also reviews an amendment that adds tasks, before you approve it |
 | `/pd:exec <issue> [task]` | implement, one task per worker, each test seen red before the code that turns it green, receipts required; then the whole branch read on two axes — upstream's review and `pd-auditor` against the plan, whose findings you decide — and fixed here until nothing blocks. Every change to the code is made here |
 | `/pd:validate <issue>` | drive the built app, collect evidence, propose an e2e test |
@@ -460,6 +461,10 @@ Not run in Open Code, or not on a real model:
 - **Windows, beyond CI.** On a Windows 11 machine, on a scripted model, the
   plugin loaded, `pdkit` ran from PowerShell, cmd.exe and Git Bash, and the gate
   refused what it must. No issue has been worked on Windows.
+- **The diagnosis of a bug.** `/pd:diagnose` and `pd-diagnostician` are newer
+  than every run above. `pdkit diagnosis`, the rule that holds a new bug in
+  `triaged` without an outcome, and a loop pdkit runs and counts in a fixture
+  repository have run in the test suite; the phase has not run on any model.
 - **Upstream's review skill in the loop.** The runs above used the plugin's own
   four review axes, which `pd-upstream-review` has since replaced. The review
   loop at the end of `/pd:exec` and in `/pd:quickfix`, the audit that only
@@ -508,12 +513,13 @@ lib/               its implementation: state machine, slicing, gates, preflight,
                    validation, reviews of other people's pull requests
 lib/hooks/         the hook rules; events.js is the one list of hook events,
                    with the module each one runs
-skills/            23 skills — the workflow surface, each a /pd: command
-agents/            10 agents — scouts, implementers, auditors, upstream's review
+skills/            24 skills — the workflow surface, each a /pd: command
+agents/            11 agents — scouts, a diagnostician, implementers, auditors,
+                   upstream's review
 knowledge/         upstream constitution, the plugin's rules on top of upstream's
                    review, package map, known traps
 templates/         issue, plan, task, receipt, validation, slices, PR body, amendment,
-                   deferral, blocker, findings, archaeology, review report
+                   deferral, blocker, findings, archaeology, diagnosis, review report
 defaults/          the shipped configuration, which your config.yaml overrides
 scripts/           CI checks against a real Open Code: the plugin loads, the
                    receipt gate holds. Not shipped

@@ -5,6 +5,8 @@
 ```
 /pd:triage 12345      → questions in rounds; the route and
                         requirements you agree                   [you confirm]
+/pd:diagnose 12345    → the bug reproduced on the base: a loop pdkit
+                        counts, minimized, the cause found       [you rank the hypotheses]
 /pd:plan 12345        → the design in rounds, the plan, its critic's
                         rounds; each finding yours to decide     [you approve]
 /pd:exec 12345        → implementation, one task per worker, red before
@@ -66,6 +68,32 @@ a draft comment. Questions of how to build the change are left for
 be written, and writes it only on your yes. What you decided is under
 `## Decisions`, and `/pd:plan` does not ask it again.
 
+**Then the bug is reproduced, before anyone plans its fix.** A plan designed
+from the scouts' map is designed around a cause nobody has seen, and in the
+plugin's own record most of the bugs planned that way had the plan rebuilt once
+the cause was measured. `/pd:diagnose` creates a throwaway tree,
+`repro-DESKTOP-12345`, on the base, and `pd-diagnostician` builds a loop there:
+one command that goes red on the reporter's exact symptom. pdkit runs it and
+counts — `pdkit diagnosis run`, a run red when it exits non-zero and its output
+carries the symptom, k of N — so the reproduction is a run pdkit saw, not a
+sentence. The scenario is cut down until every part of it is load-bearing; the
+diagnostician drafts three to five hypotheses, each with the change that would
+make the bug disappear, and you rank them, rule one out or add one, in a single
+round, before any is tested. They are tested one variable at a time, the logs
+tagged `[DEBUG-xxxx]` and left in the throwaway tree, until one is confirmed at
+`file:line`; the last answer is whether a test can hold the fix at a correct
+seam. Nothing is fixed here. `diagnosis.md` is what `/pd:plan` reads as fact,
+and `pdkit state 12345 --to planned` refuses a bug with no diagnosis on record —
+reproduced, not reproduced, a cause outside the repository, or your waiver,
+`pdkit diagnosis waive --issue 12345 --reason "<why>"`.
+
+A bug that cannot be reproduced here — another platform, hardware, the
+reporter's data — ends in a draft comment to the reporter, "What we've
+established so far" and "What we still need from you", for you to post in your
+own words, and the plan carries the cause as a hypothesis, which the pull
+request says. A cause outside the repository ends in an answer rather than a
+plan ([6 · An issue that ends in an answer](06-ends-in-an-answer.md)).
+
 **Then the plan asks how.** `/pd:plan` sends its scouts, then puts to you, in
 the same rounds, what they leave open about how to build the change: where the
 logic lives, what is reused, the seams the change is tested at, and how it is
@@ -87,6 +115,9 @@ What you type, session by session — `/clear` starts the next one:
 cd <fork> && opencode               the fork, on main
 
 /pd:triage 12345
+
+/clear
+/pd:diagnose 12345                  pd-diagnostician works in repro-DESKTOP-12345
 
 /clear
 /pd:plan 12345                      the critic runs inside it
@@ -116,6 +147,7 @@ pdkit state 12345 --to slices-approved   your approval
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `/pd:triage 12345` | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
+| `/pd:diagnose 12345` | **new** · main checkout; the work happens in `repro-DESKTOP-12345` | `sol#high` | `pd-diagnostician` · `opus#high`, a phase at a time: the loop, the minimized repro, the hypotheses, their tests, the seam |
 | `/pd:plan 12345` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh`, for each round of the plan's review |
 | approve: `pdkit ids freeze`, `pdkit state --to plan-approved` | the plan session, or **terminal** | — | — |
 | `/pd:exec 12345` | **new** · main checkout, then the skill moves it into `DESKTOP-12345` | `sonnet#high` | `pd-implementer` · `sonnet#high`, one per task and one per finding to fix; `pd-upstream-review` · `opus#high` and `pd-auditor` · `sol#high`, dispatched together, for the review of the branch on its two axes |
@@ -134,6 +166,6 @@ carry over into the implementation.
 
 ---
 
-**The design** — [`/pd:plan`](../specification/04-contracts/plan.md), [the critic's round](../specification/04-contracts/plan-review.md)
+**The design** — [`/pd:diagnose`](../specification/04-contracts/diagnose.md), [`/pd:plan`](../specification/04-contracts/plan.md), [the critic's round](../specification/04-contracts/plan-review.md)
 
 ← [0 · Picking what to work on](00-picking-what-to-work-on.md) · [Contents](README.md) · [2 · A one-line fix](02-one-line-fix.md) →
