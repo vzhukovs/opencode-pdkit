@@ -291,6 +291,15 @@ and their links go into the repository they were released from.
     before and after, and its policy on AI-assisted contributions asks for
     pull request text in the contributor's own words — the plugin knew
     neither.
+- **`pdkit task red` keeps what each task's tests showed red.** `/pd:exec`,
+  and `/pd:pr-sync` for a fix, keep the `red:` lines of the implementer's
+  report in `red.json`, with the task and the commit of its tree; `pdkit task
+  red --issue <n>` lists them. `/pd:pr` quotes one in the proof its steps
+  start with — the test, and how to see it fail without the change — and
+  claims no failure where none was kept.
+  - Why: the report was the one place the failure was written, and it ended
+    with the session that read it. `/pd:pr`, in a session of its own, could
+    name the test, and only assert that it had once failed.
 
 ### Removed
 

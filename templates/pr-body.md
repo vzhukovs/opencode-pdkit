@@ -87,7 +87,9 @@
      small change does not make a reviewer better at guessing.
 
      The proof first: step one is the test that shows the change works — the
-     command, and what it checks. Then one command for the specs this pull
+     command, and what it checks; for a fix, how to see it fail without the
+     change, with the failure execution kept for it (`pdkit task red`), and no
+     failure claimed where none was kept. Then one command for the specs this pull
      request touches rather than a step per spec, naming a case only where the
      diff does not make it plain. Then the application: what to open, what to
      do, what should come back, and the cleanup afterwards. Not the typecheck,

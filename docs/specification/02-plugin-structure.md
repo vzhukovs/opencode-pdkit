@@ -58,6 +58,7 @@ a handful of modules that reach nothing beyond one another — the `LEAVES` of
 | `attempts.js` | how many times a task has been tried; **derived** from the journal, never stored |
 | `audit.js` | facts for `pd-auditor`, including every file changed outside every `Owns`; no verdict |
 | `audit-answer.js` | the auditor's answer on record: `audit.md`, written as `pd-auditor` returned it under a header naming the commit it read, an earlier one kept as `audit.r<k>.md`; read back for that commit and the count of its findings, so `/pd:audit` reads the branch again only when it moved |
+| `red.js` | what a task's tests showed red before its code: the `red:` lines of the implementer's report, kept by the session that read it with the task and the commit of its tree, and read back for the proof a pull request body starts with. What the implementer said it saw, not a capture; appended to, never rewritten; owns `red.json` |
 | `backlog.js` | facts about a set of candidate issues; produces an order, not a choice |
 | `repo.js` | package map from `pnpm-workspace.yaml`, git primitives — among them the lines of a file a diff wrote, which a review's finding is placed against |
 | `scripts.js` | which of the repository's scripts a diff needs (scoped tests, the whole typecheck) and the command that runs one; shared by `slice verify`, validation and preflight |
@@ -199,6 +200,7 @@ $PDKIT_HOME/                     # default: ~/.pdkit/podman-desktop
 │   ├── probe.json               # each task's Done when, run on the base before any code
 │   ├── tasks/T1.md …            # a task: Owns, Done when, Context, Tests, Steps, Notes
 │   ├── receipts/T1.md …         # real command output
+│   ├── red.json                 # each task's red: lines, as its report wrote them; the PR body quotes one
 │   ├── stops/T1-1.md …          # why a task stopped on the plan; input to the amendment
 │   ├── validation.json / .md    # steps, evidence, e2e run series; .md is rendered
 │   ├── validation/V1.md …       # raw run output, receipt format

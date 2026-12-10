@@ -377,7 +377,9 @@ or into nothing at all.
       `/pd:exec` reads one: a fail on its lines sends the group back to a
       fresh implementer; each case a fix adds has its `red:` or `added test:`
       line; each `deviated:` line is said to the person.
-   5. Commit, as below. Then `pdkit task stop`.
+   5. Commit, as below. Then the report's `red:` lines kept with `pdkit task
+      red --issue <n> --task T<k> --line "<…>"`, as `/pd:exec` keeps them, and
+      `pdkit task stop`.
 
    A fix that turns out to need a file the row did not name, an approach other
    than the one decided, or a change to what the plan decided is a stop, not a

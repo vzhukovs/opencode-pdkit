@@ -139,7 +139,11 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    - `Steps to check`: at least three numbered steps, each with an expected
      result. Preflight enforces this, including on quickfix. **The proof
      first**: step one is the test that shows the change works — its command,
-     and what it checks. Then one command for the specs the pull request
+     and what it checks. For a fix it also says how to see the test fail
+     without the change — what to undo, and what comes back — quoting a
+     failure `pdkit task red --issue <n>` lists for a task whose files this
+     pull request carries; with none kept for it, the step names the test and
+     claims no failure. Then one command for the specs the pull request
      touches rather than a step per spec, then the application. Not the
      typecheck, the lint or the formatter: CI runs them on every push. **This
      is the section to be generous with**: commands to paste, fixtures to

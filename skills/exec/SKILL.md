@@ -162,8 +162,12 @@ finding about the plan, like any other.
    worker.
 6. Commit: conventional subject, one `Signed-off-by`. Squash with
    `git reset --soft <base> && git commit`, never `rebase -i`.
-7. `pdkit task stop`, then `pdkit task list --issue <n>` to the person: what is
-   done now, and what runs next.
+7. Keep the report's `red:` lines: `pdkit task red --issue <n> --task <T>
+   --line "<case> — <failure>"`, a `--line` for each, as the report wrote
+   them. They are the one record of what the tests showed before the code,
+   and `/pd:pr`, in a session of its own, starts the body's steps from one.
+   Then `pdkit task stop`, then `pdkit task list --issue <n>` to the person:
+   what is done now, and what runs next.
 
 Tasks that share no files and that `task list` shows ready together may run in
 parallel: wait for the reports of all the workers started together, then take
@@ -490,7 +494,9 @@ each line, and it is fixed as a finding is, below.
    4. `pdkit preflight <n> --only maintainer-rules`, read as step 5 of "Per
       task".
    5. Commit: a conventional subject that says what changed, typed by what
-      the commit changes, one `Signed-off-by`. Then `pdkit task stop`.
+      the commit changes, one `Signed-off-by`. Then the report's `red:` lines
+      kept with `pdkit task red`, as in step 7 of "Per task", and `pdkit task
+      stop`.
 
    **The plan decided what; a finding may change how.** A finding is fixed in
    the task that owns its file even where a step of that task sketched the
