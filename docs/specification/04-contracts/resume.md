@@ -23,7 +23,9 @@
    receipt does. When a conflict was resolved in code, or drift touched lines
    the plan cites, `pd-auditor` reads the rebased branch against the plan, and
    the person decides its findings in one round.
-5. Hand off to `/pd:pr-sync` for accumulated threads.
+5. Hand off to `/pd:pr-sync` for accumulated threads and the push. `pdkit next`
+   names it with the pull request while a branch no longer stands where its
+   pull request does — of several, the first in the slice graph's merge order.
 
 **Each slice has its own branch point.** It is the `merge-base` of the slice's
 branch with its base, and for a stacked slice the base is the predecessor's

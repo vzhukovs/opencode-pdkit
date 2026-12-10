@@ -11,7 +11,12 @@
 ```
 
 `/pd:resume` pushes nothing. The rebased branch reaches its pull request in
-`/pd:pr-sync`, after `pdkit pr diff` has shown what the push changes.
+`/pd:pr-sync`, after `pdkit pr diff` has shown what the push changes. No state
+moves, and from `pr-open` `pdkit next 12345` names `/pd:pr-sync` with the pull
+request while its branch no longer stands where the pull request does — the
+branch's commit and the pull request's, as `pdkit publish` pushed it or
+`pdkit pr refresh` last read it. Of a stack, the first in merge order, then
+the next once that one is pushed.
 
 `pdkit drift 12345` measures each slice from **its own** branch point, and says
 separately which upstream commits touched lines the plan cites. A commit in the

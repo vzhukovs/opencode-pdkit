@@ -26,6 +26,13 @@ and their links go into the repository they were released from.
 - **And the retro.** `/pd:retro` defaults to `claude-agent/opus#medium`, as
   `/pd:knowledge` does; a map without Anthropic needs a `pd:retro` entry. It
   writes nothing an issue in progress reads, and moves no state.
+- **Refresh each open pull request once.** `pdkit next` now compares an open
+  pull request's local branch with the head on record for it (below), and a
+  pull request pushed before this version has on record only what the last
+  `pdkit pr refresh` read, which may come before that push: the line then
+  names `/pd:pr-sync` for a branch that waits on nothing. One refreshed before
+  the head was kept has none, and the line says so. `pdkit pr refresh <k>`
+  settles both.
 
 ### Added
 
@@ -590,6 +597,25 @@ and their links go into the repository they were released from.
   that command's model, a cheap one by default, and `/pd:pr`'s preflight
   after its squash takes their pass on the same tree. Its
   `--only maintainer-rules` before the review is unchanged.
+- **After `/pd:resume`, `pdkit next` named the dashboard, not the push.**
+  `/pd:resume` rebases an open pull request's branch and pushes nothing: the
+  branch reaches its pull request in `/pd:pr-sync`'s publish step, and the
+  issue stays `pr-open`, where `pdkit next` named `/pd:pr-status` while the
+  skill named `/pd:pr-sync`. `pdkit next` and `pdkit state` now read where
+  each open pull request's local branch stands beside the commit the pull
+  request stands on as recorded, and name `/pd:pr-sync <k>` with both commits
+  when they differ — a rebase, or a branch behind its pull request after
+  somebody else's push; of several, the first in the slice graph's merge
+  order, and the others after it. A maintainer's rejection on the head and a
+  round under way still come first. Where the branch cannot be read — outside
+  a checkout of the fork — or no head of the pull request is on record, the
+  line names `/pd:pr-status` and says which. The session-start summary does
+  not read it yet.
+- **`pdkit publish` keeps the commit it pushed** in `prs.json`, as where the
+  pull request stands until the next `pdkit pr refresh`. Only a refresh
+  recorded a head, so after `/pd:pr-sync`'s push the record held the head the
+  push replaced — and a maintainer's rejection on that head was still named
+  after the push that answered it.
 
 ## [0.18.0] - 2026-11-30
 

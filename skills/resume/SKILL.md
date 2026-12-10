@@ -195,8 +195,12 @@ instead of the requirement that was.
 5. **Hand over to `/pd:pr-sync <k>`.** Nothing is pushed from here. The
    rebased branch reaches its pull request in `/pd:pr-sync` step 9, after
    `pdkit pr diff` has shown what the push changes, together with whatever
-   accumulated in review while the branch sat. `pdkit pr list --issue <n>`
-   gives `<k>`.
+   accumulated in review while the branch sat. When the rebase moved a
+   branch, `pdkit next <n>` gives `<k>`: it names `/pd:pr-sync` with the pull
+   request whose branch no longer stands where the pull request does, and
+   both commits — of a stack, the first in merge order, then the next once
+   that one is pushed. When it moved none, nothing waits for a push, and
+   `pdkit pr list --issue <n>` gives `<k>` for what accumulated in review.
 
 ## When the phase went somewhere it should not
 

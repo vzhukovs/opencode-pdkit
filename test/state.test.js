@@ -1128,6 +1128,114 @@ describe('a review round has a state of its own', () => {
   });
 });
 
+// /pd:resume rebases an open pull request's branch and pushes nothing: the
+// rebased branch reaches its pull request in /pd:pr-sync's publish step, and
+// the issue is `pr-open` the whole time. Read from the state alone, the line
+// named /pd:pr-status, the dashboard, while the skill names /pd:pr-sync, so a
+// branch waiting for its push was invisible to the session after it.
+// lib/next-context.js hands in each open pull request's local branch beside
+// the head prs.json last recorded for it, in merge order.
+describe('a branch that no longer stands where its pull request does', () => {
+  const record = (state) => ({ issue: 77, state, route: 'standard', history: [] });
+  const BRANCH = 'DESKTOP-77/fix-label';
+  const HEAD = 'a'.repeat(40);
+  const TIP = 'b'.repeat(40);
+  /** One open pull request and its branch, moved unless told otherwise. */
+  const branch = (over = {}) => ({ number: 2871, branch: BRANCH, head: HEAD, at: '2026-12-01T10:00:00.000Z', source: 'read', tip: TIP, moved: true, ...over });
+  const MOVED = `/pd:pr-sync 2871 — ${BRANCH} no longer stands where #2871 does: bbbbbbbb here, aaaaaaaa on the pull request as read from GitHub 2026-12-01 10:00`;
+
+  /** The line, held to name the skill nextSkill names, as a caller prepares the phase from either. */
+  const step = (state, context) => {
+    const line = nextStep(/** @type {any} */ (record(state)), context);
+    assert.equal(line?.match(/^\/pd:([a-z-]+)/)?.[1], nextSkill(/** @type {any} */ (record(state)), context), `nextStep says ${line}`);
+    return line;
+  };
+
+  test('from pr-open, /pd:pr-sync with the pull request and both commits', () => {
+    assert.equal(step('pr-open', { branches: [branch()] }), MOVED);
+  });
+
+  // `pdkit publish` keeps the commit it pushed, and the line says which of
+  // the two the pull request's commit comes from.
+  test('a head publish pushed is named as pushed', () => {
+    assert.equal(
+      step('pr-open', { branches: [branch({ source: 'pushed' })] }),
+      `/pd:pr-sync 2871 — ${BRANCH} no longer stands where #2871 does: bbbbbbbb here, aaaaaaaa on the pull request as pushed 2026-12-01 10:00`,
+    );
+  });
+
+  test('a branch where its pull request stands is not a case: /pd:pr-status, as before', () => {
+    assert.equal(step('pr-open', { branches: [branch({ tip: HEAD, moved: false })] }), '/pd:pr-status');
+    assert.equal(step('pr-open', { branches: [] }), '/pd:pr-status');
+    assert.equal(step('pr-open', {}), '/pd:pr-status');
+  });
+
+  // A skip is never a pass: the bare line would claim every branch was read.
+  test('a branch git did not answer for is said, and the step stays the dashboard', () => {
+    assert.equal(
+      step('pr-open', { branches: [branch({ tip: null, moved: false })] }),
+      `/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: ${BRANCH} was not read here`,
+    );
+    assert.equal(
+      step('pr-open', { branches: [branch({ tip: null, moved: false }), branch({ number: 2872, branch: 'DESKTOP-77/2-second', tip: null, moved: false })] }),
+      `/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: ${BRANCH} and DESKTOP-77/2-second were not read here`,
+    );
+  });
+
+  test('a pull request with no head on record is said, with the command that reads one', () => {
+    assert.equal(
+      step('pr-open', { branches: [branch({ head: null, at: null, source: null, moved: false })] }),
+      '/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: #2871 has no head on record (pdkit pr refresh 2871)',
+    );
+    assert.equal(
+      step('pr-open', { branches: [branch({ tip: null, moved: false }), branch({ number: 2872, head: null, at: null, source: null, moved: false })] }),
+      `/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: ${BRANCH} was not read here; #2872 has no head on record (pdkit pr refresh 2872)`,
+    );
+  });
+
+  // A stack /pd:resume rebased: the first in merge order is pushed first, and
+  // the line says which come after it. The order is the one handed in.
+  test('of several that moved, the first is named and the rest follow it', () => {
+    const first = branch({ number: 2873, branch: 'DESKTOP-77/1-first' });
+    const second = branch({ number: 2871, branch: 'DESKTOP-77/2-second' });
+    const third = branch({ number: 2872, branch: 'DESKTOP-77/3-third' });
+    const prefix = '/pd:pr-sync 2873 — DESKTOP-77/1-first no longer stands where #2873 does: bbbbbbbb here, aaaaaaaa on the pull request as read from GitHub 2026-12-01 10:00';
+
+    assert.equal(step('pr-open', { branches: [first, second] }), `${prefix}; then #2871, whose branch has moved too`);
+    assert.equal(step('pr-open', { branches: [first, second, third] }), `${prefix}; then #2871 and #2872, whose branches have moved too`);
+    assert.equal(step('pr-open', { branches: [branch({ tip: null, moved: false }), first, branch({ number: 2874, tip: HEAD, moved: false })] }), prefix);
+  });
+
+  // A maintainer's rejection on the head is a review round, and the push of
+  // that round carries the rebase with it.
+  test("a maintainer's posted rejection on the head still comes first", () => {
+    const agentReview = { number: 2872, verdictText: '❌ Rejected — 1 blocker(s)', blockers: 1, commit: 'c'.repeat(40), author: 'maintainer1' };
+    assert.match(step('pr-open', { agentReview, branches: [branch()] }) ?? '', /^\/pd:pr-sync 2872 — upstream's review skill, run by maintainer1, requested changes on cccccccc/);
+  });
+
+  // The round's own pull request comes first: its fixes are committed before
+  // they are pushed, so a branch ahead of it is the round itself. With none
+  // told — a round begun by a move typed by hand — the branch that moved
+  // names the pull request rather than the placeholder.
+  test('in a round under way the round comes first; with no round told, the branch names the pull request', () => {
+    const ROUND = { number: 2870, at: '2026-12-10T14:02:11.000Z' };
+    assert.equal(step('review-in-progress', { reviewRound: ROUND, branches: [branch()] }), '/pd:pr-sync 2870 — the round on #2870 is under way: its decisions were last kept 2026-12-10 14:02');
+    assert.equal(step('review-in-progress', { reviewRound: null, branches: [branch()] }), MOVED);
+    assert.equal(step('review-in-progress', { reviewRound: null, branches: [branch({ tip: null, moved: false })] }), '/pd:pr-sync <pr>');
+  });
+
+  test('a proposed amendment still comes before it', () => {
+    const amendment = { id: 'A1', tasks: true };
+    assert.equal(step('pr-open', { amendment, branches: [branch()] }), '/pd:plan 77 — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it');
+  });
+
+  test('no other state reads it', () => {
+    assert.equal(nextStep(/** @type {any} */ (record('preflight-green')), { branches: [branch()] }), '/pd:pr 77');
+    assert.equal(nextStep(/** @type {any} */ (record('slices-approved')), { branches: [branch()] }), '/pd:pr 77');
+    assert.equal(nextSkill(/** @type {any} */ (record('merged')), { branches: [branch()] }), null);
+  });
+});
+
 // A rollback that ends a review round plans the move with everything else it
 // puts back, and has to know before it starts that the machine will take it:
 // a refusal found halfway is half a rollback. The check is transition()'s

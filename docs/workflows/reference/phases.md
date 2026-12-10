@@ -283,9 +283,10 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:pr-sync`
 
-- **Runs from** `pr-open`, when a reviewer answered or a maintainer's posted run
-  of upstream's review requested changes; `review-in-progress`, a round under
-  way.
+- **Runs from** `pr-open`, when a reviewer answered, a maintainer's posted run
+  of upstream's review requested changes, or a branch no longer stands where
+  its pull request does — a rebase `/pd:resume` left for its push, say;
+  `review-in-progress`, a round under way.
 - **Steps**
   - a checkpoint;
   - read: `pdkit pr refresh`, `pdkit pr threads`, each thread to its last
@@ -361,7 +362,9 @@ code and report, and what they find goes back to the phase that writes it.
   - verified again from scratch: the tasks whose files kept upstream's side
     made again, the slices verified, preflight; the plan's reading again when
     the rebase touched what the plan stands on;
-  - the hand-over to `/pd:pr-sync`, which pushes.
+  - the hand-over to `/pd:pr-sync`, which pushes: `pdkit next` names it, with
+    the pull request, while a branch no longer stands where its pull request
+    does — of several, the first in merge order.
 - **Dispatches** `pd-conflict-analyst`, for every conflict of the rebase;
   `pd-implementer`, for each change a conflict in code left on upstream's side
   and for what is red after the rebase; `pd-auditor`, when the rebase touched

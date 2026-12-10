@@ -182,8 +182,8 @@ the reporter still has to confirm.
 | `/pd:preflight <n>` | before every push | the slice branch cut | twenty-seven checks, in two passes, kept in `preflight.json`. It moves no state: `/pd:pr`'s publish earns `preflight-green` from the run | `flash#low` |
 | `/pd:pr <n> [slice]` | the graph is approved — on the quickfix route, once a full preflight found nothing that blocks | `slices-approved`, `quickfix`, or `pr-open` for the next slice | the branch, preflight, the body, upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then `pdkit publish`: push and pull request → `preflight-green` → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
-| `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions` → `review-in-progress`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered; the push → `pr-open`, or, with nothing pushed, `pdkit state <n> --to pr-open` | `opus#high` |
-| `/pd:resume <n>` | back after a break | — | drift, rebase; each conflict by whether the plan still holds: resolved, made again by its task, or stopped for an amendment | `opus#high` |
+| `/pd:pr-sync <pr>` | a reviewer answered, a maintainer's run of upstream's review requested changes, or a branch `/pd:resume` rebased waits for its push | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions` → `review-in-progress`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered; the push → `pr-open`, or, with nothing pushed, `pdkit state <n> --to pr-open` | `opus#high` |
+| `/pd:resume <n>` | back after a break | — | drift, rebase; each conflict by whether the plan still holds: resolved, made again by its task, or stopped for an amendment. Nothing pushed: `pdkit next` names `/pd:pr-sync <k>` for a branch that no longer stands where its pull request does | `opus#high` |
 | `/pd:close <n>` | every PR of the issue merged | all of them merged | the facts, `/pd:retro` suggested, worktree cleanup → `merged` | `flash#low` |
 | `/pd:retro <n>` | an issue went sideways, finished, or is about to be reset | any state with a record | `pdkit retro facts`; the artefacts behind the strongest signals; candidate changes to the plugin, each classified and with its evidence, **you decide** in one round; `retro.md`. No state moves; nothing in podman-desktop changes | `opus#medium` |
 | `/pd:quickfix <n>` | you chose that route at triage | `triaged`, route `quickfix` | the fix, without a plan, and upstream's review of it until nothing blocks → `quickfix` | `sonnet#high` |
@@ -551,7 +551,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | review wants another change landed before this one | `pdkit issue draft-blocker <n> --what "<it>"`, publish it yourself, then `pdkit issue block <n> --by <issue> --reason "<why>"` |
 | review wants the slices as one pull request | `pdkit slice join --issue <n> --slices 1,2,3`, then `pdkit pr supersede <old> --by <new> --body <f>` for each one it replaces |
 | a token was issued and should not have been | `pdkit gate revoke` |
-| upstream moved under an open branch | `/pd:resume <n>` — drift, rebase; a conflict in code made again by its task, a semantic one stopped for an amendment |
+| upstream moved under an open branch | `/pd:resume <n>` — drift, rebase; a conflict in code made again by its task, a semantic one stopped for an amendment. Then `/pd:pr-sync <k>` pushes it, as `pdkit next <n>` names |
 | a worktree is in the way | `pdkit worktree remove --issue <n>` |
 
 ---

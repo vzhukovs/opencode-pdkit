@@ -325,14 +325,15 @@ phase again rather than the audit or the preflight. From `pr-open` and
 `review-in-progress`, a maintainer's posted run of upstream's review that
 requested changes on the commit the pull request stands on names `/pd:pr-sync`
 for it. Otherwise `pr-open` names `/pd:pr-status`, since the pull request waits
-on its reviewer, and `review-in-progress` names `/pd:pr-sync` with the pull
-request whose decisions were kept last in the round under way — those kept
-since the move before the round's own; with none kept in it, the line keeps the
-placeholder `<pr>`. The plan changes in one place too, `/pd:plan`: from
-`planned` the line names the point its review resumes at — the critic's round,
-the findings waiting for the person, the decisions to apply — and, in every
-state an amendment's tasks run in, a proposed amendment comes first, with the
-step its review is at or its approval.
+on its reviewer — unless a branch waits for `/pd:pr-sync` (below) — and
+`review-in-progress` names `/pd:pr-sync` with the pull request whose decisions
+were kept last in the round under way — those kept since the move before the
+round's own; with none kept in it, the line names a pull request whose branch
+moved, or keeps the placeholder `<pr>`. The plan changes in one place too,
+`/pd:plan`: from `planned` the line names the point its review resumes at — the
+critic's round, the findings waiting for the person, the decisions to apply —
+and, in every state an amendment's tasks run in, a proposed amendment comes
+first, with the step its review is at or its approval.
 
 And one phase moves no state. On the quickfix route the issue is `quickfix`
 before `/pd:preflight` and after it, until `/pd:pr`'s publish earns
@@ -347,6 +348,27 @@ names `/pd:preflight` again, saying which. Where git cannot say where the
 branch stands — run outside a checkout of the fork — the line still names
 `/pd:pr` and says the branch was not read: sending the issue back to a
 preflight would leave the same question unanswered after it.
+
+And one phase pushes nothing. `/pd:resume` rebases each open pull request's
+branch onto upstream and checks it again, and the rebased branch reaches its
+pull request in `/pd:pr-sync`'s publish step, once `pdkit pr diff` has shown
+the push. The issue stays `pr-open`, and a line read from the state alone
+named the dashboard. So from `pr-open`, a local branch that no longer stands
+where its pull request does names `/pd:pr-sync` with that pull request and
+both commits: the branch's, and the pull request's as `prs.json` last recorded
+it — the head `pdkit pr refresh` read from GitHub, or the commit
+`pdkit publish` pushed since, whichever is later. Commits are compared, not
+trees: a push changes what the pull request shows for a new commit on the same
+tree too, a squash or a reworded message. A rebase is such a case, and so is a
+branch behind its pull request — somebody else's push the clone has not
+followed, for `/pd:pr-sync`'s refresh and its rebase; the same commit is not.
+Of several, the first in the slice graph's merge order is named, and the
+others after it. A maintainer's rejection on the head and a round under way
+still come first: each is a round already, and its push carries the branch
+with it. Where git cannot say where a branch stands, or no head of the pull
+request is on record, the line still names `/pd:pr-status` and says which,
+rather than send the issue to a round on a guess. A push made without
+`pdkit publish` is on record once a refresh has read it.
 
 These facts live outside the record; `lib/next-context.js` gathers them —
 where a branch stands, from git — and `nextStep()` stays a function of what it

@@ -190,7 +190,7 @@ What you type, session by session — `/clear` starts the next one:
 /pd:pr-status                       the dashboard
 
 /clear
-/pd:pr-sync 17577                   pdkit next names it when upstream's review requested changes, or while a round is under way; otherwise a round is your call
+/pd:pr-sync 17577                   pdkit next names it when upstream's review requested changes, when the branch no longer stands where the pull request does, or while a round is under way; otherwise a round is your call
 
 … the reviewer answers, days later …
 

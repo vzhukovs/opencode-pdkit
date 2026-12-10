@@ -56,8 +56,9 @@ let home;
  * own tests against a real repository in test/slice.test.js.
  *
  * @param {string[]} paths one per slice, in order
+ * @param {Array<number|null>} [bases] the slice each one is stacked on, null or absent for the base branch
  */
-async function storeGraph(paths) {
+async function storeGraph(paths, bases = []) {
   const result = await slice.set({
     issue: ISSUE,
     home,
@@ -73,7 +74,7 @@ async function storeGraph(paths) {
       layerOrder: ['main'],
     },
     proposal: {
-      slices: paths.map((path, index) => ({ index: index + 1, slug: `part-${index + 1}`, title: `part ${index + 1}`, files: [path], baseSlice: null })),
+      slices: paths.map((path, index) => ({ index: index + 1, slug: `part-${index + 1}`, title: `part ${index + 1}`, files: [path], baseSlice: bases[index] ?? null })),
     },
   });
 
@@ -1190,6 +1191,228 @@ describe('the pull request a review round is under way on', () => {
   });
 });
 
+// /pd:resume rebases an open pull request's branch, slice by slice, and pushes
+// nothing: the branch reaches its pull request in /pd:pr-sync's publish step,
+// and the issue is `pr-open` the whole time. `pdkit next` read the state and
+// named /pd:pr-status, the dashboard, while the skill names /pd:pr-sync, so a
+// rebased branch waiting for its push was invisible to the session after it.
+// lib/next-context.js puts each open pull request's local branch beside the
+// head prs.json last recorded for it — what `pdkit pr refresh` read from
+// GitHub, or what `pdkit publish` pushed, whichever came later — read from git
+// in a real repository here, as `pdkit next` reads it.
+describe('a local branch that no longer stands where its pull request does', () => {
+  const FIRST = `DESKTOP-${ISSUE}/1-part-1`;
+  const SECOND = `DESKTOP-${ISSUE}/2-part-2`;
+  const READ_AT = '2026-12-01T10:00:00.000Z';
+  const record = { issue: ISSUE, state: 'pr-open', route: 'standard', history: [] };
+  /** The commits the branches are placed on, built once. */
+  const sha = { base: '', first: '', second: '', onTop: '', firstRebased: '', secondRebased: '' };
+  let repo;
+  let outside;
+
+  /** An open pull request as `pdkit pr refresh` leaves it, read on `head`. */
+  const open = (number, branch, head, over = {}) => ({
+    number,
+    slice: null,
+    branch,
+    state: 'open',
+    refreshedAt: READ_AT,
+    review: { decision: null, threadsOpen: 0, threadsTotal: 0, lastActivityAt: null },
+    ci: { verdict: 'pass', checkedAt: READ_AT, head, jobs: [] },
+    ...over,
+  });
+
+  async function book(prs) {
+    await mkdir(join(home, 'issues', String(ISSUE)), { recursive: true });
+    await writeFile(join(home, 'issues', String(ISSUE), 'prs.json'), JSON.stringify({ issue: ISSUE, prs }));
+  }
+
+  /** Where a branch stands in the clone. */
+  const place = (branch, commit) => git(['update-ref', `refs/heads/${branch}`, commit], repo);
+
+  /** What `pdkit next` gathers and prints, run from `cwd`. */
+  async function next(cwd = repo) {
+    const context = await nextContext(record, { home, cwd });
+    return { context, line: nextStep(/** @type {any} */ (record), context) };
+  }
+
+  const short = (commit) => commit.slice(0, 8);
+
+  before(async () => {
+    repo = await initRepo('pdkit-pr-moved-');
+    outside = await mkdtemp(join(tmpdir(), 'pdkit-pr-moved-outside-'));
+    await writeFiles(repo, { 'a.ts': 'export const a = 1;\n' });
+    sha.base = await commitAll(repo, 'chore: base');
+
+    await git(['checkout', '-q', '-b', 'work'], repo);
+    await writeFiles(repo, { 'a.ts': 'export const a = 2;\n' });
+    sha.first = await commitAll(repo, 'fix(main): a');
+    await writeFiles(repo, { 'b.ts': 'export const b = 1;\n' });
+    sha.second = await commitAll(repo, 'fix(main): b, stacked on a');
+
+    // Somebody pushed to the pull request: a commit on top of ours.
+    await git(['checkout', '-q', '--detach', sha.first], repo);
+    await writeFiles(repo, { 'c.ts': 'export const c = 1;\n' });
+    sha.onTop = await commitAll(repo, 'fix(main): c, pushed to the pull request');
+
+    // Upstream moved, and /pd:resume rebased the stack onto it: new commits on
+    // a new base.
+    await git(['checkout', '-q', 'main'], repo);
+    await writeFiles(repo, { 'upstream.ts': 'export const moved = true;\n' });
+    await commitAll(repo, 'chore: upstream moved');
+    await git(['checkout', '-q', '--detach', 'main'], repo);
+    await git(['cherry-pick', sha.first], repo);
+    sha.firstRebased = await git(['rev-parse', 'HEAD'], repo);
+    await git(['cherry-pick', sha.second], repo);
+    sha.secondRebased = await git(['rev-parse', 'HEAD'], repo);
+    await git(['checkout', '-q', 'main'], repo);
+  });
+
+  after(async () => {
+    await cleanup(repo, outside);
+  });
+
+  test('after a rebase, /pd:pr-sync, naming the pull request and both commits', async () => {
+    await place(FIRST, sha.firstRebased);
+    await book([open(4001, FIRST, sha.first)]);
+
+    const { context, line } = await next();
+    assert.deepEqual(context.branches, [{ number: 4001, branch: FIRST, head: sha.first, at: READ_AT, source: 'read', tip: sha.firstRebased, moved: true }]);
+    assert.equal(
+      line,
+      `/pd:pr-sync 4001 — ${FIRST} no longer stands where #4001 does: ${short(sha.firstRebased)} here, ${short(sha.first)} on the pull request as read from GitHub 2026-12-01 10:00`,
+    );
+  });
+
+  test('a branch where the pull request stands names the dashboard, as before', async () => {
+    await place(FIRST, sha.first);
+    await book([open(4001, FIRST, sha.first)]);
+
+    const { context, line } = await next();
+    assert.equal(context.branches?.[0].moved, false);
+    assert.equal(line, '/pd:pr-status');
+  });
+
+  // Run outside a checkout of the fork, nothing says where the branch is, and
+  // the bare line would claim it was compared.
+  test('outside a checkout of the fork the branch is not read, and the line says so', async () => {
+    await place(FIRST, sha.firstRebased);
+    await book([open(4001, FIRST, sha.first)]);
+
+    const { context, line } = await next(outside);
+    assert.deepEqual([context.branches?.[0].tip, context.branches?.[0].moved], [null, false]);
+    assert.equal(line, `/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: ${FIRST} was not read here`);
+  });
+
+  // Somebody pushed to the pull request — a maintainer's commit, an update of
+  // the branch on GitHub — and the clone has not followed: /pd:pr-sync's
+  // refresh, and its rebase, are what bring the two together.
+  test('a local branch behind its pull request is a case for /pd:pr-sync too', async () => {
+    await place(FIRST, sha.first);
+    await book([open(4001, FIRST, sha.onTop)]);
+
+    const { context, line } = await next();
+    assert.equal(context.branches?.[0].moved, true);
+    assert.equal(
+      line,
+      `/pd:pr-sync 4001 — ${FIRST} no longer stands where #4001 does: ${short(sha.first)} here, ${short(sha.onTop)} on the pull request as read from GitHub 2026-12-01 10:00`,
+    );
+  });
+
+  test('a pull request with no head on record is said, with the refresh that reads one', async () => {
+    await place(FIRST, sha.first);
+    await book([{ ...open(4001, FIRST, null), ci: { verdict: 'pending', checkedAt: null, jobs: [] }, refreshedAt: null }]);
+
+    const { context, line } = await next();
+    assert.deepEqual([context.branches?.[0].head, context.branches?.[0].moved], [null, false]);
+    assert.equal(line, '/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: #4001 has no head on record (pdkit pr refresh 4001)');
+  });
+
+  // A stack /pd:resume rebased, slice by slice. Slice 1 is stacked on slice
+  // 2 here, so the merge order is neither the order of the indexes nor of the
+  // numbers: the pull request named is the one that merges first, and pushing
+  // it first leaves the one stacked on it a base that is already published.
+  test('of several that moved, the first in the slice graph\'s merge order is named', async () => {
+    await storeGraph(['b.ts', 'a.ts'], [2, null]);
+    await place(FIRST, sha.secondRebased);
+    await place(SECOND, sha.firstRebased);
+    await book([
+      { ...open(4003, FIRST, sha.second), slice: 1 },
+      { ...open(4009, SECOND, sha.first), slice: 2 },
+      { ...open(4005, 'DESKTOP-7101/before-slicing', sha.base), state: 'closed' },
+    ]);
+
+    const { context, line } = await next();
+    assert.deepEqual(context.branches?.map((entry) => entry.number), [4009, 4003], 'the closed one is not read; slice 2 merges first');
+    assert.equal(
+      line,
+      `/pd:pr-sync 4009 — ${SECOND} no longer stands where #4009 does: ${short(sha.firstRebased)} here, ${short(sha.first)} on the pull request ` +
+        'as read from GitHub 2026-12-01 10:00; then #4003, whose branch has moved too',
+    );
+
+    // Once publish has pushed the first, the next one is named.
+    await pr.recordPush({ issue: ISSUE, number: 4009, head: sha.firstRebased, home });
+    assert.match((await next()).line ?? '', /^\/pd:pr-sync 4003 — DESKTOP-7101\/1-part-1 no longer stands where #4003 does: [0-9a-f]{8} here, [0-9a-f]{8} on the pull request as read from GitHub 2026-12-01 10:00$/);
+  });
+
+  // A maintainer's rejection on the head is a review round, and that round's
+  // push carries the rebase with it.
+  test("a maintainer's posted rejection on the head comes first", async () => {
+    await place(FIRST, sha.firstRebased);
+    const agent = { verdict: 'rejected', verdictText: '❌ Rejected — 1 blocker(s)', derived: false, blockers: 1, nits: 0, questions: 0, commit: sha.first, author: 'maintainer1', at: READ_AT, url: null, kind: 'review', state: 'CHANGES_REQUESTED' };
+    await book([{ ...open(4001, FIRST, sha.first), review: { decision: 'CHANGES_REQUESTED', threadsOpen: 0, threadsTotal: 0, lastActivityAt: READ_AT, agent } }]);
+
+    const { context, line } = await next();
+    assert.equal(context.branches?.[0].moved, true);
+    assert.equal(line, `/pd:pr-sync 4001 — upstream's review skill, run by maintainer1, requested changes on ${short(sha.first)}: 1 blocker(s), ❌ Rejected — 1 blocker(s)`);
+  });
+
+  // /pd:pr-sync's push goes through `pdkit publish --pr`, and the refresh
+  // before it read the head the push replaced. Publish keeps what it pushed:
+  // the later of the two is where the pull request stands, so the line after
+  // the push is the dashboard, not the same round again — and a rejection on
+  // the head the push replaced is answered by it.
+  test('a push publish kept, later than the refresh, is where the pull request stands', async () => {
+    await place(FIRST, sha.firstRebased);
+    const agent = { verdict: 'rejected', verdictText: '❌ Rejected — 1 blocker(s)', derived: false, blockers: 1, nits: 0, questions: 0, commit: sha.first, author: 'maintainer1', at: READ_AT, url: null, kind: 'review', state: 'CHANGES_REQUESTED' };
+    await book([{ ...open(4001, FIRST, sha.first), review: { decision: 'CHANGES_REQUESTED', threadsOpen: 0, threadsTotal: 0, lastActivityAt: READ_AT, agent } }]);
+
+    const kept = await pr.recordPush({ issue: ISSUE, number: 4001, head: sha.firstRebased, home });
+    assert.equal(kept.pushed?.head, sha.firstRebased);
+    assert.ok(Date.parse(kept.pushed?.at ?? '') > Date.parse(READ_AT));
+    assert.equal(kept.ci.head, sha.first, 'what the refresh read stays as it read it');
+
+    const { context, line } = await next();
+    assert.equal(context.agentReview, null, 'the push after the rejection is the answer');
+    assert.deepEqual(
+      [context.branches?.[0].head, context.branches?.[0].source, context.branches?.[0].moved],
+      [sha.firstRebased, 'pushed', false],
+    );
+    assert.equal(line, '/pd:pr-status');
+  });
+
+  test('the head on record is the later of the refresh and the push, and none is null', () => {
+    const read = open(4001, FIRST, sha.first);
+    assert.deepEqual(pr.recordedHead(read), { head: sha.first, at: READ_AT, source: 'read' });
+
+    const pushedAfter = { ...read, pushed: { head: sha.firstRebased, at: '2026-12-02T09:00:00.000Z' } };
+    assert.deepEqual(pr.recordedHead(pushedAfter), { head: sha.firstRebased, at: '2026-12-02T09:00:00.000Z', source: 'pushed' });
+
+    // A refresh after the push reads what GitHub has, a later push of somebody else's included.
+    const readAfter = { ...pushedAfter, refreshedAt: '2026-12-03T09:00:00.000Z', ci: { ...read.ci, head: sha.onTop, checkedAt: '2026-12-03T09:00:00.000Z' } };
+    assert.deepEqual(pr.recordedHead(readAfter), { head: sha.onTop, at: '2026-12-03T09:00:00.000Z', source: 'read' });
+
+    assert.equal(pr.recordedHead({ ...read, ci: { verdict: 'pending', checkedAt: null, jobs: [] } }), null);
+  });
+
+  test('a pull request recorded with no branch is not read, and names nothing', async () => {
+    await book([{ ...open(4001, null, sha.first) }]);
+    const { context, line } = await next();
+    assert.deepEqual(context.branches, []);
+    assert.equal(line, '/pd:pr-status');
+  });
+});
+
 // Where the work under review is, for whoever asks where an issue lives: the
 // branch the slices were cut from stays beside them, and only the record says
 // which of the two a reviewer is reading.
@@ -1341,8 +1564,10 @@ describe("upstream's review skill on a pull request", () => {
       await pr.register({ issue: ISSUE, number: 19001, slice: null, home });
       await pr.refresh({ issue: ISSUE, number: 19001, config: CONFIG, home, exec: fakeGh({ head: HEAD, reviews: [posted] }), peers: false });
 
+      // Run outside any checkout: where the pull request's branch stands is
+      // not read, and the dashboard's line says so.
       const record = { issue: ISSUE, state: 'pr-open', route: 'standard' };
-      const context = await nextContext(record, { home });
+      const context = await nextContext(record, { home, cwd: home });
       assert.deepEqual(context.agentReview, { number: 19001, verdictText: '❌ Rejected — 2 blocker(s)', blockers: 2, commit: HEAD, author: 'maintainer1' });
       assert.equal(
         nextStep(record, context),
@@ -1350,9 +1575,9 @@ describe("upstream's review skill on a pull request", () => {
       );
 
       await pr.refresh({ issue: ISSUE, number: 19001, config: CONFIG, home, exec: fakeGh({ head: NEXT_HEAD, reviews: [posted] }), peers: false });
-      const after = await nextContext(record, { home });
+      const after = await nextContext(record, { home, cwd: home });
       assert.equal(after.agentReview, null, 'the push after it is the answer, and the next run is the maintainer\'s');
-      assert.equal(nextStep(record, after), '/pd:pr-status');
+      assert.equal(nextStep(record, after), '/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: DESKTOP-7101/fix was not read here');
     });
   });
 

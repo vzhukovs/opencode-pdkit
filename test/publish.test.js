@@ -265,6 +265,40 @@ describe('pdkit publish', () => {
     assert.equal((await readState(ISSUE, { home })).state, 'pr-open');
   });
 
+  // `pdkit next` compares each open pull request's local branch with the head
+  // prs.json last recorded for it, and only `pdkit pr refresh` recorded one:
+  // after /pd:pr-sync's push the record still held the head the push replaced,
+  // and the line named /pd:pr-sync for a branch that waited on nothing. The
+  // push is a run whose answer publish has, so it keeps it.
+  test('each push is kept as where the pull request stands, and pdkit next follows it', POSIX, async () => {
+    await stubGh('ok');
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+    assert.equal((await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 't', '--body', body())).code, 0);
+
+    const opened = await head();
+    const record = () => pr.read(ISSUE, { home }).then((book) => book?.prs[0]);
+    assert.equal((await record())?.pushed?.head, opened);
+    assert.equal((await pdkit('next', String(ISSUE))).stdout, '/pd:pr-status\n');
+
+    // A rebase, as /pd:resume leaves it: the branch waits for its push.
+    await writeFiles(repo, { 'fix.ts': 'export const fixed = 2;\n' });
+    await git(['add', 'fix.ts'], repo);
+    await git(['commit', '--amend', '--no-edit'], repo);
+    const rebased = await head();
+    const waiting = await pdkit('next', String(ISSUE));
+    assert.match(
+      waiting.stdout,
+      new RegExp(`^/pd:pr-sync 90001 — ${BRANCH} no longer stands where #90001 does: ${rebased.slice(0, 8)} here, ${opened.slice(0, 8)} on the pull request as pushed \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d\\n$`),
+    );
+
+    await preflightGreen(ISSUE, { home, head: rebased, branch: BRANCH });
+    const pushed = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--pr', '90001');
+    assert.equal(pushed.code, 0, pushed.stderr);
+    assert.equal(pushed.stderr, '');
+    assert.equal((await record())?.pushed?.head, rebased);
+    assert.equal((await pdkit('next', String(ISSUE))).stdout, '/pd:pr-status\n');
+  });
+
   test('--pr refuses a pull request that is not this branch\'s', POSIX, async () => {
     const result = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--pr', '1');
     assert.equal(result.code, 1);
