@@ -89,7 +89,7 @@ work it did not do.
 design. A terminal "settled without a diff" was the obvious shape, and it is
 wrong: at the moment the findings are posted the issue is not settled, it is
 **waiting on the reporter**. The machine could already wait on a reviewer
-(`review-in-progress`, `awaiting-review` by domain) and could not wait on a
+(`pr-open`, `awaiting-review` by domain) and could not wait on a
 reporter. Hence three exits, all of which happen: confirmed → `resolved`; the
 answer implies product work → back to `planned`; nobody answers → `abandoned`.
 
@@ -146,6 +146,27 @@ wrong one after its pull requests are open: on DESKTOP-19818 review asked for
 three of them to become one. `pdkit slice join` re-cuts the graph, and the edge
 puts it in front of a human again before anything is cut from it. `--reason` is
 required, for the same reason it is on `rework`.
+
+## An open pull request waits on the reviewer, or on us
+
+An issue with a pull request out is in one of two states, and they say whose
+turn it is. `pr-open` waits on the reviewer. `review-in-progress` is a round of
+ours on the review, under way, and `pdkit pr decisions` starts it: once the
+person's decisions for the round are kept in `prs.json`, an issue in `pr-open`
+moves there, since those decisions are what the round acts on. From any other
+state the command moves nothing — a round already under way, a publish that
+stopped at `preflight-green`.
+
+A round ends at `pr-open` either way. One that pushes goes through
+`preflight-green`, which `pdkit publish --pr` earns before the push and leaves
+for `pr-open` after it. One that answered without a push — a reply, a reasoned
+reject, a deferral — takes the edge back, `pdkit state <n> --to pr-open` with
+its reason, in `/pd:pr-sync`'s last step. So does a round that is rolled back,
+before the rollback: a rollback refuses a state the phase moved.
+
+Before `pdkit pr decisions` started rounds, nothing entered
+`review-in-progress` but a move typed by hand, and the machine could not tell
+a pull request waiting on its reviewer from one waiting on us.
 
 ## There is no edge into `new`, and starting over does not add one
 
@@ -208,11 +229,15 @@ branch, on record, leaves something open, `validated` and `quickfix` name that
 phase again rather than the audit or the preflight. From `pr-open` and
 `review-in-progress`, a maintainer's posted run of upstream's review that
 requested changes on the commit the pull request stands on names `/pd:pr-sync`
-for it. The plan changes in one place too, `/pd:plan`: from `planned` the line
-names the point its review resumes at — the critic's round, the findings
-waiting for the person, the decisions to apply — and, in every state an
-amendment's tasks run in, a proposed amendment comes first, with the step its
-review is at or its approval.
+for it. Otherwise `pr-open` names `/pd:pr-status`, since the pull request waits
+on its reviewer, and `review-in-progress` names `/pd:pr-sync` with the pull
+request whose decisions were kept last in the round under way — those kept
+since the move before the round's own; with none kept in it, the line keeps the
+placeholder `<pr>`. The plan changes in one place too, `/pd:plan`: from
+`planned` the line names the point its review resumes at — the critic's round,
+the findings waiting for the person, the decisions to apply — and, in every
+state an amendment's tasks run in, a proposed amendment comes first, with the
+step its review is at or its approval.
 
 And one phase moves no state. On the quickfix route the issue is `quickfix`
 before `/pd:preflight` and after it, until `/pd:pr`'s publish earns

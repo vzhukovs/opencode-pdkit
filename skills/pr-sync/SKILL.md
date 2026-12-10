@@ -215,6 +215,12 @@ or into nothing at all.
    decision kept under "What was done about it", where the next round, days
    later, reads the reasons of this one.
 
+   Keeping them starts the round's state: an issue in `pr-open`, its pull
+   request waiting on the reviewer, moves to `review-in-progress`, and the
+   command prints the move. From then on `pdkit next` names this round and
+   this pull request, until the push in step 9 leaves the issue at `pr-open`,
+   or step 10 does when nothing is pushed.
+
 4b. **A `block` row, once decided.** When a row is decided `block`, read
    `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/block.md` and follow it.
 
@@ -367,6 +373,16 @@ or into nothing at all.
    `pdkit pr decisions` kept under "What was done about it", beside the
    threads and the replies. A conversation with a reviewer outlives the
    conversation.
+
+   Then the round ends. If `pdkit state <n>` still says `review-in-progress`,
+   because nothing was pushed this round:
+
+   ```
+   pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"
+   ```
+
+   The pull request waits on its reviewer again. A round that pushed is at
+   `pr-open` already: `publish --pr` left it there.
 
 ## When the phase went somewhere it should not
 

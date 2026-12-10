@@ -992,6 +992,70 @@ describe('the skill the next step runs', () => {
   });
 });
 
+// An open pull request is in one of two states, and they say whose turn it
+// is: `pr-open` waits on its reviewer, `review-in-progress` is a round of ours
+// under way. `pdkit pr decisions` starts the round, and nothing entered the
+// state before it. A round that pushes comes back through preflight-green,
+// which `publish --pr` earns and leaves for pr-open; one that answered without
+// a push needs a way back of its own, or the issue stays in a round that is
+// over and `pdkit next` keeps naming it.
+describe('a review round has a state of its own', () => {
+  const record = (state) => ({ issue: 77, state, route: 'standard', history: [] });
+  const ROUND = { number: 2871, at: '2026-12-10T14:02:11.000Z' };
+  const AGENT = { number: 2872, verdictText: '❌ Rejected — 1 blocker(s)', blockers: 1, commit: 'c'.repeat(40), author: 'maintainer1' };
+
+  /** The line, held to name the skill nextSkill names, as a caller prepares the phase from either. */
+  const step = (state, context) => {
+    const line = nextStep(/** @type {any} */ (record(state)), context);
+    assert.equal(line?.match(/^\/pd:([a-z-]+)/)?.[1], nextSkill(/** @type {any} */ (record(state)), context), `nextStep says ${line}`);
+    return line;
+  };
+
+  test('a round that answered without a push goes back to pr-open, with its reason', async () => {
+    await adopt(520, { state: 'pr-open', reason: 'a fixture', home });
+    assert.equal((await transition(520, 'review-in-progress', { home, reason: 'review round on #2871: 3 decision(s) kept' })).ok, true);
+
+    const back = await transition(520, 'pr-open', { home, reason: 'round on #2871 answered, nothing pushed' });
+    assert.equal(back.ok, true, back.error);
+
+    const saved = await read(520, { home });
+    assert.equal(saved.state, 'pr-open');
+    assert.deepEqual(
+      saved.history.slice(-2).map((move) => `${move.from} -> ${move.to}: ${move.reason}`),
+      ['pr-open -> review-in-progress: review round on #2871: 3 decision(s) kept', 'review-in-progress -> pr-open: round on #2871 answered, nothing pushed'],
+    );
+  });
+
+  test('a round that pushes still goes through preflight-green, which is earned', () => {
+    assert.equal(canTransition('review-in-progress', 'preflight-green'), true);
+    assert.equal(canTransition('preflight-green', 'pr-open'), true);
+    assert.deepEqual(movesFrom('review-in-progress'), ['preflight-green', 'pr-open', 'sliced', 'triaged', 'merged', 'abandoned']);
+  });
+
+  test('pr-open waits on the reviewer: /pd:pr-status, and a round is not read there', () => {
+    assert.equal(step('pr-open', {}), '/pd:pr-status');
+    assert.equal(step('pr-open', { reviewRound: ROUND }), '/pd:pr-status');
+  });
+
+  test('a round under way names /pd:pr-sync with the pull request its decisions were kept on', () => {
+    assert.equal(step('review-in-progress', { reviewRound: ROUND }), '/pd:pr-sync 2871 — the round on #2871 is under way: its decisions were last kept 2026-12-10 14:02');
+  });
+
+  // The number lives in prs.json, and a round can begin by a move typed by
+  // hand: then nothing says which pull request it is on, and a number guessed
+  // here would be wrong on any issue with more than one.
+  test('a round whose pull request cannot be told keeps the placeholder', () => {
+    assert.equal(step('review-in-progress', {}), '/pd:pr-sync <pr>');
+    assert.equal(step('review-in-progress', { reviewRound: null }), '/pd:pr-sync <pr>');
+  });
+
+  test("a posted run of upstream's review that requested changes still comes first, in either state", () => {
+    for (const state of ['pr-open', 'review-in-progress']) {
+      assert.match(step(state, { reviewRound: ROUND, agentReview: AGENT }) ?? '', /^\/pd:pr-sync 2872 — upstream's review skill, run by maintainer1, requested changes on cccccccc/);
+    }
+  });
+});
+
 // The quickfix route is /pd:quickfix, then /pd:preflight, then /pd:pr, and
 // /pd:preflight moves no state: preflight-green is earned in /pd:pr's publish.
 // So the issue is `quickfix` on both sides of /pd:preflight, and `pdkit next`

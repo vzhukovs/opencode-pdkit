@@ -7,7 +7,10 @@ path runs triage → plan → exec → validate → audit → slice → prefligh
 request, and ends at `merged` once every pull request has landed. A bug takes
 one more step before the plan, the diagnosis, which reproduces it on the base:
 it has no state of its own, and a new bug does not enter `planned` until it has
-an outcome.
+an outcome. While a pull request is open, the state says whose turn it is:
+`pr-open` waits on the reviewer, and `review-in-progress` is a round of ours on
+the review, from the decisions `pdkit pr decisions` keeps until the round
+ends back at `pr-open`.
 
 Two branches off it are worth knowing about, because both are ordinary outcomes
 that the first version of the machine could not express.

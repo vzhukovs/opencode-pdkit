@@ -107,7 +107,10 @@ and `/pd:plan` once it is. From `pr-open` it points at
 `/pd:pr-status`, and going to a review round is your call — unless a
 maintainer's run of upstream's review skill requested changes on the commit the
 pull request stands on, which `pdkit pr refresh` read: then it names
-`/pd:pr-sync <k>`. And while upstream's review of the branch is open, it names
+`/pd:pr-sync <k>`. Once a round has started — its decisions kept, which moves
+the issue to `review-in-progress` — it names `/pd:pr-sync <k>` for the pull
+request they were kept on, until the round ends back at `pr-open`. And while
+upstream's review of the branch is open, it names
 the phase that changes the code — `/pd:exec`, or `/pd:quickfix` on that route —
 rather than the next one. On the quickfix route it names `/pd:preflight` after
 `/pd:quickfix`, and `/pd:pr` once a full run of preflight found nothing that

@@ -484,6 +484,34 @@ and their links go into the repository they were released from.
     runs need is a step attention slips off. After `writing-for-agents` in
     mattpocock/skills: inline what every branch needs, and push behind a
     pointer what only some branches reach.
+- **`pr-open` waits on the reviewer; `review-in-progress` is a round of ours
+  under way.** `pdkit pr decisions` starts the round: once the decisions are
+  kept, an issue in `pr-open` moves to `review-in-progress`, with a reason
+  naming the pull request and how many were kept, and the command prints the
+  move — `moved` in `--json`, null when nothing moved. From any other state it
+  moves nothing: a round already under way, a publish that stopped at
+  `preflight-green`, a settled issue. A round that pushes ends at `pr-open`
+  through `publish --pr`, as before; one that answered without a push takes a
+  new edge, `review-in-progress → pr-open`, which `/pd:pr-sync`'s last step
+  now runs with its reason. A move that fails once the decisions are kept is
+  said, with a non-zero exit and the move to make by hand, and the decisions
+  stay kept: a second call would append them twice.
+  - Why: nothing entered `review-in-progress` but a move typed by hand, so the
+    state meant nothing, and an issue waiting on its reviewer read the same as
+    one waiting on us.
+- **`pdkit next` in `review-in-progress` names the round's pull request**,
+  `/pd:pr-sync <k>`, for the one whose decisions were kept last since the
+  round began, and when; `pdkit state` names the same, and so does the
+  session summary in a tree with no task running. With none kept in the
+  round — a state moved by hand — the line keeps its `<pr>` placeholder. A
+  maintainer's posted run of upstream's review that requested changes on the
+  head is still named first, in either state.
+- **Issues already in `pr-open` need nothing.** Their next round's `pdkit pr
+  decisions` moves them to `review-in-progress`, and the round's push, or its
+  last step when nothing is pushed, brings them back: nothing is moved by
+  hand. A round rolled back once its decisions are kept is refused for the
+  state, as a phase that moved the issue always was; `pdkit state <n> --to
+  pr-open` first, as `/pd:pr-sync`'s rollback now says.
 
 ### Removed
 

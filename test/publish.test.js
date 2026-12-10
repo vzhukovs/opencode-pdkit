@@ -237,6 +237,34 @@ describe('pdkit publish', () => {
     assert.equal((await readState(ISSUE, { home })).state, 'pr-open');
   });
 
+  // A round of ours is `review-in-progress` from the decisions `pr decisions`
+  // keeps to its push: publish --pr earns preflight-green from there as from
+  // pr-open, and leaves the issue at pr-open, waiting on the reviewer again.
+  test('--pr in a review round under way: through preflight-green, and back to pr-open', POSIX, async () => {
+    await stubGh('ok');
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+    assert.equal((await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 't', '--body', body())).code, 0);
+
+    const values = join(home, 'decisions.json');
+    await writeFile(values, JSON.stringify({ decisions: ['#1 · reviewer1, fix.ts:1 → accept: a number, not a boolean · recommended'] }));
+    const decided = await pdkit('pr', 'decisions', '90001', '--values', values);
+    assert.equal(decided.code, 0, decided.stderr);
+    assert.equal((await readState(ISSUE, { home })).state, 'review-in-progress');
+
+    await writeFiles(repo, { 'fix.ts': 'export const fixed = 2;\n' });
+    await git(['add', 'fix.ts'], repo);
+    await git(['commit', '--amend', '--no-edit'], repo);
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+
+    const result = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--pr', '90001');
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /issue 4242: review-in-progress -> preflight-green\n/);
+    assert.match(result.stdout, /issue 4242: preflight-green -> pr-open\n/);
+    assert.equal(await remoteHead(), await head());
+    assert.equal((await readState(ISSUE, { home })).state, 'pr-open');
+  });
+
   test('--pr refuses a pull request that is not this branch\'s', POSIX, async () => {
     const result = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--pr', '1');
     assert.equal(result.code, 1);

@@ -84,6 +84,7 @@ last: they say where the rest is weaker than it sounds.
 | what `answered` is, and why it is not terminal | [1 · The `answered` branch](01-domain-model.md#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff) |
 | what happens when a reviewer rejects the approach | [1 · The `rework` edge](01-domain-model.md#the-rework-edge) |
 | how an approved slice graph is cut again | [1 · The `re-cut` edge](01-domain-model.md#the-re-cut-edge), [`/pd:slice`](04-contracts/slice.md#pdslice-issue--the-part-no-reference-has) |
+| whose turn an open pull request is, and what starts and ends a review round | [1 · An open pull request waits on the reviewer, or on us](01-domain-model.md#an-open-pull-request-waits-on-the-reviewer-or-on-us) |
 | what `preflight-green` is earned from | [1 · The hard rule](01-domain-model.md#the-hard-rule) |
 | what each module in `lib/` is responsible for | [2 · What `lib/` holds](02-plugin-structure.md#what-lib-holds) |
 | the five invariants a change must not break | [2.2 · State, outside the repository](02-plugin-structure.md#22-state-outside-the-repository) |

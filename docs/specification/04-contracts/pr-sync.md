@@ -39,7 +39,10 @@
    requirement, a decision on record. The decisions are kept by `pdkit pr
    decisions` in `prs.json`, a line per row in the shape triage and the plan
    keep theirs, and `prs/<k>.md` prints every one under "What was done about
-   it": the next round reads the reasons of this one there. A `defer` is
+   it": the next round reads the reasons of this one there. Keeping them
+   starts the round's state: an issue in `pr-open`, waiting on its reviewer,
+   moves to `review-in-progress`, and `pdkit next` names `/pd:pr-sync` with
+   this pull request until the round ends at `pr-open` (step 8). A `defer` is
    recorded by `pdkit defer new`, not by the reply that mentions it — see [2.3](../02-plugin-structure.md#23-the-journal).
    A reviewer who rejected the approach is not a row: `pdkit issue rework`
    sends the issue to `triaged` with its route cleared, and `pdkit next`
@@ -97,7 +100,10 @@
    the one phase after publication that changes code. A reply that names a
    commit the pull request's head does not contain is refused by `pdkit pr
    reply`: a force-push replaced it, and the reviewer would look for a change
-   under a sha that no longer exists.
+   under a sha that no longer exists. The round then ends at `pr-open`: a push
+   leaves it there, since `pdkit publish --pr` goes through `preflight-green`
+   and back, and a round that answered without one moves back by `pdkit state
+   <n> --to pr-open`, with its reason.
 
 This is the only place `git push --force-with-lease` is permitted — through the
 gate, on your own branch, to the pull request it already has. That is how a

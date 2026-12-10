@@ -19,3 +19,9 @@ moved the issue to another state, because a transition is not undone by
 rewriting the record. What was published stays published, and the journal
 keeps everything. Show the dry run in full and ask before `--confirm`. Then
 run the phase again, in a new session.
+
+A round whose decisions were kept moved the issue from `pr-open` to
+`review-in-progress`, and the dry run says it is refused. Once the person has
+read it and still wants the round undone, end the round first — `pdkit state
+<n> --to pr-open --reason "<round on #k rolled back: why>"` — and show the dry
+run again: it no longer refuses for the state.

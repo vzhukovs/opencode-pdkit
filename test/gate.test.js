@@ -391,6 +391,21 @@ describe('kinds of write', () => {
     assert.equal((await verify({ branch: 'DESKTOP-1058/x', kind: 'push', home })).valid, false);
   });
 
+  // A round of ours is review-in-progress from the decisions `pr decisions`
+  // keeps, and one that answers without a push posts its replies from there.
+  test('a reply token is issued while a review round is under way, and a push token still is not', async () => {
+    await openedPr(1059);
+    assert.equal((await transition(1059, 'review-in-progress', { home, reason: 'review round on #17577: 2 decision(s) kept' })).ok, true);
+
+    const reply = await open({ issue: 1059, pr: 17577, kind: 'reply', home });
+    assert.equal(reply.ok, true, reply.error);
+    assert.equal((await verify({ pr: 17577, kind: 'reply', home })).valid, true);
+
+    const push = await open({ issue: 1059, branch: 'DESKTOP-1059/late', kind: 'push', home });
+    assert.equal(push.ok, false);
+    assert.match(push.error, /issue 1059 is review-in-progress; a push token is only issued from preflight-green/);
+  });
+
   test('a token for one pull request does not cover another', async () => {
     await openedPr(1054);
     await open({ issue: 1054, pr: 17577, kind: 'reply', home });

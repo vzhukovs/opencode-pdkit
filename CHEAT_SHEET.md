@@ -180,7 +180,7 @@ the reporter still has to confirm.
 | `/pd:preflight <n>` | before every push | the slice branch cut | twenty-seven checks, in two passes → `preflight-green` | `flash#low` |
 | `/pd:pr <n> [slice]` | preflight is green | `preflight-green` and a body | upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then push and pull request → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
-| `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered | `opus#high` |
+| `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions` → `review-in-progress`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered; the push → `pr-open`, or, with nothing pushed, `pdkit state <n> --to pr-open` | `opus#high` |
 | `/pd:resume <n>` | back after a break | — | drift, rebase; each conflict by whether the plan still holds: resolved, made again by its task, or stopped for an amendment | `opus#high` |
 | `/pd:close <n>` | every PR of the issue merged | all of them merged | the facts, `/pd:retro` suggested, worktree cleanup → `merged` | `flash#low` |
 | `/pd:retro <n>` | an issue went sideways, finished, or is about to be reset | any state with a record | `pdkit retro facts`; the artefacts behind the strongest signals; candidate changes to the plugin, each classified and with its evidence, **you decide** in one round; `retro.md`. No state moves; nothing in podman-desktop changes | `opus#medium` |
@@ -323,7 +323,8 @@ pdkit pr diff <k> --stat                   # what a push would change on an open
 pdkit pr refresh <k>                       # read GitHub into the local record
 pdkit pr ci <k>                            # the CI verdict, measured against other open PRs
 pdkit pr threads <k>                       # every thread to its last reply, mapped to slices
-pdkit pr decisions <k> --values <f>        # the round's decisions, a line per row, kept in prs.json
+pdkit pr decisions <k> --values <f>        # the round's decisions, a line per row, kept in prs.json;
+                                           # the round starts: pr-open → review-in-progress
 pdkit pr render <k>                        # prs/<k>.md, every decision kept under "What was done about it"
 ```
 
@@ -535,6 +536,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | the reviewer rejected the **approach**, not the diff | `pdkit issue rework <n> --reason "<what was refused>"`, then `/pd:triage <n>` with the reviewer's words — the objection as a requirement, the route again — and `/pd:plan <n>` |
 | upstream's review found something in the code, in `/pd:audit` or `/pd:pr` | `/pd:exec <n>` — the fix is made there, then the audit or the pull request again; `pdkit next <n>` names it |
 | a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
+| a review round answered without a push, and `pdkit next <n>` still names it | `pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"` — the pull request waits on its reviewer again |
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>` |
 | something must be set aside | `pdkit defer new --issue <n> --what "<it>"` — drafts the follow-up issue |
 | a task stopped because the plan is wrong | `pdkit task stop --finding <f.json>` — what is wrong, evidence, what else it reaches, the decision, what to change |
@@ -543,7 +545,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | a `/pd:plan` session ended before the approval — how do I go on? | `/pd:plan <n>`, nothing after it; `pdkit next <n>` names where it resumes: the critic's round, the findings waiting for you, the decisions to apply |
 | an approved plan has to change | `pdkit amendment new --issue <n> --values <f>` (requirement changes as `rows`, tasks in a plan's shape), then `approve` — applies them to the R-IDs and plan.md; one with tasks is reviewed in `/pd:plan` first |
 | an approved amendment did not reach the record, plan.md or tasks/ | `pdkit amendment sync <A> --issue <n>` — writes missing task files, withdraws replaced ones |
-| a phase went wrong and should be undone, not restarted | `pdkit rollback <n>` to see what comes back, then `--confirm`. Published work and the journal stay |
+| a phase went wrong and should be undone, not restarted | `pdkit rollback <n>` to see what comes back, then `--confirm`. Published work and the journal stay. A review round whose decisions were kept is `review-in-progress`, which the rollback refuses: `pdkit state <n> --to pr-open --reason "<why>"` first |
 | review wants another change landed before this one | `pdkit issue draft-blocker <n> --what "<it>"`, publish it yourself, then `pdkit issue block <n> --by <issue> --reason "<why>"` |
 | review wants the slices as one pull request | `pdkit slice join --issue <n> --slices 1,2,3`, then `pdkit pr supersede <old> --by <new> --body <f>` for each one it replaces |
 | a token was issued and should not have been | `pdkit gate revoke` |

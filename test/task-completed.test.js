@@ -41,7 +41,8 @@ import { HOOK_HANDLERS } from '../lib/hooks/events.js';
 import { IMPLEMENTER, STALL_LIMIT, handle as taskCompleted } from '../lib/hooks/task-completed.js';
 import { escapeRegExp as esc } from '../lib/globs.js';
 import { read as readJournal } from '../lib/journal.js';
-import { movesFrom, setOwns, transition } from '../lib/state.js';
+import { recordDecisions, register } from '../lib/pr.js';
+import { adopt, movesFrom, setOwns, transition } from '../lib/state.js';
 import { WIRING } from '../opencode/bridge/hooks.js';
 import { subagentStop as subagentStopPayloads } from '../opencode/bridge/payload.js';
 import { database } from './helpers/opencode-db.js';
@@ -888,6 +889,28 @@ describe('re-anchoring', () => {
       } finally {
         await execFileAsync('git', ['branch', '-D', branch], { cwd: LINKED });
       }
+    });
+
+    // A round of ours on a review is under way from the decisions `pdkit pr
+    // decisions` kept. The session that carries it on is told its pull
+    // request, as `pdkit next` says, and not the placeholder.
+    test('a review round under way is sent to /pd:pr-sync with its pull request, with its budget', async () => {
+      await stop({ worktree: WORKTREE, home });
+      await adopt(7160, { state: 'pr-open', reason: 'a fixture', home });
+      await register({ issue: 7160, number: 17577, home });
+      const decided = await recordDecisions({ issue: 7160, number: 17577, lines: ['#1 · reviewer1, a.ts:3 → accept: rename it · recommended'], home });
+      assert.equal(decided.ok, true);
+      await transition(7160, 'review-in-progress', { home, reason: 'review round on #17577: 1 decision(s) kept' });
+
+      await onBranch('DESKTOP-7160/answer-review', async () => {
+        const decision = await startIn(LINKED);
+        const at = decided.ok ? decided.record.decisions?.[0].at.slice(0, 16).replace('T', ' ') : '';
+        assert.match(decision.message, new RegExp(`run {5}: /pd:pr-sync 17577 — the round on #17577 is under way: its decisions were last kept ${at}$`, 'm'));
+        const { get, load } = await import('../lib/config.js');
+        const turns = get(await load({}), 'budget.turns.pr_sync');
+        assert.equal(typeof turns, 'number');
+        assert.match(decision.message, new RegExp(`budget {2}: about ${turns} turns, then a fresh session`));
+      });
     });
 
     test('but a terminal issue is not a reason to talk', async () => {

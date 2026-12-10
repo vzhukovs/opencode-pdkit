@@ -87,7 +87,7 @@ pdkit gate open --issue 17221 --pr 17577 --kind reply   replies, per PR, covers 
   ├─ pdkit pr refresh, pdkit pr threads
   │
   ❶ the table, then a question per row           ← you answer before any edit
-  │    kept: pdkit pr decisions
+  │    kept: pdkit pr decisions — the issue: pr-open → review-in-progress
   │    (a row that changes what the plan decided → an amendment;
   │     one with tasks is reviewed in /pd:plan and run in /pd:exec first)
   │
@@ -99,6 +99,8 @@ pdkit gate open --issue 17221 --pr 17577 --kind reply   replies, per PR, covers 
   ❷ pdkit pr diff → "push?"                   ← the push, with the diff on screen
   ❸ every reply drafted in full → "send?"
   └─ push, replies, prs/<pr>.md
+       the push leaves the issue at pr-open; with nothing pushed,
+       pdkit state <n> --to pr-open ends the round
 ```
 
 ### ❶ The decision table
@@ -126,7 +128,10 @@ or, where Open Code's `question` tool is not there, in a line, `3b, 6 do it here
 7 show me the draft first` — and nothing is edited until you have. The
 decisions are kept beside the pull request with `pdkit pr decisions`, and
 `prs/<pr>.md` prints them under "What was done about it": the next round, days
-later, reads why this one decided as it did.
+later, reads why this one decided as it did. Keeping them starts the round:
+the issue moves from `pr-open`, where the pull request waits on its reviewer,
+to `review-in-progress`, and `pdkit next` names this pull request until the
+round ends back at `pr-open`.
 
 **The plan decided what; a reviewer may change how.** A request that changes
 how the code does what the plan decided is fixed in the task that owns the file,
@@ -185,7 +190,7 @@ What you type, session by session — `/clear` starts the next one:
 /pd:pr-status                       the dashboard
 
 /clear
-/pd:pr-sync 17577                   pdkit next names it when upstream's review requested changes; otherwise a round is your call
+/pd:pr-sync 17577                   pdkit next names it when upstream's review requested changes, or while a round is under way; otherwise a round is your call
 
 … the reviewer answers, days later …
 

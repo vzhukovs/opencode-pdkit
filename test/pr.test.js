@@ -41,7 +41,7 @@ import * as pr from '../lib/pr.js';
 import * as slice from '../lib/slice.js';
 import { read as readJournal } from '../lib/journal.js';
 import { nextContext } from '../lib/next-context.js';
-import { nextStep } from '../lib/state.js';
+import { adopt, nextStep, read as readState } from '../lib/state.js';
 import { skillReview } from './helpers/audit-review.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
@@ -1035,6 +1035,158 @@ describe('the decisions of a review round', () => {
     const bare = { number: 17577, slice: null, branch: null, base: 'main', state: 'open', review: { decision: null, threadsOpen: 0, threadsTotal: 0, lastActivityAt: null }, ci: { verdict: 'pending', checkedAt: null, jobs: [] } };
     assert.equal(pr.renderValues(/** @type {any} */ (bare), { issue: ISSUE }).resolutions, '_Nothing yet._');
     assert.equal(pr.renderValues(/** @type {any} */ ({ ...bare, decisions: [] }), { issue: ISSUE }).resolutions, '_Nothing yet._');
+  });
+
+  // `pr-open` is the pull request waiting on its reviewer, and nothing moved
+  // an issue into `review-in-progress`: only a move typed by hand could. The
+  // person's decisions are what a round of ours acts on, so keeping them is
+  // where it starts — kept first, then moved, and a move that fails leaves
+  // them kept and says so.
+  describe('keeping them starts the round', () => {
+    const bin = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+    const pdkit = (...args) =>
+      promisify(execFile)(process.execPath, [bin, ...args], { cwd: home, env: { ...process.env, PDKIT_HOME: home } }).then(
+        ({ stdout, stderr }) => ({ code: 0, stdout, stderr }),
+        (failure) => ({ code: failure.code ?? 1, stdout: String(failure.stdout ?? ''), stderr: String(failure.stderr ?? '') }),
+      );
+    const KEPT = '#17577: 3 decision(s) kept in prs.json — pdkit pr render 17577 prints every one kept\n';
+
+    /** The issue in `state`, its pull request registered, and the round's values file. */
+    async function at(state) {
+      await adopt(ISSUE, { state, reason: 'a fixture', home });
+      await pr.register({ issue: ISSUE, number: 17577, home });
+      const values = join(home, 'decisions.json');
+      await writeFile(values, JSON.stringify({ decisions: ROUND_1 }));
+      return values;
+    }
+
+    test('an issue in pr-open moves to review-in-progress, with a reason naming the pull request and the count', async () => {
+      const values = await at('pr-open');
+
+      const kept = await pdkit('pr', 'decisions', '17577', '--values', values);
+      assert.equal(kept.code, 0, kept.stderr);
+      assert.equal(kept.stdout, `${KEPT}issue ${ISSUE}: pr-open -> review-in-progress\n`);
+
+      const record = await readState(ISSUE, { home });
+      assert.equal(record.state, 'review-in-progress');
+      assert.equal(record.history.at(-1).reason, 'review round on #17577: 3 decision(s) kept');
+      assert.equal((await pr.read(ISSUE, { home })).prs[0].decisions.length, 1);
+    });
+
+    test('--json gives the move', async () => {
+      const values = await at('pr-open');
+
+      const kept = await pdkit('pr', 'decisions', '17577', '--values', values, '--json');
+      assert.equal(kept.code, 0, kept.stderr);
+      const printed = JSON.parse(kept.stdout);
+      assert.deepEqual(printed.moved, { from: 'pr-open', to: 'review-in-progress' });
+      assert.deepEqual(printed.kept.lines, ROUND_1);
+    });
+
+    // A round already under way stays where it is: rows decided later in it
+    // are kept with one more call. preflight-green is a publish that stopped
+    // partway, and a settled issue is not in review.
+    test('from any other state it moves nothing, and says nothing of a move', async () => {
+      for (const state of ['review-in-progress', 'preflight-green', 'merged']) {
+        await rm(join(home, 'issues'), { recursive: true, force: true });
+        const values = await at(state);
+
+        const kept = await pdkit('pr', 'decisions', '17577', '--values', values);
+        assert.equal(kept.code, 0, `${state}: ${kept.stderr}`);
+        assert.equal(kept.stdout, KEPT, state);
+        assert.equal((await readState(ISSUE, { home })).state, state);
+
+        const json = await pdkit('pr', 'decisions', '17577', '--values', values, '--json');
+        assert.equal(JSON.parse(json.stdout).moved, null, state);
+      }
+    });
+
+    test('kept, and then the move failed: said, the decisions stay kept, and the way on is named', async () => {
+      const values = await at('pr-open');
+      await writeFile(join(home, 'issues', String(ISSUE), 'state.json'), '{ not json');
+
+      const kept = await pdkit('pr', 'decisions', '17577', '--values', values);
+      assert.notEqual(kept.code, 0);
+      assert.equal(kept.stdout, KEPT);
+      assert.match(kept.stderr, /^pdkit pr decisions: the decisions are kept for #17577; moving issue 7101 to review-in-progress failed: .*not readable JSON/);
+      assert.match(kept.stderr, /Do not keep them again/);
+      assert.match(kept.stderr, /while pdkit state 7101 still says pr-open:\n {4}pdkit state 7101 --to review-in-progress --reason "review round on #17577: 3 decision\(s\) kept"\n/);
+      assert.equal((await pr.read(ISSUE, { home })).prs[0].decisions.length, 1);
+    });
+
+    test('pdkit next then names the round, and its pull request', async () => {
+      const values = await at('pr-open');
+      assert.equal((await pdkit('pr', 'decisions', '17577', '--values', values)).code, 0);
+
+      const at16 = (await pr.read(ISSUE, { home })).prs[0].decisions[0].at.slice(0, 16).replace('T', ' ');
+      const next = await pdkit('next', String(ISSUE));
+      assert.equal(next.stdout, `/pd:pr-sync 17577 — the round on #17577 is under way: its decisions were last kept ${at16}\n`);
+    });
+  });
+});
+
+// Which pull request a round of ours is under way on. The machine does not
+// read prs.json; lib/next-context.js does, and hands the number in: the pull
+// request whose decisions were kept last, as long as they were kept in this
+// round and not in one before it.
+describe('the pull request a review round is under way on', () => {
+  const decided = (at) => [{ at, head: null, lines: ['#1 · reviewer1, a.ts:3 → accept: rename it · recommended'] }];
+
+  async function book(prs) {
+    await mkdir(join(home, 'issues', String(ISSUE)), { recursive: true });
+    await writeFile(join(home, 'issues', String(ISSUE), 'prs.json'), JSON.stringify({ issue: ISSUE, prs }));
+  }
+
+  /** A record in review-in-progress, the moves before it as given. */
+  const inRound = (...history) => ({ issue: ISSUE, state: 'review-in-progress', route: 'standard', history });
+  const move = (at, from, to) => ({ at, from, to, reason: null });
+
+  test('the one whose decisions were kept last, and when', async () => {
+    await book([
+      { number: 4001, state: 'open', decisions: decided('2026-12-01T09:00:00.000Z') },
+      { number: 4002, state: 'open', decisions: [...decided('2026-11-20T09:00:00.000Z'), ...decided('2026-12-02T09:00:00.000Z')] },
+      { number: 4003, state: 'open' },
+    ]);
+    assert.deepEqual(pr.lastDecided(await pr.read(ISSUE, { home })), { number: 4002, at: '2026-12-02T09:00:00.000Z' });
+    assert.equal(pr.lastDecided(null), null);
+
+    const record = inRound(move('2026-11-30T00:00:00.000Z', 'preflight-green', 'pr-open'), move('2026-12-01T09:00:00.100Z', 'pr-open', 'review-in-progress'));
+    const context = await nextContext(record, { home });
+    assert.deepEqual(context.reviewRound, { number: 4002, at: '2026-12-02T09:00:00.000Z' });
+    assert.equal(nextStep(record, context), '/pd:pr-sync 4002 — the round on #4002 is under way: its decisions were last kept 2026-12-02 09:00');
+  });
+
+  // An earlier round ended at pr-open, and this one began by a move typed by
+  // hand: no decision was kept in it, so none names its pull request.
+  test('decisions kept before the round began are an earlier round\'s, and the placeholder stays', async () => {
+    await book([{ number: 4001, state: 'open', decisions: decided('2026-12-01T09:00:00.000Z') }]);
+
+    const record = inRound(
+      move('2026-12-01T09:00:00.100Z', 'pr-open', 'review-in-progress'),
+      move('2026-12-01T18:00:00.000Z', 'review-in-progress', 'pr-open'),
+      move('2026-12-03T10:00:00.000Z', 'pr-open', 'review-in-progress'),
+    );
+    const context = await nextContext(record, { home });
+    assert.equal(context.reviewRound, null);
+    assert.equal(nextStep(record, context), '/pd:pr-sync <pr>');
+  });
+
+  test('an issue adopted in a round reads every decision kept, and one with none reads none', async () => {
+    const adopted = inRound(move('2026-12-01T08:00:00.000Z', 'new', 'review-in-progress'));
+    await book([{ number: 4001, state: 'open' }]);
+    assert.equal((await nextContext(adopted, { home })).reviewRound, null);
+
+    await book([{ number: 4001, state: 'open', decisions: decided('2026-12-01T09:00:00.000Z') }]);
+    assert.deepEqual((await nextContext(adopted, { home })).reviewRound, { number: 4001, at: '2026-12-01T09:00:00.000Z' });
+  });
+
+  test('pr-open reads no round: the pull request waits on its reviewer', async () => {
+    await book([{ number: 4001, state: 'open', decisions: decided('2026-12-01T09:00:00.000Z') }]);
+
+    const record = { issue: ISSUE, state: 'pr-open', route: 'standard', history: [move('2026-11-30T00:00:00.000Z', 'preflight-green', 'pr-open')] };
+    const context = await nextContext(record, { home });
+    assert.equal(context.reviewRound, undefined);
+    assert.equal(nextStep(record, context), '/pd:pr-status');
   });
 });
 
