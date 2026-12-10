@@ -454,6 +454,30 @@ and their links go into the repository they were released from.
   fails is said, not taken for an issue with no images.
   - Why: upstream's review rules ask a UI change for before and after, and
     the validation takes only the after.
+- **The five largest skills keep what only some runs take in files beside
+  them.** `/pd:triage`, `/pd:plan`, `/pd:exec`, `/pd:pr-sync` and `/pd:pr`
+  keep inline what every run takes — the steps, the rules they apply, when a
+  step is done — and each section only some runs reach is moved, word for
+  word, into a file beside its skill: triage's shortlist when no issue is
+  given, an issue triaged before, the redo route, and the answer that is not a
+  diff; the plan's delta round and an amendment's review; exec's amendment, a
+  blocked task and a round of fixes; pr-sync's adopted issue, a rejected
+  approach, a change to land first and the block it becomes, pull requests to
+  join, an amendment and a cascade; pr's slice with commits, a slice that
+  supersedes others, and a stacked slice; and, in each, the restart when the
+  phase runs long, with exec's and pr-sync's rollback. The heading stays, and
+  under it the condition for reading the file, so a reference to a section
+  still lands on it. The five bodies are a fifth smaller together — exec,
+  pr-sync and triage by a quarter to a third, the plan and pr by less, since
+  nearly all of theirs is the path every run takes. The commands, the states
+  and the records are what they were.
+  - Why: a command's skill sits in the session's context on every turn of its
+    phase. These five ran to 6 to 12 thousand tokens each, in sessions whose
+    context per model call averaged 60 to 115 thousand tokens per issue, with
+    peaks above 300 thousand; and a step buried among reference only some
+    runs need is a step attention slips off. After `writing-for-agents` in
+    mattpocock/skills: inline what every branch needs, and push behind a
+    pointer what only some branches reach.
 
 ### Removed
 

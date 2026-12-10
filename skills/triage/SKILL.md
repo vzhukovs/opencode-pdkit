@@ -48,34 +48,8 @@ triages will, and it is an answer — an empty section reads as forgotten.
 
 ## 0. No issue number? Then the question is which one
 
-Skip this section when you were given an issue. When you were not, the job is
-scenario 6: not "take this issue" but "what is there to take".
-
-`pdkit issue list [--label a,b] [--limit 20]` prints the open backlog with the
-facts that decide whether an issue **can be started**: pull requests that
-reference it in this repository, who it is assigned to, whether a maintainer
-answered, whether a bug carries a reproduction, and how long since a human —
-not the stale bot — last touched it. `·` marks the ones something blocks.
-
-That listing is an order over facts. It does not know the thing that actually
-decides, and you do:
-
-1. **Read the top few bodies, not all of them.** Three to five, with
-   `pdkit issue fetch <n>`. The listing exists so that you do not read twenty.
-2. **Judge what no grep judges** — whether the requirement is clear enough to
-   plan against, whether the reported behavior is specific enough to verify,
-   and roughly how big it looks. A well-formatted issue that says "improve the
-   UX" is not ready; a free-hand one with a stack trace and a file path is.
-3. **Say what is blocked and why**, rather than silently dropping it. An issue
-   with an open PR is not a bad issue, it is a taken one, and the difference
-   matters when that PR goes stale.
-4. **Offer a shortlist of three at most**, each with one sentence on why it is
-   on the list and one on what is unclear about it. Then ask which to triage,
-   with the `question` tool: the one you would take first is the first option,
-   labeled `(Recommended)`.
-
-Nothing here writes anything or moves any issue. Listing is a read; picking is
-the user's. When they pick, continue from section 1 with that number.
+When the command came with no issue number or URL, read
+`${CLAUDE_PLUGIN_ROOT}/skills/triage/backlog.md` and follow it.
 
 ## 0b. Has this issue been triaged before?
 
@@ -84,26 +58,8 @@ carries a record, and triaging over it is not a fresh start: the R-set, the
 route and `research.md` are already on disk, and everything downstream reads
 them.
 
-Three different situations, and only one of them is this command's:
-
-- **Continuing** — the record is right and the work just stopped. `/pd:resume
-  <n>`, not a second triage.
-- **The review rejected the approach** — `pdkit issue rework <n> --reason
-  "<what was refused>"`. It lands back on `triaged` with the pull request left
-  open, the route cleared and requirements thawed, and the objection becomes a
-  `[review]` requirement. Continue from section 1 after it. When
-  `/pd:pr-sync` ran the rework, `pdkit next` names this command, and the
-  reviewer's words come after the number as prior context: the rework is
-  done, and this is the triage after it.
-- **The earlier run was wrong from the start** — the issue was read as
-  something it is not, or the scouts mapped the wrong package. Then nothing on
-  disk is worth keeping, and starting over is `/pd:reset <n>`, which forgets
-  this issue and no other.
-
-The person decides which: ask it as one question, in the form section 6
-describes, with the situation the record points to as your recommendation. Recommend a reset only with the evidence that the record is
-wrong — it is the one of the three that discards, and the pull request it will
-not close is the person's to think about.
+When it says anything but `new`, read
+`${CLAUDE_PLUGIN_ROOT}/skills/triage/triaged-before.md` and follow it.
 
 ## 1. Read, and dedup before anything else
 
@@ -217,75 +173,14 @@ lands.
 
 ## 5b. When the answer turns out not to be a diff
 
-Some issues are real, reproducible, and not ours to fix in code: the cause sits
-in a dependency, in the host, or across a version boundary the product only
-drives. The deliverable is then a reproduction, a way to tell this problem from
-the ones it resembles, and a workaround — published as a comment.
-
-The machine has a state for it, and it is guarded by the same rule as PASS:
-
-```
-pdkit validate attach --issue <n> --title "<what this step shows>" --run "<command>"
-pdkit findings new --issue <n> --values <file.json>
-pdkit state <n> --to answered --reason "<what the answer is>"
-```
-
-Three things this route asks that are easy to skip:
-
-1. **Run the workaround, do not reason it out.** `answered` is refused while
-   nothing is captured, and that refusal is the point: a workaround nobody
-   executed is a suggestion, and a suggestion posted in the voice of a finding
-   costs the reporter their evening.
-2. **Give them a detector.** One command whose output separates this problem
-   from its look-alikes. Without it, every reader with a similar symptom runs
-   the workaround and half of them are fixing something else.
-3. **Answer the product question.** An environmental cause is a reason not to
-   change this repository — not a reason for the repository to say nothing. If
-   the client and the machine run different versions and Podman Desktop shows
-   both without a word, name that, and whether it should be its own issue.
-
-`answered` is **not** the end. It means the findings are out and the reporter
-has not spoken; from there the issue is `resolved` when someone confirms, back
-to `planned` if the answer implied product work, or `abandoned` if it goes
-quiet. Closing it on our own say-so would make the plugin the judge of whether
-someone else's problem went away.
+When an issue is real and reproducible and its cause sits outside this
+repository — `/pd:diagnose`'s `out-of-repo` outcome among them — read
+`${CLAUDE_PLUGIN_ROOT}/skills/triage/answered.md` and follow it.
 
 ## 5a. On the redo route only
 
-Work that was landed and backed out is not ordinary work with more history
-attached. The reason it was reverted is a requirement, and it was written down
-at the time — rediscovering it by re-implementing is what this route exists to
-prevent.
-
-```
-pdkit issue history <n>
-```
-
-One call brings back the attempt, the pull request that reverted it, how long
-it lived in the base branch, what reviewers said, what merged in those files
-afterwards, and what could not be established. It writes `archaeology.json`,
-and **`pdkit` refuses to leave `triaged` on this route until that file
-exists** — not as ceremony: the ordering in scenario 10 is the whole point of
-the route, and an ordering held by a sentence in a prompt is an ordering.
-
-Then dispatch `pd-archaeologist` with the issue number. It reads the facts and
-answers what they cannot: why it was reverted, what reviewers objected to,
-whether that objection still applies, and what this attempt has to do
-differently. Its report goes in `archaeology.md`.
-
-Two things to carry into the requirements, and they are easy to lose:
-
-- **The regression is a requirement too.** Whatever the revert was filed
-  against belongs in the R-set alongside the original ask, or the redo lands
-  and is reverted for the same reason.
-- **A blocking objection to the approach means the plan is different, not
-  longer.** If a reviewer said "this seems really hacky, it should not be
-  merged", re-submitting the same approach with better tests is a slower way to
-  be reverted again.
-
-Whether the objection still holds, and what this attempt does differently, are
-questions for section 6. `pd-archaeologist`'s answers are your recommendations
-there, with its evidence; the person decides.
+When a previous attempt was merged and then reverted — the `redo` route —
+read `${CLAUDE_PLUGIN_ROOT}/skills/triage/redo.md` and follow it.
 
 ## 6. Settle what is open, in rounds
 
@@ -423,14 +318,8 @@ draft comment stays for a human to post.
 
 ## When the phase runs long
 
-`budget.turns.triage` is the ceiling for this phase, in turns. It is rough, and
-it has to be: you cannot count your own turns precisely, and nothing in the
-plugin counts them for you. Well past it, stop rather than finish — say what is
-settled and what is not, and ask for a restart. Whatever you would have carried
-over goes into the first message of the new triage, below the issue number,
-where section 0a puts it into `## Prior context` verbatim — each question the
-person has already answered among it, with the answer. There it is the
-person's own word, and the new triage does not ask it again.
+When this phase has gone well past `budget.turns.triage`, its ceiling in
+turns, read `${CLAUDE_PLUGIN_ROOT}/skills/triage/long-phase.md` and follow it.
 
 ## Next
 

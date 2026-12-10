@@ -102,7 +102,7 @@ a `recommendation` field, that is the boundary being crossed.
 | how the plugin loads | `opencode/server.js`, whose order is the point of it; the registrars `opencode/agents.js`, `opencode/commands.js`, and beside them `access.js`, `allowed.js`, `environment.js`, `prompts.js` | their `test/opencode-*.test.js`; `test/invariants.test.js` for what of `lib/` the server may load; **`node scripts/check-plugin-load.js`** |
 | a preflight check | one file under `lib/preflight/checks/` (exporting `needsBody` if it reads the body), its id added to `CHECK_IDS` in `lib/preflight/index.js` | `test/preflight.test.js`, `test/preflight-body.test.js` if it reads the body |
 | an artefact's shape | `templates/*.md`, registered in `TEMPLATES` in `lib/render.js` | `test/render.test.js` |
-| what a skill does | `skills/<name>/SKILL.md` | `test/invariants.test.js` checks that every `pdkit` command and every `/pd:*` a skill names exists, and that plugin files are reached through `${CLAUDE_PLUGIN_ROOT}/`; `test/opencode-commands.test.js` for what the frontmatter registers |
+| what a skill does | `skills/<name>/SKILL.md`, and the files beside it its body points to | `test/invariants.test.js` checks that every `pdkit` command and every `/pd:*` a skill names exists, that plugin files are reached through `${CLAUDE_PLUGIN_ROOT}/`, and that every file beside a `SKILL.md` is one its body points to and names no plugin file; `test/opencode-commands.test.js` for what the frontmatter registers |
 | what an agent does | `agents/pd-<name>.md` | the same `${CLAUDE_PLUGIN_ROOT}/` check; `test/opencode-agents.test.js` for its tools and its model |
 | a default model | `model:` of the skill or the agent | `DEFAULTS` in `test/opencode-commands.test.js`, `EXPECTED` in `test/opencode-agents.test.js`; a model no default named before also goes into `SHIPPED`, the catalog both `test/opencode-commands.test.js` and `test/doctor.test.js` check the defaults against; and a line in the CHANGELOG — see below |
 | a check CI runs on a real Open Code | `scripts/`, which the package does not ship; the jobs in `.github/workflows/ci.yml` | `test/check-plugin-load.test.js`, `test/check-receipt-gate.test.js` |
@@ -202,6 +202,18 @@ no such variable; the name is kept from Claude Code as the plugin's own
 placeholder, and the registrar puts the plugin's absolute root in its place —
 in the body only, since the frontmatter reaches Open Code as written.
 [AGENTS.md](AGENTS.md) has the rule, and `test/invariants.test.js` holds it.
+
+A skill's body is in the session's context on every turn of its phase, so it
+keeps what every run takes, and a section only some runs reach — a route, a
+mode such as an amendment, a failure path — goes in a file beside it,
+`skills/<name>/<branch>.md`, which is not a command. The heading stays in the
+body, and under it the condition, precisely, then
+`read ${CLAUDE_PLUGIN_ROOT}/skills/<name>/<branch>.md and follow it`: a run that
+meets the condition must not miss it, and one that does not must not be
+tempted. When in doubt, a section stays. The model reads that file for itself,
+as written, so it names no plugin file and no placeholder: a line that needs
+one stays in the body. `test/invariants.test.js` holds both, and reads the
+file for the `pdkit` commands and `/pd:*` it names as it reads the body.
 
 A new skill or agent also goes into the tables its registrar's test holds them
 to (`PHRASE` and `DEFAULTS`, `EXPECTED`), and `node scripts/check-plugin-load.js`

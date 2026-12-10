@@ -18,7 +18,8 @@ opencode-pdkit/                      # repository root = plugin root = the npm p
 ├── bin/pdkit                        # +x, #!/usr/bin/env node
 ├── bin/pdkit.cmd                    # bin/pdkit for PowerShell and cmd.exe, which run no shebang
 ├── lib/                             # ESM, zero-dependency, stdlib only
-├── skills/                          # 22 orchestrating + 3 phrase-triggered
+├── skills/                          # 22 orchestrating + 3 phrase-triggered: <name>/SKILL.md,
+│                                    #   and beside it what only some of its runs read
 ├── agents/                          # 11, prefixed pd- (agent names are not namespaced)
 ├── templates/                       # the shape of every artefact
 ├── knowledge/                       # the constitution, shipped with the plugin
@@ -36,6 +37,22 @@ stopping subagent ([section 6](06-hooks.md)). Of `lib/`, the server imports only
 a handful of modules that reach nothing beyond one another — the `LEAVES` of
 `test/invariants.test.js`, which holds `lib/` to importing nothing from
 `opencode/` as well.
+
+A skill is its `SKILL.md`: the plugin registers that file, and nothing beside
+it, as the command `/pd:<name>` ([section 3](03-commands.md)), and the body sits
+in the session's context on every turn of the phase. So the body keeps what
+every run takes — the steps, the rules they apply, when a step is done — and a
+section only some runs reach — a route, a mode such as an amendment or a delta
+round, a failure path — lives beside it as `skills/<name>/<branch>.md`. The
+body keeps that section's heading, so a reference to it still lands, and under
+the heading the condition, then
+`read ${CLAUDE_PLUGIN_ROOT}/skills/<name>/<branch>.md and follow it`. The
+condition's wording is what decides whether a run reads the file. The model
+reads that file for itself, as written, and no registrar spells out the
+plugin's root in it, so it names no plugin file and no placeholder — a line that
+needs one stays in the body. `test/invariants.test.js` holds both: every file
+beside a `SKILL.md` is one its body points to, and names nothing the model could
+not resolve.
 
 ## What `lib/` holds
 

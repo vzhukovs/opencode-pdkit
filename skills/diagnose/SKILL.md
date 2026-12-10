@@ -227,8 +227,9 @@ it) and, by outcome:
   the versions on either side of it, with `loop` when one reproduced it. What
   follows is an answer, not a plan: ask the person, `Publish an answer instead
   of planning a change (Recommended)` first, and on a yes go on to triage's
-  section 5b in this session — the loop is the reproduction, and the detector
-  is a command whose output tells this problem from its look-alikes:
+  section 5b, `${CLAUDE_PLUGIN_ROOT}/skills/triage/answered.md`, in this
+  session — the loop is the reproduction, and the detector is a command whose
+  output tells this problem from its look-alikes:
 
   ```
   pdkit validate attach --issue <n> --title "<what this step shows>" --run "<command>"

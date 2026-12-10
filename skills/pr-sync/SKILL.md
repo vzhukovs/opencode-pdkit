@@ -63,19 +63,10 @@ commit and the body about to be pushed, leaving nothing open.
    these rules existed it covers everything the pull request carries. The
    report's `base` line is the base that step 1a below diffs against.
 
-1a. **Adopted issue, first round: upstream's review.** If `pdkit state <n>`
-   shows `adopted`, no plan critic, no slicer and no review of the branch ever
-   looked at this work. Section 1 violations are most likely here: several
-   concerns in one PR, tests changed together with their implementation,
-   drive-by edits. A grep does not see them. So, once per pull request, run
-   the review of step 8 now, on the local tree — not `refs/pull/<k>/head`:
-   after `/pd:resume` the rebased branch is not pushed yet — with the title
-   and the body the pull request has on GitHub. Its open findings are rows in
-   step 4, with source `self`.
-
-   No threads go to the review. The threads are already this round's agenda,
-   and the review exists to find what they missed. If the record of the
-   pull request already holds a review by upstream's skill, skip this step.
+1a. **Adopted issue, first round: upstream's review.** When `pdkit state <n>`
+   shows `adopted` and the record of the pull request holds no review by
+   upstream's skill yet, read `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/adopted.md`
+   and follow it.
 
 2. **Bots.** Collapsed to one line with a link, never dropped. A thread the
    escalation words expanded is read in full, like a person's. If a collapsed
@@ -114,62 +105,14 @@ commit and the body about to be pushed, leaving nothing open.
    or the pull request failed to explain itself. Decide which, out loud.
 
    **A fifth outcome exists and is not on that list: the reviewer rejected the
-   approach.** "This should not be done this way at all" is not a change to
-   make, and classifying it `accept` starts an edit against a design the
-   maintainer already refused. It is `pdkit issue rework <n> --reason "<what
-   was refused>"`: back to `triaged` with its route cleared, pull request left
-   open, branch untouched. What the reviewer objected to is usually a
-   requirement nobody wrote down, and the route is chosen again; both are
-   triage's, which writes the objection as a `[review]` requirement before
-   anything is planned. Say so and stop, and hand the person the message that
-   starts it, the invocation line first and the reviewer's words after it:
+   approach.** For such an item, read
+   `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/rework.md` and follow it.
 
-   ```
-   /pd:triage <n>
-   The review of #<k> rejected the approach: <url>
-   "<the reviewer's words, as written>"
-   ```
+   **A sixth: the reviewer wants something landed first.** For such an item,
+   read `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/landed-first.md` and follow it.
 
-   `pdkit next <n>` names it as well. What to do instead is a question for
-   triage and then the plan, and the reviewer usually named it.
-
-   **A sixth: the reviewer wants something landed first.** "This should be its
-   own PR, before this one." Before offering anything, compare the files that
-   change would touch with the files of the existing slices
-   (`pdkit slice show --issue <n>` lists them):
-
-   - **No file in common.** It can be a new slice of this issue, through an
-     amendment, like any other plan change.
-   - **A file in common.** This issue cannot hold it. A slice is the diff
-     restricted to its files, so one file has one slice, and two pull requests
-     changing the same file one after the other are not something the slice
-     model can express. It is `block`: a separate upstream issue that must merge
-     first, and this pull request waits for it. Do not offer "a new slice under
-     this issue" here, and do not offer stacking: neither has a command behind
-     it, and both end in refusals, after the work is done.
-
-   Rows that only make sense once the blocker has merged are marked
-   `blocked by <row>`. Everything else in the table still moves this round.
-
-   **A seventh: the reviewer wants pull requests joined.** "These depend on each
-   other and merging one breaks main; make it one PR with N commits." That is
-   a re-cut, not an edit on any of the branches. It is
-   one row, decided with the person, and carried out through `/pd:slice`'s
-   "Joining slices that are already out": `pdkit slice join`, the graph
-   approved again, the joined slice published by `/pd:pr` as a new pull request.
-   Only then, back here, each old pull request is closed with a comment that
-   points at the new one:
-
-   ```
-   pdkit pr supersede <old> --by <new> --body <comment.md>             shown to the person
-   pdkit gate open --issue <n> --pr <old> --kind reply
-   pdkit pr supersede <old> --by <new> --body <comment.md> --confirm
-   ```
-
-   The reply to the reviewer who asked goes on the thread or review where they
-   asked, and links the new pull request. Their review threads do not move by
-   themselves, so a reviewer who has to find their own comments again reviews
-   it as new work.
+   **A seventh: the reviewer wants pull requests joined.** For such an item,
+   read `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/join.md` and follow it.
 
 ### Every option has a command behind it
 
@@ -272,82 +215,11 @@ or into nothing at all.
    decision kept under "What was done about it", where the next round, days
    later, reads the reasons of this one.
 
-4b. **A `block` row, once decided.** Nothing about it is edited on this branch.
+4b. **A `block` row, once decided.** When a row is decided `block`, read
+   `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/block.md` and follow it.
 
-   ```
-   pdkit issue draft-blocker <n> --what "<what it carries>" --pr <k> \
-     --raised-by <who> --url <comment> [--prior <branch>]
-   ```
-
-   This writes the upstream issue draft into `blockers/`. Give the person its
-   path. **Opening the issue is theirs:** `gh issue create` is denied at the
-   hook. When they come back with its number:
-
-   ```
-   pdkit issue block <n> --by <new issue> --reason "<what it carries>"
-   ```
-
-   From then on, `next`, `state` and `pr list` say what this issue waits on.
-   The new issue is worked **in a new session**, starting from triage. Hand
-   the person the exact message to start it with, the invocation line first
-   and the prior context after it:
-
-   ```
-   /pd:triage <new issue>
-   Requested by <who> on #<k> as a PR to land before it: <url>
-   Prior work: <branch>, written and tested under DESKTOP-<n>. Reuse it, but
-   plan, verify and preflight it from scratch under this issue.
-   ```
-
-   Prior work exists when code for it was already written, as on 18833. The
-   new issue gets its own `DESKTOP-<new>/…` branch: pdkit refuses a tree that
-   belongs to another issue, so the code is carried over by cherry-pick
-   during `/pd:exec`, not by working on the old branch.
-
-   Then this round carries on without the blocked rows. The replies for those
-   rows say the work was split out, name the new issue once it exists, and
-   say that this pull request will be rebased after it merges.
-
-5. **Amendments.** A row decided to change what the plan decided is an
-   amendment, and nothing is edited for it until the person has approved it.
-   An amendment applied quietly turns the plan into a record of what happened
-   rather than a statement of what was intended. Two sizes, as in `/pd:exec`:
-
-   - **Requirements only** — a requirement reworded, withdrawn or superseded,
-     and no task added or replaced: `pdkit amendment new --issue <n> --values
-     <f>`, every requirement it touches a row of `rows` — `{"rid": "R7" |
-     ["R2", "R6"], "change": …, "detail": …}`, change being `added`,
-     `withdrawn`, `unchanged`, `superseded by R<k>` or `replaced by R<k>`.
-     Never finish the table by hand: approval applies it to the issue's R-IDs
-     and to plan.md. The person approves it here: `pdkit amendment approve
-     A<k> --issue <n> --by <who>`.
-   - **A task added or replaced** — a requirement the reviewer added needs a
-     task that satisfies it, since approval refuses an R-ID no live task
-     carries, and a changed one usually changes one. The task goes under
-     `Slices affected` in exactly a plan's shape, its heading naming what it
-     replaces, the next free T-ID, no ID reused:
-
-     ```
-     ### T5 (replaces T2): <title>
-     - Satisfies: R1, R7
-     - Owns: packages/main/src/index.ts
-     - Done when: `pnpm typecheck:main && pnpm exec eslint packages/main/src/index.ts && npx vitest run packages/main/src/index.spec.ts` -> exit 0
-     - Tests:
-       | <case> | <when> | <asserts> | <fails without the change because> |
-     - Steps:
-       1. <step>
-     ```
-
-     `pdkit plan probe <n> --amendment A<k>` runs its commands. Then it is
-     reviewed as a plan, `/pd:plan <n>` in a new session — `pdkit next <n>`
-     names the step — and approved there; its tasks run in `/pd:exec <n>`,
-     red before green, in the session after that; and the round comes back
-     here, `/pd:pr-sync <k>`, reading what this one decided from
-     `prs/<k>.md`. `pdkit amendment approve` refuses it until its review is
-     applied, unless the person approves it without one and says why.
-
-   The rows that do not wait on the amendment carry on this round. Mark the
-   others `blocked by A<k>`, as a blocker's rows are marked.
+5. **Amendments.** When a row is decided to change what the plan decided,
+   read `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/amendment.md` and follow it.
 
 6. **Fix: the code is written by `pd-implementer`, and by nothing else.** Every
    accepted row that changes code goes to one — a reviewer's row as much as a
@@ -406,16 +278,8 @@ or into nothing at all.
    rebuilt from the working branch, `pdkit slice materialize --issue <n>
    --slice <i> --force`, and pushed in step 9.
 
-7. **Cascade.** If a fix touched a slice something else is stacked on:
-   `pdkit slice cascade --issue <n> --from <i>`. It rebases the dependants and
-   verifies them again, and marks anything that stopped being standalone rather
-   than rebasing it into a lie. A rebase that conflicts is aborted, and
-   `conflicts: #<i>` names the slice it stopped at: that slice and every one
-   after it did not move. Rebase that slice's branch onto its base yourself and
-   resolve each conflict as `/pd:resume` does in its step 3 — classified by
-   `pd-conflict-analyst`, one in code re-applied by an implementer under the
-   task that owns the file, a semantic one stopped for an amendment, each
-   journaled with `pdkit journal conflict` — then run the cascade again.
+7. **Cascade.** If a fix touched a slice something else is stacked on, read
+   `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/cascade.md` and follow it.
 
 8. **Preflight.** `pdkit preflight <n> --slice <i>`, both passes, as in
    `/pd:pr`. A previous green means nothing now. Pass two reads the body that
@@ -507,24 +371,8 @@ or into nothing at all.
 ## When the phase went somewhere it should not
 
 If this phase built on an option pdkit does not carry, or a refusal was routed
-around before anyone noticed, go back to its start rather than patch forward:
-
-```
-pdkit rollback <n>              what would come back, and what stays
-pdkit rollback <n> --confirm    after the person has read that
-```
-
-Branches return to their heads at the checkpoint, and a branch the phase
-created is deleted. Either way the present tip is kept under
-`refs/pdkit-backup/` first. Trees follow: one the phase created is removed,
-one it removed comes back, and the main checkout returns to the branch it
-stood on. A task left running is stopped. Uncommitted changes in any of those
-trees refuse the whole rollback, by name: commit or stash them first.
-Artefacts return from the copy, with the present ones archived. The state record comes back too. It is refused if the phase
-moved the issue to another state, because a transition is not undone by
-rewriting the record. What was published stays published, and the journal
-keeps everything. Show the dry run in full and ask before `--confirm`. Then
-run the phase again, in a new session.
+around before anyone noticed, read
+`${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/rollback.md` and follow it.
 
 ## Replying well
 
@@ -538,13 +386,8 @@ removing their question.
 
 ## When the phase runs long
 
-`budget.turns.pr_sync` is per round, and it is a guide, not a count: nothing in
-the plugin can tell how many turns a session has taken, and neither can you.
-Stop between groups of rows, never inside one. The decisions are kept with
-`pdkit pr decisions` before the first fix, a fix is a commit, and a draft reply
-should be a file before you stop — `pr reply` takes its body from one anyway.
-Then ask for a restart: the new session reads the round's decisions in
-`prs/<k>.md` and takes up the threads `pdkit pr threads <k>` still shows open.
+When a round has run past `budget.turns.pr_sync`, its rough guide in turns,
+read `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/long-phase.md` and follow it.
 
 ## Next
 

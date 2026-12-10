@@ -539,19 +539,10 @@ names>`, from the main checkout — the critic reads, and does not run.
 snapshot of the plan the last round read.
 
 - **Delta** when `base.round` equals `lastRound` — the plan the last round
-  read was kept: one critic, with `pdkit plan brief <n> --mode delta`. Its
-  brief carries the diff, the last round's decisions, and each changed task
-  with its neighbors: its `After` both ways and the frozen interfaces it
-  shares. A task added since is a changed task, read whole; the neighbors of
-  a removed one are the tasks that waited on it; a changed slice hypothesis,
-  or an interface entry no task is in, is a changed part of the plan.
+  read was kept: read `${CLAUDE_PLUGIN_ROOT}/skills/plan/delta-round.md` and
+  follow it.
 - **Full** otherwise: the first round, or a last round whose plan was not
   kept, so nothing says what changed.
-
-A second round is there for the first round's A items and what applying them
-changed. A repeat round reviewed whole costs about what the first did, and
-most of what it reads it read last time; a full round where a delta is
-possible is the person's call, not yours.
 
 **One critic or several.** A full round reviews the whole plan, and one
 critic does not hold a large one: on a plan of a dozen tasks a single critic
@@ -735,50 +726,15 @@ another round, a full one included.
 
 ## Reviewing an amendment
 
-An amendment comes from three places: `/pd:exec`, when tasks stop on the plan;
-`/pd:pr-sync`, when a reviewer asks for what changes something the plan
-decided; and `/pd:resume`, when upstream's code moved something it decided.
-Its tasks replace or add to the plan's, and until the person approves it they
-are only in `amendments/A<k>.md`. One that adds or replaces tasks is reviewed here before
-the approval, as a plan is; one that only changes the requirement table goes
-straight to the person. `pdkit next` says which step it is at.
-
-The round is sections 4 to 6, over the amendment rather than the plan:
-
-1. `pdkit plan probe <n> --amendment A<k>`, from the main checkout, when its
-   commands have not run.
-2. `pdkit plan snapshot <n>`, then `pdkit plan brief <n> --amendment A<k>`,
-   passed as printed: one critic, over the amendment's tasks, with the plan
-   they land in as context. No areas and no delta.
-3. The report, `pdkit plan reviewed <n>`, and its findings in rounds, as in
-   section 5.
-4. The revision applies the decisions to the amendment — its task blocks under
-   `## Slices affected`, their Owns, Done when, Tests and Steps — and not to
-   `plan.md`, which only the approval writes. `pdkit plan probe <n>
-   --amendment A<k>` again for a command that changed, then `pdkit plan revised
-   <n>`, which records where the decisions went and prints the step after:
-   another round over the amendment, or its approval.
-5. The approval is the person's: `pdkit amendment approve A<k> --issue <n>
-   --by <who>`. It runs the mechanical checks on the amendment's tasks,
-   applies its requirement table and writes its tasks into `plan.md` and
-   `tasks/`. Then `/pd:exec <n>`, in a new session.
-
-The design of section 2 and the decisions of triage hold for an amendment as
-for the plan: one that departs from them is an A item.
+When `pdkit next <n>` names a step of an amendment — "amendment A<k> adds or
+replaces tasks", its findings, or its decisions — read
+`${CLAUDE_PLUGIN_ROOT}/skills/plan/amendment.md` and follow it.
 
 ## When the phase runs long
 
-`budget.turns.plan` is the ceiling here — a rough one, since no part of this
-can count turns, you included. Every section ends at a point the files hold:
-`research.md` after section 1; a draft `plan.md` with the agreed design after
-section 2; `planned` after section 3; the report after section 4; the
-decisions after section 5; the revision recorded after section 6. Well past
-the ceiling, stop at the nearest one and ask for a restart: `pdkit next <n>`
-names where the next session starts, and nothing there depends on having
-watched the scouts or the critics work. A session that wrote the plan carries
-it on every turn of the rounds that follow; one that has read too much to
-weigh findings well should hand over at a boundary rather than decide them
-worse.
+When this phase has gone well past `budget.turns.plan`, its ceiling in turns,
+or this session has read too much to weigh findings well, read
+`${CLAUDE_PLUGIN_ROOT}/skills/plan/long-phase.md` and follow it.
 
 ## Next
 

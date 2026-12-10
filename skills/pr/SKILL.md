@@ -32,18 +32,11 @@ applies the slice and makes the single commit — no squash needed, and the
 working branch is left where it was. Steps 3, 5 and 6 take `--slice <i>`, or infer
 it from the branch you are standing on.
 
-**A slice with `commits`** (`pdkit slice show` lists them) is materialized
-without `--subject`: it makes one commit per group, in order, under the
-subjects the graph holds. Skip step 2 — squashing would undo the one thing the
-commits are for, which is that a reviewer reads main, preload and renderer
-apart. The pull request's title takes every scope the commits have, in their
-order: `refactor(main,preload,renderer): <description>`. commitlint accepts the
-comma-separated scope.
+**A slice with `commits`** (`pdkit slice show` lists them): read
+`${CLAUDE_PLUGIN_ROOT}/skills/pr/commits.md` and follow it.
 
-**A slice that `supersedes` pull requests** (made by `pdkit slice join`) opens a
-new one. Its body says in `What does this PR do?`, in one sentence, which pull
-requests it replaces and why: "Replaces #A, #B and #C, which only worked
-merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
+**A slice that `supersedes` pull requests** (made by `pdkit slice join`): read
+`${CLAUDE_PLUGIN_ROOT}/skills/pr/supersedes.md` and follow it.
 
 **Without one**, it runs once, as below.
 
@@ -355,28 +348,9 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    you open the PR any other way, do it after `gate open` and expect the hook to
    spend the token on the `gh` call.
 
-   On a stacked slice the pull request opens against **its base branch**, not
-   `main` — `publish` and `pdkit pr create` take it from the graph, so there is
-   nothing to pass. `publish` checks that base before it pushes. Against `main` the diff would carry the previous slice's work, and the
-   reviewer would be reading two changes believing they are one.
-
-   **From a fork, that base usually does not exist.** The base of a pull
-   request is a branch of the repository it opens against, and a slice branch
-   lives in your fork — so a stack is only expressible when the branches and
-   the pull requests share a repository. `pdkit pr create` checks upstream for
-   the base and refuses before the token is spent when it is not there. Two
-   honest ways past it, and neither is a different spelling of the command:
-
-   - **Wait.** Merge the slice below, then open this one. Cleanest, and free if
-     the review is not urgent.
-   - **`--base main` (on `publish` or `pr create`), and say so in the body.** The diff will carry the other
-     slice until it lands. Then `What does this PR do?` has to state that
-     first, name the pull request it depends on, and list the files this one
-     actually adds — otherwise the body describes a diff the reviewer is not
-     looking at.
-
-   `pdkit slice set` warns about this at the cut, which is the last point where
-   choosing independence is still cheap.
+   On a stacked slice — one the graph builds on another slice's branch rather
+   than on `main` — read `${CLAUDE_PLUGIN_ROOT}/skills/pr/stacked.md` and
+   follow it.
 
    Then start the next slice at step 1. The issue returns to
    `preflight-green` for each; an issue with three slices passes through that
@@ -404,12 +378,8 @@ be banked. Printing "ready to push?" instead would hand that mitigation back.
 
 ## When the phase runs long
 
-`budget.turns.pr` is the ceiling — approximate, because nothing counts turns
-and you cannot either. Steps 1 to 6 leave their results on disk: the branch,
-the squashed commit, the body file, `self-review.json`, `preflight.json`. Past
-the ceiling before step 7, stop there and ask for a restart; the new session
-picks up at the step that has no result yet. Step 7 is better shown at the start of a session than
-at the end of a long one.
+When this phase has gone past `budget.turns.pr`, its ceiling in turns, read
+`${CLAUDE_PLUGIN_ROOT}/skills/pr/long-phase.md` and follow it.
 
 ## Next
 

@@ -26,7 +26,11 @@
 // would hide a session's file under it. So both directions are held here: a
 // name a row spells is in its writer's code or its skill's text, and every
 // module of lib/ that writes into an issue directory is the writer of a row,
-// or says here why it writes no name of its own.
+// or says here why it writes no name of its own. A skill's text is its
+// SKILL.md and the files beside it: a branch only some runs take — the redo
+// route's archaeology, an amendment's values — sits in a file of its own that
+// the body points to, and the session that follows the pointer writes what
+// that file says.
 //
 // What this does not catch: a module already in the list that starts writing
 // a second name. That is a row to add, and a review's to see.
@@ -55,6 +59,22 @@ async function libModules(dir = join(ROOT, 'lib'), prefix = 'lib') {
     else if (entry.name.endsWith('.js')) found.push({ name: `${prefix}/${entry.name}`, code: code(await readFile(join(dir, entry.name), 'utf8')) });
   }
   return found;
+}
+
+/**
+ * What a row's writer is read for: a module's source; a skill's SKILL.md and
+ * every file beside it (test/invariants.test.js holds each of those to a
+ * pointer in the body).
+ *
+ * @param {string} writer   a path from the repository root
+ * @returns {Promise<{text: string, skill: boolean}>}
+ */
+async function writerText(writer) {
+  const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(writer);
+  if (!skill) return { text: await readFile(join(ROOT, writer), 'utf8'), skill: false };
+  const dir = join(ROOT, 'skills', skill[1]);
+  const names = (await readdir(dir, { recursive: true })).filter((name) => name.endsWith('.md')).sort();
+  return { text: (await Promise.all(names.map((name) => readFile(join(dir, name), 'utf8')))).join('\n'), skill: true };
 }
 
 /** Reaches an issue directory: by name, or through a writer that resolves it. */
@@ -109,9 +129,9 @@ describe('the names the plugin writes in an issue directory', () => {
       const spelled = row.stem ?? row.name;
       if (spelled === undefined) continue; // the owner's own predicate: nothing spelled twice
       for (const writer of row.by) {
-        const text = await readFile(join(ROOT, writer), 'utf8');
+        const { text, skill } = await writerText(writer);
         const found = writer.endsWith('.md') ? text.includes(spelled) : new RegExp(`['"\`]${spelled.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(code(text));
-        if (!found) problems.push(`${writer} does not name ${spelled}`);
+        if (!found) problems.push(`${writer}${skill ? ', with the files beside it,' : ''} does not name ${spelled}`);
       }
     }
     assert.deepEqual(problems, [], `rows that have drifted from their writers:\n  ${problems.join('\n  ')}`);

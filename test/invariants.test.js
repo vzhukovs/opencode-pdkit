@@ -72,6 +72,28 @@ async function modules(dir = LIB, prefix = '') {
   return found;
 }
 
+/**
+ * The files beside a skill's SKILL.md, by their path under skills/<name>/.
+ * Only SKILL.md is registered, as the command (opencode/commands.js); a file
+ * beside it holds a branch of the skill that only some runs take — a route, a
+ * mode, a failure path — which the body points to. Dotfiles are left out: a
+ * `.DS_Store` is the file browser's, and npm does not pack it.
+ *
+ * @param {string} name   the skill's directory under skills/
+ * @param {string} [prefix]
+ * @returns {Promise<string[]>} sorted, `/`-separated
+ */
+async function besideSkill(name, prefix = '') {
+  const found = [];
+  for (const entry of await readdir(join(ROOT, 'skills', name, prefix), { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) found.push(...(await besideSkill(name, relative)));
+    else if (relative !== 'SKILL.md') found.push(relative);
+  }
+  return found.sort();
+}
+
 describe('section 2.2, invariant 1: lib/state.js is the only writer of state.json', () => {
   test('no other module names the file in code', async () => {
     const offenders = (await modules())
@@ -213,6 +235,16 @@ describe('the handoff between skills', () => {
     return registered(ROOT);
   }
 
+  /**
+   * A path under one of the plugin's directories a session reads from — the
+   * knowledge base, the templates it fills, and the skill and agent files that
+   * hand off to each other — either right after a placeholder and a slash or
+   * where nothing before it continues a path. Any placeholder is taken, not
+   * only ROOT_TOKEN: one the registrars do not spell out reaches the model as
+   * written, and the path after it is then no reference to anything.
+   */
+  const PLUGIN_PATH = /(?:(\$\{[^}\s]*\}|\$\w+)\/|(?<![\w./-]))((?:knowledge|templates|skills|agents)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]*(?:\.md)?)/g;
+
   test('every /pd:<skill> named anywhere is a command the plugin registers', async () => {
     // The pattern below is what a person types: `/`, the prefix the plugin
     // gives every command, the skill's name. It is decision D6 of the
@@ -229,8 +261,17 @@ describe('the handoff between skills', () => {
     // the day it was written, and the section was reworded rather than
     // exempted. CHANGELOG.md is deliberately absent: its job is to record
     // mistakes verbatim, including the names of commands that never existed.
+    // A file beside a SKILL.md is the same skill's text, read by the run that
+    // follows the pointer to it, and is held the same way.
     const files = [
       ...(await skillNames()).map((name) => join(ROOT, 'skills', name, 'SKILL.md')),
+      ...(
+        await Promise.all(
+          (await skillNames()).map(async (name) =>
+            (await besideSkill(name)).filter((file) => file.endsWith('.md')).map((file) => join(ROOT, 'skills', name, file)),
+          ),
+        )
+      ).flat(),
       ...(
         await Promise.all(
           ['architecture', 'configuration', 'specification', 'workflows'].map(async (dir) =>
@@ -266,21 +307,15 @@ describe('the handoff between skills', () => {
     // (opencode/agents.js, opencode/commands.js). That prefix is the only
     // spelling that reaches the file wherever the plugin is installed, and
     // only in the body: the frontmatter goes to Open Code as written, as does
-    // a plugin file the model reads for itself. The directories are the ones
-    // a session reads from: the knowledge base, the templates it fills, and
-    // the skill and agent files that hand off to each other. Paths inside
-    // podman-desktop (`packages/…`, `tests/…`) have none of these roots, so
-    // they are not caught here.
+    // a plugin file the model reads for itself — a file beside a SKILL.md
+    // among them, which the test after this one holds to naming none. The
+    // directories are those of PLUGIN_PATH. Paths inside podman-desktop
+    // (`packages/…`, `tests/…`) have none of these roots, so they are not
+    // caught here.
     const { ROOT_TOKEN, readPrompt, spellRoot } = await import('../opencode/prompts.js');
     const root = resolve(ROOT); // as the registrars take it
     const agents = (await readdir(join(ROOT, 'agents'))).filter((name) => name.endsWith('.md')).map((name) => join(ROOT, 'agents', name));
     const skills = (await skillNames()).map((name) => join(ROOT, 'skills', name, 'SKILL.md'));
-    // A path under one of those directories, either right after a placeholder
-    // and a slash or where nothing before it continues a path. Any placeholder
-    // is taken, not only ROOT_TOKEN: one the registrars do not spell out
-    // reaches the model as written, and the path after it is then no
-    // reference to anything.
-    const reference = /(?:(\$\{[^}\s]*\}|\$\w+)\/|(?<![\w./-]))((?:knowledge|templates|skills|agents)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]*(?:\.md)?)/g;
 
     const problems = [];
     for (const file of [...agents, ...skills]) {
@@ -288,10 +323,10 @@ describe('the handoff between skills', () => {
       const text = await readFile(file, 'utf8');
       const { data, body } = readPrompt(text) ?? { data: {}, body: text };
 
-      for (const [whole] of JSON.stringify(data).matchAll(reference)) {
+      for (const [whole] of JSON.stringify(data).matchAll(PLUGIN_PATH)) {
         problems.push(`${name}: ${whole} is in the frontmatter, which no registrar spells out`);
       }
-      for (const [whole, placeholder] of body.matchAll(reference)) {
+      for (const [whole, placeholder] of body.matchAll(PLUGIN_PATH)) {
         if (placeholder === undefined) {
           problems.push(`${name}: ${whole} has no ${ROOT_TOKEN}/ prefix`);
           continue;
@@ -309,6 +344,66 @@ describe('the handoff between skills', () => {
     }
 
     assert.deepEqual(problems, [], `these references do not resolve from a podman-desktop checkout:\n  ${problems.join('\n  ')}`);
+  });
+
+  // A skill keeps inline what every run of it takes, and a section only some
+  // runs reach — a route, a mode such as an amendment or a delta round, a
+  // failure path — in a file beside its SKILL.md. The heading stays in the
+  // body, and under it the condition, then `read
+  // ${CLAUDE_PLUGIN_ROOT}/skills/<name>/<file>.md and follow it`: the wording
+  // of that line is what decides whether a run reads the file. Only SKILL.md
+  // becomes a command (opencode/commands.js), so a file no pointer names is a
+  // branch no run reaches, and a pointer to a file that is not there sends the
+  // run that meets its condition nowhere.
+  test('every file beside a SKILL.md is one its body points to, and every pointer finds its file', async () => {
+    const { ROOT_TOKEN, readPrompt } = await import('../opencode/prompts.js');
+
+    const problems = [];
+    for (const name of await skillNames()) {
+      const { body } = readPrompt(await readFile(join(ROOT, 'skills', name, 'SKILL.md'), 'utf8')) ?? { body: '' };
+      const prefix = `${ROOT_TOKEN}/skills/${name}/`;
+      const named = new Set(
+        body
+          .split(prefix)
+          .slice(1)
+          .map((rest) => /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9]+)?/.exec(rest)?.[0] ?? rest.slice(0, 20))
+          .filter((file) => file !== 'SKILL.md'),
+      );
+      const beside = await besideSkill(name);
+      for (const file of beside) {
+        if (!named.has(file)) problems.push(`skills/${name}/${file}: the body of its SKILL.md names it nowhere as ${prefix}${file}`);
+      }
+      for (const file of named) {
+        if (!beside.includes(file)) problems.push(`skills/${name}/SKILL.md: points to ${prefix}${file}, which is not there`);
+      }
+    }
+
+    assert.deepEqual(problems, [], `the files beside each SKILL.md and the pointers in its body disagree:\n  ${problems.join('\n  ')}`);
+  });
+
+  // A file beside a SKILL.md reaches the model as written: the registrars
+  // spell out the plugin's root, and put in what was typed, in the bodies they
+  // register and nowhere else (opencode/prompts.js, opencode/commands.js).
+  // There a ${CLAUDE_PLUGIN_ROOT}/ arrives unresolved and a $ARGUMENTS
+  // unfilled, and a bare `templates/…` resolves against the podman-desktop
+  // checkout, the wrong tree. So a section that names a plugin file keeps that
+  // line in the body, where the root is spelled out, and the file beside it
+  // names none. A shell's own `$PDKIT_HOME` is the shell's to fill, and stays.
+  test('a file beside a SKILL.md names no plugin file and carries no placeholder', async () => {
+    const problems = [];
+    for (const name of await skillNames()) {
+      for (const file of (await besideSkill(name)).filter((each) => each.endsWith('.md'))) {
+        const text = await readFile(join(ROOT, 'skills', name, file), 'utf8');
+        for (const [whole] of text.matchAll(PLUGIN_PATH)) {
+          problems.push(`skills/${name}/${file}: ${whole} names a plugin file; the line belongs in the body of its SKILL.md`);
+        }
+        for (const [whole] of text.matchAll(/\$\{CLAUDE_[A-Z_]+\}|\$ARGUMENTS\b/g)) {
+          problems.push(`skills/${name}/${file}: ${whole} reaches the model as written, unfilled`);
+        }
+      }
+    }
+
+    assert.deepEqual(problems, [], `these reach the model as written, read from a podman-desktop checkout:\n  ${problems.join('\n  ')}`);
   });
 
   test('every state names what to run from it, and it is a real skill', async () => {
@@ -380,10 +475,19 @@ describe('skills only name commands that exist', () => {
       // from the stage it is waiting for.
       if (text.includes('> Stub.')) continue;
 
+      // The files beside a SKILL.md are instructions of the same skill, for
+      // the runs that follow a pointer to them.
+      const texts = [['SKILL.md', text]];
+      for (const file of (await besideSkill(entry)).filter((each) => each.endsWith('.md'))) {
+        texts.push([file, await readFile(join(skillsDir, entry, file), 'utf8')]);
+      }
+
       // Digits belong in the name: `e2e` is a command, and a pattern that
       // stopped at the first digit reported it as the non-existent `pdkit e`.
-      for (const [, command] of codeOnly(text).matchAll(/\bpdkit ([a-z][a-z0-9-]*)/g)) {
-        if (!COMMANDS.includes(command)) problems.push(`${entry}: pdkit ${command}`);
+      for (const [file, each] of texts) {
+        for (const [, command] of codeOnly(each).matchAll(/\bpdkit ([a-z][a-z0-9-]*)/g)) {
+          if (!COMMANDS.includes(command)) problems.push(`${entry}${file === 'SKILL.md' ? '' : `/${file}`}: pdkit ${command}`);
+        }
       }
     }
 
