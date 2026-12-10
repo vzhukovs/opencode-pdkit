@@ -27,7 +27,8 @@ upstream pull request, once as a two-slice graph into two of them, and one issue
 has been through the whole machine to `merged` with a reviewer and a rebase in
 the middle. Much of that was driven through `pdkit` in a terminal — so ten of
 the twenty-four skills it had were never invoked as `/pd:*` even there. In Open
-Code, twelve have run only on a scripted model.
+Code, twelve have run only on a scripted model, and the two newer than the port,
+`/pd:diagnose` and `/pd:retro`, on no real model yet.
 
 ## Before anything
 

@@ -449,12 +449,14 @@ Not run in Open Code, or not on a real model:
 - **A compaction.** None of the sessions was compacted: neither `pre-compact`
   nor whether a command's instructions outlast a provider's own compaction has
   been seen.
-- **Nine of the twenty-one commands** — `/pd:doctor` (its report ran as
+- **Nine of the twenty-two commands** — `/pd:doctor` (its report ran as
   `pdkit doctor`), `/pd:sync`, `/pd:editor`, `/pd:open`, `/pd:resume`,
   `/pd:review-pr`, `/pd:close`, `/pd:reset` and `/pd:knowledge` — and the three
   skills that trigger by meaning ran in Open Code only on a scripted model,
-  while they were ported. `pd-archaeologist`, which only the `redo` route calls,
-  and `pd-conflict-analyst` have not run in Open Code, nor has the `redo` route.
+  while they were ported. Two more are newer than the port and have not run on
+  a real model: `/pd:diagnose`, below, and `/pd:retro`. `pd-archaeologist`,
+  which only the `redo` route calls, and `pd-conflict-analyst` have not run in
+  Open Code, nor has the `redo` route.
 - **Seven of the ten hook events.** `pre-bash`, `pre-write` and `subagent-stop`
   are the ones seen deciding in a live session. The other seven are registered
   in every session, which `pdkit doctor` reports, but what they add was not

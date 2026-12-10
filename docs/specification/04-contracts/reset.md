@@ -8,9 +8,14 @@ later step reads what the earlier ones wrote. Before this command the only route
 out was `rm -rf` on a directory whose neighbors share a parent — a thing nobody
 should have to type carefully at midnight.
 
-Shaped like `close`: bare, it reports and changes nothing; `--confirm` acts. The
-two are the only commands standing where the question is whether a cycle is over,
-and both are read by someone who wants the consequences before agreeing to them.
+Bare, it reports what would go and what would stay, and changes nothing: it
+writes no file and asks GitHub nothing. `--confirm` acts. `close` is shaped
+nearly alike, and the difference is in the bare run: it moves no state, but
+first re-reads from GitHub each pull request the record still calls open, saves
+what it read to `prs.json`, and journals what it found there: a merge, a close,
+a newly posted run of upstream's review skill. The two are the only commands
+standing where the question is whether a cycle is over, and both are read by
+someone who wants the consequences before agreeing to them.
 
 **Four stores hold something about an issue, and they are not treated alike.**
 

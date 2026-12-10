@@ -203,7 +203,7 @@ Three more skills trigger by meaning rather than by slash — ask in words and t
 load: **package-map** (which package owns this file), **upstream-rules** (the
 non-negotiables), **worktree-kit** (parallel checkouts). Each is also a command,
 `/pd:package-map <question>` and so on; it names no model, so it runs on the
-session's unless `options.models` maps one. Twenty-four in total.
+session's unless `options.models` maps one. Twenty-five in total.
 
 Nothing starts on its own. Every orchestrating skill is manual only.
 

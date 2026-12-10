@@ -131,7 +131,7 @@ To see what another model makes of one phase or one agent, and to go back.
 Nothing is restarted, and nothing in the fork or in `$PDKIT_HOME` changes.
 
 1. **Name the key.** A command as you type it, without the slash — `pd:plan` —
-   or an agent's ID — `pd-auditor`. `!pdkit doctor` lists all thirty-one under
+   or an agent's ID — `pd-auditor`. `!pdkit doctor` lists all thirty-three under
    its `models` line, with the model each runs on now.
 2. **Name the model**, as `provider/model#variant`. `opencode models` lists the
    models your providers offer; `opencode api GET /api/model` has the variants
@@ -182,15 +182,17 @@ What to keep in mind:
 With one or two of the three providers, map what is left to models you have.
 The rows the doctor's table marks as not in the catalog are the keys to map.
 
-For a Claude subscription alone, these fourteen put the rest on the Claude Agent
+For a Claude subscription alone, these fifteen put the rest on the Claude Agent
 provider too, each on the class it had in the Claude Code version — a command
 at the effort it had there, an agent at the effort of the command that calls
-it:
+it — and `pd:diagnose`, which that version did not have, as `pd:triage`, whose
+default it shares:
 
 ```json
 "models": {
   "pd:plan": "claude-agent/opus#high",
   "pd:triage": "claude-agent/opus#high",
+  "pd:diagnose": "claude-agent/opus#high",
   "pd-auditor": "claude-agent/opus#high",
   "pd-archaeologist": "claude-agent/sonnet#high",
   "pd:validate": "claude-agent/sonnet#medium",
@@ -206,9 +208,9 @@ it:
 }
 ```
 
-The other seventeen name the Claude Agent provider already. With an Anthropic
+The other eighteen name the Claude Agent provider already. With an Anthropic
 API key instead of a subscription, the provider is `anthropic` and a model is
-named by its ID, `anthropic/claude-opus-5-5#high`: map all thirty-one.
+named by its ID, `anthropic/claude-opus-5-5#high`: map all thirty-three.
 
 ## Variants: the effort
 
