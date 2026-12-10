@@ -111,8 +111,8 @@ The form a slice is verified and materialized through is one and the same:
 git diff --binary --find-renames <base>...<ref> -- <the slice's files>
 ```
 
-The reason is ordering. `slice verify --all` is step 1 of the `/pd:pr` flow — that
-is, **before** any branch exists and before any squash. The slice's commits do
+The reason is ordering. `slice verify --all` is step 3 of `/pd:slice`, which runs
+before `/pd:pr` — that is, **before** any branch exists and before any squash. The slice's commits do
 not exist at that moment, and the only thing that does is the diff restricted to
 its files. `--from-pr` follows from the same shape: somebody else's published diff
 is substituted for the local one and the slicer is unchanged.

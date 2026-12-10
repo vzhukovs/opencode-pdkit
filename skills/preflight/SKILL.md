@@ -74,5 +74,5 @@ and nothing else is.
 **In a new session.** What this run proved is in `preflight.json`, which is what
 `pdkit state --to preflight-green` reads; the test and lint output that scrolled
 past here is not, and does not need to be. Kept in context, it is re-read on
-every turn of `/pd:pr` — including step 6, where a person reads the push
+every turn of `/pd:pr` — including its step 7, where a person reads the push
 command. `pdkit next <issue>` prints the line.

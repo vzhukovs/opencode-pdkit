@@ -17,7 +17,7 @@
  ***********************************************************************/
 
 
-// `pdkit publish`: /pd:pr step 8 as one command, end to end through bin/pdkit.
+// `pdkit publish`: /pd:pr step 9 as one command, end to end through bin/pdkit.
 //
 // The real git, against a bare repository standing in for the fork, so "was it
 // pushed" is answered by the remote rather than by what the command printed.

@@ -443,6 +443,151 @@ describe('the handoff between skills', () => {
   });
 });
 
+// Other files cite a skill's step by its number: `/pd:pr step 9` in --help,
+// `step 7 of /pd:pr` where the gate's consent is explained, `/pd:pr-sync —
+// step 7` atop the file a branch of the skill moved to. A number stays right
+// only while the skill keeps its numbering, and the numbering moves: /pd:pr
+// gained a step 5, the review of our own pull request, and --help, three
+// comments and a skill went on naming its push step 8 and its read-back step
+// 6. Nothing failed; every citation of a later step just pointed one short. A number says
+// nothing of what its step is, so each step cited is pinned here by the start
+// of its title, and every citation found must name a pinned step: renumber a
+// skill and its pins fail, naming the files that cite the step that moved. A
+// citation that names the wrong step to begin with is not caught, any more
+// than a wrong word is.
+//
+// Read: a skill named `/pd:<skill>`, then `step <k>` or `section <k>`, one
+// number or several (`steps 7 and 8`, `steps 1–4`), or the same before it,
+// `step <k> of /pd:<skill>`; and the first line of a file beside a SKILL.md,
+// `# /pd:<skill> — <k>. <title>`, held to the title it carries. Not read: a
+// citation that names the skill otherwise — "triage's section 6", "its step
+// 7", "step 3 of the skill" — and a document's own numbered list, as a
+// contract in docs/ has. A skill's steps are its numbered headings, or, in a
+// skill with none, the numbered items at the start of a line: the first of
+// each number, which is the `## Steps` list where a skill has two.
+describe('a step cited by its number is the step meant', () => {
+  /** Each cited step, by the start of its title in the skill. */
+  const CITED = {
+    pr: {
+      5: "Upstream's review of the pull request",
+      7: 'Show the user, and stop',
+      8: 'Wait for explicit confirmation',
+      9: 'Then, and only then',
+    },
+    'pr-sync': {
+      '1a': 'Adopted issue, first round',
+      3: 'Classify each open item',
+      '4b': 'A `block` row',
+      5: 'Amendments',
+      7: 'Cascade',
+      8: 'Preflight',
+      9: 'Publish, in this order',
+    },
+    slice: { 3: 'The criterion' },
+  };
+
+  /**
+   * A skill's numbered steps, number to title.
+   *
+   * @param {string} name
+   * @returns {Promise<Map<string, string>>}
+   */
+  async function stepsOf(name) {
+    const text = await readFile(join(ROOT, 'skills', name, 'SKILL.md'), 'utf8');
+    const headings = [...text.matchAll(/^#{2,4} (\d+[a-z]?)\. (.+)$/gm)];
+    const items = [...text.matchAll(/^(\d+[a-z]?)\. (?:\*\*)?(.+?)(?:\*\*|$)/gm)];
+    const steps = new Map();
+    for (const [, number, title] of headings.length > 0 ? headings : items) if (!steps.has(number)) steps.set(number, title.trim());
+    return steps;
+  }
+
+  /** `7 and 8` → 7, 8; `1–4` → 1, 2, 3, 4. */
+  function numbersIn(list) {
+    const numbers = [];
+    for (const part of list.split(/,\s*|\s+(?:and|or)\s+/)) {
+      const range = /^(\d+)\s*(?:–|-|\s+to\s+)\s*(\d+)$/.exec(part.trim());
+      if (!range) numbers.push(part.trim());
+      else for (let k = Number(range[1]); k <= Number(range[2]); k += 1) numbers.push(String(k));
+    }
+    return numbers;
+  }
+
+  const SKILL = '`?/pd:([a-z][a-z0-9-]*)`?';
+  const NUMBERS = String.raw`(\d+[a-z]?(?:(?:,\s*|\s+(?:and|or|to)\s+|\s*[–-]\s*)\d+[a-z]?)*)`;
+  const AFTER = new RegExp(String.raw`${SKILL}(?:'s)?,?\s+(?:—\s+)?(?:steps?|sections?)\s+${NUMBERS}\b`, 'gi');
+  const BEFORE = new RegExp(String.raw`\b(?:steps?|sections?)\s+${NUMBERS}\s+of\s+(?:the\s+)?${SKILL}`, 'gi');
+
+  /**
+   * Every citation of a step by number in what the plugin ships and
+   * documents, as `{file, skill, step, as}`; and the titled first lines of
+   * the files beside a SKILL.md, as `{file, skill, step, title}`.
+   */
+  async function citations() {
+    const files = [];
+    for (const [dir, suffix] of [['lib', '.js'], ['opencode', '.js'], ['skills', '.md'], ['agents', '.md'], ['docs', '.md'], ['templates', '.md'], ['knowledge', '.md'], ['defaults', '.yaml']]) {
+      for (const name of await readdir(join(ROOT, dir), { recursive: true })) if (name.endsWith(suffix)) files.push(`${dir}/${name.split(sep).join('/')}`);
+    }
+    files.push('README.md', 'CHEAT_SHEET.md', 'CONTRIBUTING.md');
+
+    const found = [];
+    for (const file of files) {
+      const raw = await readFile(join(ROOT, file), 'utf8');
+      // One line, so a citation wrapped across two is read whole: a comment's
+      // `//`, ` * ` or `#` at the start of the next line goes with the break.
+      const text = raw.replace(/\n[ \t]*(?:\/\/|\*(?!\*)|#+(?= ))?[ \t]*/g, ' ');
+      for (const [as, skill, list] of text.matchAll(AFTER)) for (const step of numbersIn(list)) found.push({ file, skill, step, as });
+      for (const [as, list, skill] of text.matchAll(BEFORE)) for (const step of numbersIn(list)) found.push({ file, skill, step, as });
+      const titled = /^# `?\/pd:([a-z][a-z0-9-]*)`? — (\d+[a-z]?)\. (.+)$/.exec(raw.split('\n')[0]);
+      if (titled) found.push({ file, skill: titled[1], step: titled[2], title: titled[3] });
+    }
+    return found;
+  }
+
+  test('every step cited by number is pinned, and a titled one carries its title', async () => {
+    const found = await citations();
+    assert.ok(found.some((each) => each.file === 'lib/cli.js'), 'the --help line that names /pd:pr step 9 is read');
+
+    const problems = [];
+    for (const each of found) {
+      const steps = await stepsOf(each.skill).catch(() => null);
+      if (!steps) problems.push(`${each.file}: cites /pd:${each.skill}, which is not a skill`);
+      else if (!steps.has(each.step)) problems.push(`${each.file}: cites /pd:${each.skill} step ${each.step}, which the skill does not have`);
+      else if (each.title !== undefined) {
+        if (!each.title.startsWith(steps.get(each.step))) problems.push(`${each.file}: is headed ${each.step}. "${each.title}", and /pd:${each.skill} step ${each.step} is "${steps.get(each.step)}"`);
+      } else if (CITED[each.skill]?.[each.step] === undefined) {
+        problems.push(`${each.file}: cites "${each.as}" — pin /pd:${each.skill} step ${each.step} in CITED by the start of its title, "${steps.get(each.step)}"`);
+      }
+    }
+    for (const [skill, pinned] of Object.entries(CITED)) {
+      for (const step of Object.keys(pinned)) {
+        if (!found.some((each) => each.skill === skill && each.step === step && each.title === undefined)) problems.push(`CITED pins /pd:${skill} step ${step}, which nothing cites: drop the pin`);
+      }
+    }
+
+    assert.deepEqual(problems, [], `citations of a step by number that nothing holds:\n  ${problems.join('\n  ')}`);
+  });
+
+  test('each pinned step still has its title: a skill renumbered names the citations to move', async () => {
+    const found = await citations();
+
+    const problems = [];
+    for (const [skill, pinned] of Object.entries(CITED)) {
+      const steps = await stepsOf(skill);
+      for (const [step, title] of Object.entries(pinned)) {
+        if (steps.get(step)?.startsWith(title)) continue;
+        const citing = [...new Set(found.filter((each) => each.skill === skill && each.step === step).map((each) => each.file))];
+        const now = [...steps].find(([, each]) => each.startsWith(title))?.[0];
+        problems.push(
+          `/pd:${skill} step ${step} is "${steps.get(step) ?? 'gone'}", not "${title}"${now ? ` — that is step ${now} now` : ''}; ` +
+            `move the citations first, then the pin: ${citing.join(', ') || 'none left'}`,
+        );
+      }
+    }
+
+    assert.deepEqual(problems, [], `steps that moved under their citations:\n  ${problems.join('\n  ')}`);
+  });
+});
+
 // A skill is instructions the model follows. One naming a command that does
 // not exist fails mid-flow, with the model improvising a substitute — which is
 // exactly the moment improvisation is least wanted.
