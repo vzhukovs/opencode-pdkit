@@ -259,6 +259,38 @@ and their links go into the repository they were released from.
     outside the review's verdict, the comment rule it also checked is the
     `maintainer-rules` grep's, and most of what the auditor has found on
     record could not have been seen without the plan.
+- **The pull request body keeps to upstream's own style, and shows and proves
+  the change.** `/pd:pr` writes `What does this PR do?` as the problem and the
+  change; where the logic is, and what is elsewhere, are a sentence each,
+  written only when there is one to write, and the `Where to look` and `Not in
+  this PR` labels are gone — `Notes for reviewers` is the one label of ours
+  left, and `pr-body-size` budgets What at 900 characters. A sketch of up to
+  eight lines may stand in for sentences — a signature across the layers, the
+  order of two events — and never a diagram, a file tree or the changes file
+  by file. `How to test this PR?` starts with the test that proves the change
+  and runs the touched specs in one command; the typecheck, the lint and the
+  formatter are CI's, not steps. A UI change shows before and after, the
+  before from the issue or from the person. Upstream's checkbox is answered:
+  the template fills it from `testsCovered`, and `pr-body-template` fails a
+  box GitHub would not render. The plan's `Body must disclose` names what a
+  revert of the pull request would not undo, for `Notes for reviewers` to
+  say. The person may edit the body before the push, and the review and the
+  second pass read the edit again. `knowledge/upstream-rules.md` carries
+  upstream's policy on AI-assisted contributions. A body already published
+  keeps its labels, and preflight reads them as part of What.
+  - Taken from the `pr` skill of mattpocock/skills: the smallest view that
+    makes the point, the change shown working before and after, and what a
+    merge cannot take back — inside podman-desktop's four headings rather
+    than as sections of their own.
+  - Why: upstream's merged bodies run to about 1100 characters at the median,
+    keep to the template's headings with next to no sub-headings, diagrams or
+    trees, and tick the checkbox four times in five. Ours ran twice as long,
+    mostly in steps listing what CI runs anyway; one in fifteen ticked the
+    box, with tests or without; and the labels put a filler line in every
+    body with nothing elsewhere. Upstream's review rules ask a UI change for
+    before and after, and its policy on AI-assisted contributions asks for
+    pull request text in the contributor's own words — the plugin knew
+    neither.
 
 ### Removed
 

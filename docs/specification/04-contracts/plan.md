@@ -114,8 +114,9 @@ exists that a task could reuse or would copy, each search with what it found),
 the plan handles it), `## Gates` (the typecheck, lint and tests of each task,
 and the gate that checks again a file a later task changes) and
 `## Body must disclose` (what a slice's pull request body has to say because
-the plan decided it — among the design's decisions, only one that is hard to
-reverse, would surprise a reader without its context, and was a real choice).
+the plan decided it — what a revert of the pull request would not undo, and
+among the design's decisions only one that is hard to reverse, would surprise
+a reader without its context, and was a real choice).
 Before `pdkit plan check`, the plan is read against the critic's checklist and
 coverage map, so that a question the critic would ask is answered or closed
 first. Then `pdkit plan probe <n>` runs every `Done when` on the base branch and

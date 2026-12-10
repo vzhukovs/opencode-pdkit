@@ -85,7 +85,10 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    Write it to a file with `--path <file>`: it lands under
    `$PDKIT_HOME/issues/<n>/`, where the review of step 5 can read it. The four
    upstream headings are not ours to rearrange — a podman-desktop reviewer
-   scans for their own.
+   scans for their own, and upstream's bodies carry nothing else: no heading
+   of ours, and no bold label but `Notes for reviewers`. The values are
+   `what`, `uiEvidence`, `issueReferences`, `steps`, `notes` and
+   `testsCovered`; the template's comments say what each holds.
 
    **The body is for the reviewer; the record is for us.** Anything needed only
    to service this pull request — R-IDs, the requirement trace, the review
@@ -94,59 +97,90 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    asked for exactly this, and named the part to drop: the list of changes
    per file.
 
+   **Short, and in podman-desktop's words.** Upstream's policy on AI-assisted
+   contributions asks for pull request text a maintainer can tell from a
+   bot's: short, specific, and the contributor's own understanding. No
+   preamble, and nothing of this plugin's process — the plan, a task, a slice
+   by number, a receipt. The names are podman-desktop's: the labels on screen
+   as the application shows them, the identifiers as the code spells them.
+
    Budgets, in characters, which `pr-body-size` measures and does not enforce:
 
    | Section | Budget |
    |---|---|
-   | `What does this PR do?` | 600 — two to four sentences |
-   | `Where to look` | 300 — and what to skip |
-   | `Not in this PR` | 120 — one line |
+   | `What does this PR do?` | 900 — two to four sentences, and what follows them only when there is something to say |
    | `Screenshot / video of UI` | 200 |
    | `What issues does this PR fix or reference?` | 200 |
    | `Notes for reviewers` | 400 |
    | `How to test this PR?` | **none — do not shorten this one** |
 
+   - `What does this PR do?`: the problem and the change, in two to four
+     sentences — upstream's review holds a body to the problem, not only the
+     solution. Then a sentence on where the logic is, only when the diff mixes
+     it with edits that just follow from it, and a sentence on what is
+     elsewhere, only when something is: on a sliced issue, the slices the rest
+     went to, by branch — that is what stops a reviewer looking for the other
+     half — or a follow-up already filed. A single pull request says nothing
+     about a half it does not have. At most one sketch, in place of
+     sentences: a fenced `diff`, `ts` or `text` block of up to eight lines
+     showing the one shape the change is about — a signature across the
+     layers, the order of two events, a state that changes. Never a diagram,
+     a file tree or the changes file by file: upstream's bodies use none of
+     them.
    - `Closes #<n>` in the last slice to merge, `Part of #<n>` in the rest;
      on the quickfix route, a single `Fixes #<n>`. **No requirement table** —
      R-IDs say nothing to somebody who has the issue and the diff, and the
      trace they carry is already in the record.
-   - `Not in this PR`: on a sliced issue, name the slices the rest went to, by
-     branch — that is what stops a reviewer looking for the other half. On a
-     single pull request, one clause saying there is no other half.
    - **No merge order between slices the graph calls independent.** "Merge #A →
      #B → #C" is a dependency the graph does not have, and main is broken
      between those merges; `merge-order` fails the body that says it. If the
      order is real, the cut is wrong: go back to `/pd:slice`. A stacked slice
      names the slice it stands on, and that is the only order a body states.
    - `Steps to check`: at least three numbered steps, each with an expected
-     result. Preflight enforces this, including on quickfix. **This is the
-     section to be generous with**: commands to paste, fixtures to create,
-     what should come back, and the cleanup afterwards.
+     result. Preflight enforces this, including on quickfix. **The proof
+     first**: step one is the test that shows the change works — its command,
+     and what it checks. Then one command for the specs the pull request
+     touches rather than a step per spec, then the application. Not the
+     typecheck, the lint or the formatter: CI runs them on every push. **This
+     is the section to be generous with**: commands to paste, fixtures to
+     create, what should come back, and the cleanup afterwards.
+   - `testsCovered`: `x` when the pull request carries the tests that cover
+     the change — for a fix, a case that fails without it — and one space when
+     it does not, with the reason in `Notes for reviewers`. Upstream's
+     authors tick it when it is true; an empty box over tests that cover the
+     change reads, to a reviewer, as no tests.
    - `Notes for reviewers`: mandatory when preflight flagged something CI
      cannot judge — that, plus the platform you checked on — and when
      `body-must-disclose` listed lines of the plan's `Body must disclose`: each
      one, in a sentence of the reviewer's words, with no R-ID and no slice
      number. They are what the plan decided a reviewer has to be told — a
      behavior that changes without being asked for, a duplication kept on
-     purpose, a decision the person made — and a reviewer who is not told
-     asks, and the person answers on the pull request what was settled before
-     any code. A maintainer's review reads the body and nothing of the plan, so
-     a question the review of the branch asked in `/pd:exec`
-     (`pdkit self-review show --issue <n> --whole` lists them) is answered
-     here too, when the plan settled it. The plan's other decisions stay in
-     the plan. Not the review history, not residual risks, not behavior
-     nuance nobody can act on.
+     purpose, a decision the person made, what a revert of the pull request
+     would not undo — and a reviewer who is not told asks, and the person
+     answers on the pull request what was settled before any code. A
+     maintainer's review reads the body and nothing of the plan, so a question
+     the review of the branch asked in `/pd:exec` (`pdkit self-review show
+     --issue <n> --whole` lists them) is answered here too, when the plan
+     settled it. The plan's other decisions stay in the plan. Not the review
+     history, not residual risks, not behavior nuance nobody can act on.
+     Otherwise one line: the platform you checked on, which upstream's review
+     asks of every change.
    - `Screenshot / video of UI`: when `ui-evidence` lists components this pull
-     request changes, show the change. The screenshots the validation took are
-     listed with their files; nothing in the plugin can upload an image, so ask
-     the person to drag each into any comment box on GitHub, copy the link it
-     writes without posting it, and give you the links. Each goes in with a
-     line of what it shows — before and after, where both exist. Until the
-     links come, a visible placeholder per file, `**[SCREENSHOT V1 — <what it
-     shows>: replace this line by dragging in V1.png]**`; never "in a comment"
-     or "in the description": a screenshot promised for later is one the
-     reviewer does not have, and preflight refuses a placeholder. If nothing
-     visible changed, `n/a — <why>`.
+     request changes, show the change, before and after: upstream's review
+     rules ask a UI change for both. The after is the validation's — the
+     screenshots it took are listed with their files. The before is the
+     issue's own screenshot of the same screen, where it has one, and
+     otherwise one the person takes. Nothing in the plugin can upload an
+     image, so ask the person to drag each file into any comment box on
+     GitHub, copy the link it writes without posting it, and give you the
+     links; an image already on the issue is a link GitHub serves as it is.
+     Each goes in under a line of what it shows, `Before:` and `After:`, the
+     way upstream's bodies label them. Until the links come, a visible
+     placeholder per file, `**[SCREENSHOT V1 — <what it shows>: replace this
+     line by dragging in V1.png]**`; never "in a comment" or "in the
+     description": a screenshot promised for later is one the reviewer does
+     not have, and preflight refuses a placeholder. If nothing visible
+     changed, `n/a — <why>`.
 
    Then `pdkit preflight <n> --body-only --body <file>`, before step 5: every
    check but `self-review` is green before the review reads the body — that
@@ -245,6 +279,11 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    human reads the thing being published, and a summary defeats that as
    thoroughly as no gate at all.
 
+   The words are the person's to change. Upstream's policy on AI-assisted
+   contributions asks for pull request text in the contributor's own words,
+   so say where the body file is: an edit there is a new body, and steps 5
+   and 6 read it again before anything is pushed.
+
    Then the review as recorded, `pdkit self-review show --issue <n>
    [--slice <i>]`: the verdict a maintainer's run of the same skill is most
    likely to reach, the nits it left, and what it says a human has to check.
@@ -318,8 +357,8 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
    - **Wait.** Merge the slice below, then open this one. Cleanest, and free if
      the review is not urgent.
    - **`--base main` (on `publish` or `pr create`), and say so in the body.** The diff will carry the other
-     slice until it lands. Then "Not in this PR" has to state that in the first
-     line, name the pull request it depends on, and list the files this one
+     slice until it lands. Then `What does this PR do?` has to state that
+     first, name the pull request it depends on, and list the files this one
      actually adds — otherwise the body describes a diff the reviewer is not
      looking at.
 

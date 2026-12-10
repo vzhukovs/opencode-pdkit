@@ -120,11 +120,17 @@ section in the PR body about both.
 The repository template (`.github/PULL_REQUEST_TEMPLATE.md`) has four sections,
 and they are what a reviewer expects to find:
 
-1. `What does this PR do?`
-2. `Screenshot / video of UI` — required when the PR changes UI
+1. `What does this PR do?` — the problem, not only the solution: upstream's
+   review rules hold a body to both
+2. `Screenshot / video of UI` — required when the PR changes UI, and then
+   before and after, which upstream's review rules ask of a UI change
 3. `What issues does this PR fix or reference?` — include `Closes #XXX`
 4. `How to test this PR?` — with the checkbox `Tests are covering the bug fix
-   or the new feature`
+   or the new feature`, which upstream's authors tick when it is true
+
+Nothing else is expected, and little else is there: upstream's merged bodies
+keep to those headings, with next to no sub-headings, diagrams or file trees
+of their own.
 
 Also from `CONTRIBUTING.md`:
 
@@ -144,6 +150,33 @@ Also from `CONTRIBUTING.md`:
   review or testing — a video or a screenshot.
 - Confirm a significant change works on macOS, Windows and Linux.
 - Do not enable auto-merge.
+
+### AI-assisted contributions
+
+`CONTRIBUTING.md` sends anyone who uses an LLM for code, tests, docs or pull
+request text to `LLM_POLICY.md`, and every pull request this plugin opens
+falls under it:
+
+- **Pull request text, issues and comments in your own words.** Drafting with
+  an assistant is fine; pasting its output unedited is not. Short, specific
+  and clearly yours — a maintainer who cannot tell whether they are talking to
+  a person or a bot is the problem the policy exists for, and may ask for a
+  comment that reads as unedited output to be rephrased before the discussion
+  goes on.
+- **A user-facing or UI change carries a screenshot or a short video**, of
+  the before and after or of the new behavior: the proof that a person ran the
+  change and looked at it.
+- **The change concise, one concern per pull request**, with unnecessary
+  comments and LLM metadata taken out of the code.
+- **Review feedback answered in your own words**, with minimal, targeted
+  changes — not pasted into a model and resubmitted.
+- Maintainers may reject an oversized or overly complex pull request after
+  correction attempts, whoever wrote it.
+
+What holds it here: `/pd:pr` writes the body short and in podman-desktop's
+words, shows it whole before the push, and leaves the person to change any of
+it; the footer says the plugin prepared it and who read it before it was
+opened.
 
 ### What CI actually runs
 

@@ -103,10 +103,13 @@
 ## Body must disclose
 <!-- What a slice's pull request body has to say because this plan decided
      it: a behavior that changes without being asked for, a duplication kept
-     on purpose, and a decision under Open decisions that is hard to reverse,
-     would surprise a reader without its context, and was a real choice
-     between alternatives — all three; the rest of the decisions stay here.
-     One line per item, naming its slice; `none` when there is nothing. -->
+     on purpose, what a revert of the pull request would not undo — data
+     written in a new shape, a setting moved or renamed, an event already
+     sent, an API extensions build against — and a decision under Open
+     decisions that is hard to reverse, would surprise a reader without its
+     context, and was a real choice between alternatives — all three; the
+     rest of the decisions stay here. One line per item, naming its slice;
+     `none` when there is nothing. -->
 {{bodyMustDisclose}}
 
 ## Open decisions

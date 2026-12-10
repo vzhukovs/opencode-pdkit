@@ -76,14 +76,18 @@ request for.
 The body is built as a tool for the reviewer, but **inside upstream's frame
 rather than instead of it**. podman-desktop has a `PULL_REQUEST_TEMPLATE.md` with
 four sections, and a reviewer scans by those headings; a body built on ours makes
-them hunt.
+them hunt. Inside the frame the body keeps to upstream's own style: one label
+of ours, `Notes for reviewers`, and no other sub-heading, no diagram, no file
+tree — upstream's merged bodies carry next to none of them — and prose short
+enough to read as the contributor's, which upstream's policy on AI-assisted
+contributions asks of pull request text.
 
 | Upstream section | What goes inside |
 |---|---|
-| `What does this PR do?` | what changed and why + `Where to look` + `Not in this PR` |
-| `Screenshot / video of UI` | `/pd:validate` screenshots, as the links GitHub writes when the person uploads them — before upstream's review reads the body; a placeholder, or a screenshot promised for later, fails `ui-evidence`. No UI change means an explicit `n/a` with a reason, not an empty section |
-| `What issues does this PR fix or reference?` | `Closes #N` (last slice of a stack) or `Part of #N` + the R-ID coverage table |
-| `How to test this PR?` | `Steps to check` + `Notes for reviewers` (what CI cannot judge, and each line of the plan's `Body must disclose` for this pull request) + upstream's test-coverage checkbox |
+| `What does this PR do?` | the problem and the change, in two to four sentences; where the logic is, and what is elsewhere — another slice, a follow-up — each only when there is something to say; at most one sketch of up to eight lines, in place of sentences |
+| `Screenshot / video of UI` | before and after, as upstream's review rules ask of a UI change: the issue's own screenshot of the same screen or one the person takes, and `/pd:validate`'s, as the links GitHub writes when the person uploads them — before upstream's review reads the body; a placeholder, or a screenshot promised for later, fails `ui-evidence`. No UI change means an explicit `n/a` with a reason, not an empty section |
+| `What issues does this PR fix or reference?` | `Closes #N` (last slice of a stack) or `Part of #N`, and no requirement table |
+| `How to test this PR?` | `Steps to check`, the test that proves the change first + `Notes for reviewers` (what CI cannot judge, the platform checked on, and each line of the plan's `Body must disclose` for this pull request) + upstream's test-coverage checkbox, ticked when the tests cover the change |
 
 The body closes with an attribution line naming the plugin and the person who
 reviewed it before it was opened. The login is resolved from the fork slug the

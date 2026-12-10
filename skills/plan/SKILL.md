@@ -424,11 +424,13 @@ at a time.
   for that file.
 - `## Body must disclose` — what a slice's pull request body has to say
   because the plan decided it: a behavior that changes without being asked
-  for, a duplication kept on purpose, and a decision of section 2 that is
-  hard to reverse, would surprise a reader without its context, and was a
-  real choice between alternatives — all three; the rest of the decisions
-  stay in the plan. One line per item, naming its slice; `none` when there
-  is nothing.
+  for, a duplication kept on purpose, what a revert of the pull request would
+  not undo — data written in a new shape, a setting moved or renamed, an
+  event already sent, an API extensions build against — and a decision of
+  section 2 that is hard to reverse, would surprise a reader without its
+  context, and was a real choice between alternatives — all three; the rest
+  of the decisions stay in the plan. One line per item, naming its slice;
+  `none` when there is nothing.
 
 A section with nothing to say says so, with the search that came back empty.
 

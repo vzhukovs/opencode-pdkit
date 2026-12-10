@@ -779,7 +779,7 @@ describe('the artefact checks', () => {
     /** The template, filled in, as `pdkit render prBody` would produce it. */
     async function rendered() {
       const template = await readFile(join(process.cwd(), 'templates', 'pr-body.md'), 'utf8');
-      return template.replaceAll(/\{\{\w+\}\}/g, 'text');
+      return template.replaceAll('{{testsCovered}}', ' ').replaceAll(/\{\{\w+\}\}/g, 'text');
     }
 
     test('a rendered body passes', async () => {
@@ -815,6 +815,19 @@ describe('the artefact checks', () => {
 
         assert.equal(result.status, 'pass', `- [${mark}]`);
       }
+    });
+
+    // The box is filled from a value now, and validateSections compares only
+    // the text around it: an empty value passed it as a bullet nobody can tick.
+    test("a box left empty is not upstream's checkbox", async () => {
+      const result = await only('pr-body-template', {
+        prBody: (await rendered()).replace('- [ ] Tests are covering', '- [] Tests are covering'),
+      });
+
+      assert.equal(result.status, 'fail');
+      assert.equal(result.summary, "upstream's test checkbox is not a box GitHub renders");
+      assert.equal(result.output, '- [] Tests are covering the bug fix or the new feature');
+      assert.match(result.remedy, /`testsCovered` is `x`/);
     });
 
     test('a missing section is named too', async () => {
@@ -958,8 +971,7 @@ describe('the artefact checks', () => {
   describe('pr-body-size', () => {
     /** A body of a given shape, with every section the check knows. */
     const sized = ({ what = 'It was broken. Now it is not.', notes = '- Checked on macOS.', steps = '1. Build → it builds\n2. Run → it runs\n3. Restart → still fine' } = {}) =>
-      `### What does this PR do?\n\n${what}\n\n**Where to look**\n\n\`main.ts\` is the logic; the rest is renames.\n\n` +
-      `**Not in this PR**\n\nNothing — one atomic change.\n\n### Screenshot / video of UI\n\nn/a — no UI change.\n\n` +
+      `### What does this PR do?\n\n${what}\n\n### Screenshot / video of UI\n\nn/a — no UI change.\n\n` +
       `### What issues does this PR fix or reference?\n\nFixes #5001\n\n### How to test this PR?\n\n${steps}\n\n` +
       `**Notes for reviewers**\n\n${notes}\n\n- [ ] Tests are covering the bug fix or the new feature\n` +
       `<sub>Prepared with podman-desktop-kit (OpenCode Plugin)</sub>\n`;
@@ -979,9 +991,9 @@ describe('the artefact checks', () => {
 
       assert.equal(result.status, 'warn');
       assert.equal(result.blocking, false, 'a long paragraph must not stop a push');
-      assert.match(result.output, /! what {2}2000\/600/);
+      assert.match(result.output, /! what {2}2000\/900/);
       assert.match(result.output, /! notes for reviewers {2}1000\/400/);
-      assert.match(result.output, /^ {2}where to look/m, 'a section inside its budget is listed without a mark');
+      assert.match(result.output, /^ {2}UI evidence/m, 'a section inside its budget is listed without a mark');
       assert.match(result.remedy, /steps are not the place to save/);
     });
 
@@ -1002,11 +1014,22 @@ describe('the artefact checks', () => {
     // if it had read the whole section.
     test('only the template markers bound a section', async () => {
       const result = await only('pr-body-size', {
-        prBody: sized({ what: `**Two things matter.**\n\n${'x'.repeat(900)}` }),
+        prBody: sized({ what: `**Two things matter.**\n\n${'x'.repeat(1200)}` }),
       });
 
       assert.equal(result.status, 'warn');
-      assert.match(result.output, /! what {2}9\d\d\/600/, 'the text after the author bold line counts too');
+      assert.match(result.output, /! what {2}12\d\d\/900/, 'the text after the author bold line counts too');
+    });
+
+    // A body published before What took in `Where to look` and `Not in this
+    // PR` is on GitHub as it was, and /pd:pr-sync judges it there again.
+    test('the labels an older body carries are read as part of What', async () => {
+      const older = sized({ what: `It was broken.\n\n**Where to look**\n\n${'x'.repeat(500)}\n\n**Not in this PR**\n\n${'y'.repeat(500)}` });
+      const result = await only('pr-body-size', { prBody: older });
+
+      assert.equal(result.status, 'warn');
+      assert.match(result.output, /! what {2}10\d\d\/900/);
+      assert.doesNotMatch(result.output, /where to look|not in this PR/);
     });
 
     test('nothing to read yet is a skip, not a pass', async () => {
