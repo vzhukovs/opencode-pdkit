@@ -24,7 +24,7 @@
 // wrong for as long as it existed. It was built from the journal's
 // `amendment-proposed` entry and printed its detail verbatim, and that detail is
 // fixed at the moment of proposal: "awaiting approval", still, three days after
-// somebody approved it. On DESKTOP-18835 the harvest reported two unapproved
+// somebody approved it. On one issue the harvest reported two unapproved
 // amendments, both of which had been approved.
 //
 // End to end through bin/pdkit, because the bug was in neither half alone:
@@ -50,7 +50,7 @@ const exec = promisify(execFile);
 
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
 
-const ISSUE = 18835;
+const ISSUE = 4650;
 
 /** Everything the template needs and nothing this file is about. */
 const VALUES = {
@@ -141,9 +141,9 @@ describe('close --json: amendments', () => {
   // approval" would satisfy the first on its own.
   test('an approved amendment stops saying it is waiting', async () => {
     await propose();
-    await pdkit('amendment', 'approve', 'A1', '--issue', String(ISSUE), '--by', 'Vladyslav Zhukovskyi');
+    await pdkit('amendment', 'approve', 'A1', '--issue', String(ISSUE), '--by', 'contributor1');
 
-    assert.deepEqual(await harvested(), ['A1 — approved (by Vladyslav Zhukovskyi)']);
+    assert.deepEqual(await harvested(), ['A1 — approved (by contributor1)']);
     assert.doesNotMatch((await harvested()).join('\n'), /awaiting/);
   });
 
@@ -202,7 +202,7 @@ describe('close: the human output', () => {
   // the trees: said after the facts, as one line more, and not once --finish
   // is asked for.
   test('names /pd:retro before --finish, and not on the way to it', async () => {
-    assert.match(await pdkit('close', String(ISSUE)), /^ {2}before --finish: \/pd:retro 18835 looks back over this record while it is whole\n$/m);
+    assert.match(await pdkit('close', String(ISSUE)), /^ {2}before --finish: \/pd:retro 4650 looks back over this record while it is whole\n$/m);
     assert.doesNotMatch((await refused('close', String(ISSUE), '--finish')).stdout, /\/pd:retro/);
   });
 });

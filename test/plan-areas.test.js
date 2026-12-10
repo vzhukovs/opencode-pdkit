@@ -37,7 +37,7 @@ import { GATE, ROOT, areaOf, planAreas } from '../lib/plan-areas.js';
 
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
-const ISSUE = 17004;
+const ISSUE = 4804;
 
 /**
  * Core tasks in one package, one task across two packages, a file at the top

@@ -57,7 +57,7 @@ import { auditReviewed } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 
 const CONFIG = {
-  repo: { upstream: 'podman-desktop/podman-desktop', fork: 'vzhukovs/podman-desktop', base_branch: 'main' },
+  repo: { upstream: 'podman-desktop/podman-desktop', fork: 'contributor1/podman-desktop', base_branch: 'main' },
 };
 
 const BRANCH = 'DESKTOP-6001/fix-the-thing';
@@ -115,7 +115,7 @@ after(async () => {
 describe('addressing', () => {
   test('upstreamSlug and headRef read the configured repositories', () => {
     assert.equal(upstreamSlug(CONFIG), 'podman-desktop/podman-desktop');
-    assert.equal(headRef(CONFIG, BRANCH), `vzhukovs:${BRANCH}`);
+    assert.equal(headRef(CONFIG, BRANCH), `contributor1:${BRANCH}`);
   });
 
   test('a config that does not name them is an error, not a guess', () => {
@@ -307,7 +307,7 @@ describe('reading a pull request', () => {
       exec: fakeGh(
         JSON.stringify({
           number: 17577,
-          author: { login: 'vzhukovs' },
+          author: { login: 'contributor1' },
           statusCheckRollup: [
             checkRun('Windows', 'FAILURE'),
             // A third-party status spells its outcome differently, and code
@@ -318,7 +318,7 @@ describe('reading a pull request', () => {
       ),
     });
 
-    assert.equal(pr.author, 'vzhukovs', 'the author is flattened out of its object');
+    assert.equal(pr.author, 'contributor1', 'the author is flattened out of its object');
     assert.deepEqual(
       pr.checks.map((check) => [check.name, check.status, check.conclusion]),
       [
@@ -605,7 +605,7 @@ describe('reading a pull request', () => {
             comments: {
               nodes: [
                 { author: { login: 'reviewer2' }, body: 'ask', createdAt: '2026-06-02T09:06:38Z', url: 'u1' },
-                { author: { login: 'vzhukovs' }, body: 'answer', createdAt: '2026-06-03T09:06:38Z', url: 'u2' },
+                { author: { login: 'contributor1' }, body: 'answer', createdAt: '2026-06-03T09:06:38Z', url: 'u2' },
               ],
             },
           }),
@@ -620,7 +620,7 @@ describe('reading a pull request', () => {
     assert.equal(threads[0].body, 'ask', 'the first comment is the ask; later ones are the conversation');
     assert.deepEqual(
       threads[0].conversation.map((reply) => [reply.author, reply.body, reply.createdAt]),
-      [['vzhukovs', 'answer', '2026-06-03T09:06:38Z']],
+      [['contributor1', 'answer', '2026-06-03T09:06:38Z']],
       'a count alone cannot say the author already answered',
     );
   });
@@ -657,7 +657,7 @@ describe('creating a pull request', () => {
     const [call] = calls;
     assert.deepEqual(call.args.slice(0, 4), ['pr', 'create', '--repo', 'podman-desktop/podman-desktop']);
     assert.ok(call.args.includes('--base') && call.args.includes('main'));
-    assert.ok(call.args.includes('--head') && call.args.includes(`vzhukovs:${BRANCH}`));
+    assert.ok(call.args.includes('--head') && call.args.includes(`contributor1:${BRANCH}`));
 
     // The body goes in on stdin: as an argument it hits the argv limit, and
     // every quoting bug on that path publishes the wrong text.
@@ -806,9 +806,9 @@ describe('replying to a review thread', () => {
   });
 });
 
-// DESKTOP-19818: three pull requests replaced by one. Closing them is speaking
-// on them, so it takes the same per-pull-request token a reply does, and the
-// comment that says where the work went travels in the same call.
+// Seen on a live run: three pull requests replaced by one. Closing them is
+// speaking on them, so it takes the same per-pull-request token a reply does,
+// and the comment that says where the work went travels in the same call.
 describe('closing a superseded pull request', () => {
   test('without a reply token for it nothing is sent', async () => {
     await assert.rejects(

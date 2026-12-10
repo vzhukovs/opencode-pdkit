@@ -33,9 +33,9 @@ import { issueDir } from '../lib/config.js';
 import { pending } from '../lib/pr.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
-const ISSUE = 18915;
+const ISSUE = 4620;
 const PR = 19750;
-const BRANCH = `DESKTOP-${ISSUE}/1-quit-and-install-race`;
+const BRANCH = `DESKTOP-${ISSUE}/1-short-description`;
 const INDEX = 'packages/main/src/index.ts';
 const SPEC = 'packages/main/src/index.spec.ts';
 const HANDLER = 'packages/main/src/before-quit-handler.ts';
@@ -66,7 +66,7 @@ before(async () => {
   await writeFile(join(dir, 'prs.json'), JSON.stringify({ prs: [{ number: PR, slice: 1, branch: BRANCH, base: 'main' }] }));
   await writeFile(
     join(dir, 'slices.json'),
-    JSON.stringify({ issue: ISSUE, slices: [{ index: 1, slug: 'quit-and-install-race', branch: BRANCH, files: [INDEX, SPEC], baseSlice: null }] }),
+    JSON.stringify({ issue: ISSUE, slices: [{ index: 1, slug: 'short-description', branch: BRANCH, files: [INDEX, SPEC], baseSlice: null }] }),
   );
 });
 
@@ -115,7 +115,7 @@ describe('pr diff', () => {
   test('a pull request nobody registered is refused, with the reason', async () => {
     const result = await pending({ issue: ISSUE, number: 1, cwd: repo, home, config: {}, head: reviewed });
     assert.equal(result.ok, false);
-    assert.match(result.error, /#1 is not registered under DESKTOP-18915/);
+    assert.match(result.error, /#1 is not registered under DESKTOP-4620/);
   });
 
   test('a head this repository does not have, and cannot fetch, is refused', async () => {
@@ -125,8 +125,8 @@ describe('pr diff', () => {
   });
 });
 
-// DESKTOP-18833: rebased onto upstream/main with the local main 43 commits
-// behind. `outside` was measured from that main, and listed every file
+// Seen on a live run: rebased onto upstream/main with the local main 43
+// commits behind. `outside` was measured from that main, and listed every file
 // upstream had touched since as one the pull request would carry.
 describe('pr diff, with the local main behind upstream', () => {
   const UPSTREAM_FILE = '.github/workflows/pr-check.yaml';
@@ -159,7 +159,7 @@ describe('pr diff, with the local main behind upstream', () => {
     await writeFile(join(dir, 'prs.json'), JSON.stringify({ prs: [{ number: PR, slice: 1, branch: BRANCH, base: 'main' }] }));
     await writeFile(
       join(dir, 'slices.json'),
-      JSON.stringify({ issue: ISSUE, slices: [{ index: 1, slug: 'quit-and-install-race', branch: BRANCH, files: [INDEX], baseSlice: null }] }),
+      JSON.stringify({ issue: ISSUE, slices: [{ index: 1, slug: 'short-description', branch: BRANCH, files: [INDEX], baseSlice: null }] }),
     );
   });
 

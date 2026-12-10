@@ -50,7 +50,7 @@ import { preflightGreen } from './helpers/preflight-evidence.js';
 
 const execFileAsync = promisify(execFile);
 
-const ISSUE = 18248;
+const ISSUE = 4610;
 
 let home;
 // A real repository, because both hooks resolve the working tree by asking
@@ -85,7 +85,7 @@ before(async () => {
   await mkdir(join(issueDir(home, ISSUE), 'tasks'), { recursive: true });
   await writeFile(
     join(issueDir(home, ISSUE), 'tasks', 'T1.md'),
-    '# T1: join the command arguments\n\n- Issue: 18248\n- Satisfies: R1\n\n## Owns\npackages/main/src/plugin/container-registry.ts\n',
+    '# T1: join the command arguments\n\n- Issue: 4610\n- Satisfies: R1\n\n## Owns\npackages/main/src/plugin/container-registry.ts\n',
   );
 });
 
@@ -201,8 +201,8 @@ describe('who the gate is for', () => {
   });
 
   // The host's own agents, prompt suggestions among them, report an empty
-  // agent_type. On DESKTOP-19818 they were held for T2's receipt, then
-  // journaled as "T2 accepted".
+  // agent_type. Once they were held for T2's receipt, then journaled as "T2
+  // accepted".
   test('one of the host\'s own agents is neither held nor counted', async () => {
     const before = (await readJournal({ issue: ISSUE, event: 'agent-done' }, { home })).length;
 
@@ -229,8 +229,8 @@ describe('who the gate is for', () => {
       assert.equal(decision.block, true);
     });
 
-    // A review agent another session started in the same checkout was filed
-    // under T2 on DESKTOP-19818.
+    // A review agent another session started in the same checkout was once
+    // filed under T2.
     test('another session\'s agent in the same tree is let through, and counted as not the task\'s', async () => {
       const decision = await finishIn('session-elsewhere');
 
@@ -493,11 +493,11 @@ describe('counting the agents that ran', () => {
     assert.match(entry.detail, /agent task agent-11/);
   });
 
-  // DESKTOP-18915's afternoon: the main checkout stood on 18967's branch while
-  // 18915 was sliced, verified and published from it, and every subagent was
-  // filed under 18967 — and `pdkit cost` followed the entries.
+  // An afternoon on a live run: the main checkout stood on one issue's branch
+  // while another was sliced, verified and published from it, and every
+  // subagent was filed under the first — and `pdkit cost` followed the entries.
   describe('when the branch names one issue and another was moved since', () => {
-    const RIVAL = 18915;
+    const RIVAL = 4620;
     const unattributed = async () => (await readJournal({}, { home })).filter((line) => line.event === 'agent-done' && line.issue === null);
 
     const withRival = async (body) => {
@@ -561,7 +561,7 @@ describe('completing a task', () => {
 
     assert.equal(decision.block, true);
     assert.match(decision.reason, /there is no receipt/);
-    assert.match(decision.reason, /pdkit receipt write --issue 18248 --task T1/);
+    assert.match(decision.reason, /pdkit receipt write --issue 4610 --task T1/);
   });
 
   test('a task with a genuine passing receipt completes', async () => {
@@ -754,7 +754,7 @@ describe('re-anchoring', () => {
     const decision = await startSession();
 
     assert.equal(decision.block, false);
-    assert.match(decision.message, /issue 18248 — triaged/);
+    assert.match(decision.message, /issue 4610 — triaged/);
     assert.match(decision.message, /T1 \(join the command arguments\)/);
     assert.match(decision.message, /packages\/main\/src\/plugin\/container-registry\.ts/);
     // Read from the transition table rather than pinned as a string: this line
@@ -778,7 +778,7 @@ describe('re-anchoring', () => {
   // The TTL says so already; this is what makes it true after a crash.
   test('a session start revokes every consent token', async () => {
     await mkdir(paths(home).gates, { recursive: true });
-    for (const name of ['DESKTOP-18248__1-one', 'pr-1234']) await writeFile(join(paths(home).gates, `${name}.json`), '{}\n');
+    for (const name of ['DESKTOP-4610__1-one', 'pr-1234']) await writeFile(join(paths(home).gates, `${name}.json`), '{}\n');
 
     await startSession();
     assert.deepEqual((await readdir(paths(home).gates)).filter((name) => name.endsWith('.json')), []);
@@ -831,12 +831,12 @@ describe('re-anchoring', () => {
     test('and the summary says what to run, with no task in it', async () => {
       await stop({ worktree: WORKTREE, home });
 
-      await onBranch(`DESKTOP-${ISSUE}/join-container-command`, async () => {
+      await onBranch(`DESKTOP-${ISSUE}/short-description`, async () => {
         const decision = await startIn(LINKED);
         assert.equal(decision.block, false);
-        assert.match(decision.message, /issue 18248 — triaged/);
+        assert.match(decision.message, /issue 4610 — triaged/);
         assert.match(decision.message, /task {4}: none running/);
-        assert.match(decision.message, /run {5}: \/pd:plan 18248/);
+        assert.match(decision.message, /run {5}: \/pd:plan 4610/);
         assert.doesNotMatch(decision.message, /model {3}:|\/model /);
         // The ceiling for the phase the step opens, from budget.turns. Read
         // from the defaults rather than pinned, for the same reason as `next`.
@@ -915,10 +915,10 @@ describe('re-anchoring', () => {
 
     test('but a terminal issue is not a reason to talk', async () => {
       await stop({ worktree: WORKTREE, home });
-      await transition(18249, 'triaged', { home });
-      await transition(18249, 'abandoned', { home });
+      await transition(4611, 'triaged', { home });
+      await transition(4611, 'abandoned', { home });
 
-      await onBranch('DESKTOP-18249/gone', async () => {
+      await onBranch('DESKTOP-4611/gone', async () => {
         assert.equal((await startIn(LINKED)).message, undefined);
       });
     });
@@ -926,16 +926,16 @@ describe('re-anchoring', () => {
     test('nor is an issue nothing has been recorded about', async () => {
       await stop({ worktree: WORKTREE, home });
 
-      await onBranch('DESKTOP-11111/unknown', async () => {
+      await onBranch('DESKTOP-4699/unknown', async () => {
         assert.equal((await startIn(LINKED)).message, undefined);
       });
     });
 
-    // DESKTOP-18915: the pull request's branch in the main checkout, and a
+    // Seen on a live run: the pull request's branch in the main checkout, and a
     // summary saying "this tree is issue N's" kept the review round there.
     test('in the main checkout there is no summary, only the way to the issue\'s tree', async () => {
       await stop({ worktree: WORKTREE, home });
-      const branch = `DESKTOP-${ISSUE}/join-container-command`;
+      const branch = `DESKTOP-${ISSUE}/short-description`;
 
       await execFileAsync('git', ['symbolic-ref', 'HEAD', `refs/heads/${branch}`], { cwd: WORKTREE });
       try {
@@ -957,11 +957,12 @@ describe('re-anchoring', () => {
     });
   });
 
-  // DESKTOP-18915: every session after plan-approved opened in the main
-  // checkout, which stood on 18967's branch, and was told 18967's state and
-  // `run: /pd:pr-status`. The model took `/pd:preflight 18915` for a typo.
+  // Seen on a live run: every session of one issue after plan-approved opened
+  // in the main checkout, which stood on another issue's branch, and was told
+  // that issue's state and `run: /pd:pr-status`. The model took
+  // `/pd:preflight <n>` for a typo.
   describe('when the tree is on one issue and the work moved to another', () => {
-    const RIVAL = 18915;
+    const RIVAL = 4620;
     const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
     // The rival is moved after the tree's issue — the fact the summary reads —
@@ -994,16 +995,16 @@ describe('re-anchoring', () => {
 
       // A real tree for the rival, so the line has a path to name.
       const rivalTree = join(await realpath(tmpdir()), `pdkit-rival-${process.pid}`, `DESKTOP-${RIVAL}`);
-      await execFileAsync('git', ['worktree', 'add', '-q', '-b', `DESKTOP-${RIVAL}/quit-and-install`, rivalTree], { cwd: WORKTREE });
+      await execFileAsync('git', ['worktree', 'add', '-q', '-b', `DESKTOP-${RIVAL}/other-fix`, rivalTree], { cwd: WORKTREE });
 
       try {
-        await onBranch(`DESKTOP-${ISSUE}/join-container-command`, () =>
+        await onBranch(`DESKTOP-${ISSUE}/short-description`, () =>
           withRival(async () => {
             const { message } = await startIn(LINKED);
 
-            assert.match(message, /this tree is issue 18248's — triaged/);
-            assert.match(message, new RegExp(`tree {4}: ${esc(LINKED)} on DESKTOP-18248/join-container-command`));
-            assert.match(message, new RegExp(`${RIVAL} — triaged, moved .*, tree ${esc(rivalTree)} on DESKTOP-${RIVAL}/quit-and-install`));
+            assert.match(message, /this tree is issue 4610's — triaged/);
+            assert.match(message, new RegExp(`tree {4}: ${esc(LINKED)} on DESKTOP-4610/short-description`));
+            assert.match(message, new RegExp(`${RIVAL} — triaged, moved .*, tree ${esc(rivalTree)} on DESKTOP-${RIVAL}/other-fix`));
             assert.match(message, /run {5}: not named/);
             assert.doesNotMatch(message, /\/pd:plan/);
             assert.doesNotMatch(message, /recent/);
@@ -1011,7 +1012,7 @@ describe('re-anchoring', () => {
         );
       } finally {
         await execFileAsync('git', ['worktree', 'remove', '--force', rivalTree], { cwd: WORKTREE });
-        await execFileAsync('git', ['branch', '-q', '-D', `DESKTOP-${RIVAL}/quit-and-install`], { cwd: WORKTREE });
+        await execFileAsync('git', ['branch', '-q', '-D', `DESKTOP-${RIVAL}/other-fix`], { cwd: WORKTREE });
       }
     });
 
@@ -1023,10 +1024,10 @@ describe('re-anchoring', () => {
       await setOwns(ISSUE, 'T9', [], { home });
 
       try {
-        await onBranch(`DESKTOP-${ISSUE}/join-container-command`, async () => {
+        await onBranch(`DESKTOP-${ISSUE}/short-description`, async () => {
           const { message } = await startIn(LINKED);
           assert.doesNotMatch(message, /moved/);
-          assert.match(message, /run {5}: \/pd:plan 18248/);
+          assert.match(message, /run {5}: \/pd:plan 4610/);
         });
       } finally {
         await transition(RIVAL, 'abandoned', { home });
@@ -1047,12 +1048,12 @@ describe('re-anchoring', () => {
     // they name different issues, neither is the answer on its own.
     test('a task of one issue on a branch of another is said out loud', async () => {
       await onBranch(
-        `DESKTOP-${RIVAL}/quit-and-install`,
+        `DESKTOP-${RIVAL}/other-fix`,
         async () => {
           const { message } = await startSession();
 
-          assert.match(message, /issue 18248 — triaged/);
-          assert.match(message, new RegExp(`branch {2}: DESKTOP-${RIVAL}/quit-and-install, which is issue ${RIVAL}'s — the task running here is 18248's`));
+          assert.match(message, /issue 4610 — triaged/);
+          assert.match(message, new RegExp(`branch {2}: DESKTOP-${RIVAL}/other-fix, which is issue ${RIVAL}'s — the task running here is 4610's`));
           assert.match(message, /run {5}: not named/);
         },
         WORKTREE,

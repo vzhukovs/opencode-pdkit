@@ -18,7 +18,7 @@
 
 // Tests for lib/hooks/prompt-submit.js.
 //
-// The case it exists for is DESKTOP-18915's: a tree on issue A's branch, a
+// The case it exists for, met on a live run: a tree on issue A's branch, a
 // command typed for issue B, and B's work in a worktree beside it. What is
 // asserted is that the context then names both trees and tells the model to
 // move the session with Open Code's session_move — and that every other prompt
@@ -49,9 +49,9 @@ import { logOf } from './helpers/server-log.js';
 const execFileAsync = promisify(execFile);
 const git = (args, cwd) => execFileAsync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd });
 
-const HERE = 18967;
-const AWAY = 18915;
-const PARKED = 18833;
+const HERE = 4630;
+const AWAY = 4620;
+const PARKED = 4640;
 
 let home;
 let base;
@@ -80,9 +80,9 @@ before(async () => {
   await mkdir(MAIN);
   await git(['init', '-q', '-b', 'main'], MAIN);
   await git(['commit', '-q', '--allow-empty', '-m', 'init'], MAIN);
-  await git(['branch', `DESKTOP-${PARKED}/1-store-image-info-ui`], MAIN);
-  await git(['switch', '-q', '-c', `DESKTOP-${HERE}/1-fix-main-event-stream-reconnect`], MAIN);
-  await git(['worktree', 'add', '-q', '-b', `DESKTOP-${AWAY}/1-quit-and-install-race`, AWAY_TREE, 'main'], MAIN);
+  await git(['branch', `DESKTOP-${PARKED}/1-parked`], MAIN);
+  await git(['switch', '-q', '-c', `DESKTOP-${HERE}/1-here`], MAIN);
+  await git(['worktree', 'add', '-q', '-b', `DESKTOP-${AWAY}/1-away`, AWAY_TREE, 'main'], MAIN);
 
   await transition(AWAY, 'triaged', { home });
 });
@@ -96,18 +96,18 @@ after(async () => {
 
 describe('reading the command', () => {
   test('as typed', () => {
-    assert.deepEqual(parseCommand('/pd:preflight 18915'), { skill: 'preflight', number: 18915 });
-    assert.deepEqual(parseCommand('  /pd:pr 18915 2\nand the body'), { skill: 'pr', number: 18915 });
+    assert.deepEqual(parseCommand('/pd:preflight 4620'), { skill: 'preflight', number: 4620 });
+    assert.deepEqual(parseCommand('  /pd:pr 4620 2\nand the body'), { skill: 'pr', number: 4620 });
     assert.deepEqual(parseCommand('/pd:pr-sync #19750'), { skill: 'pr-sync', number: 19750 });
   });
 
   test('as the host expands it', () => {
-    const expanded = '<command-message>pd:preflight</command-message>\n<command-name>/pd:preflight</command-name>\n<command-args>18915</command-args>';
-    assert.deepEqual(parseCommand(expanded), { skill: 'preflight', number: 18915 });
+    const expanded = '<command-message>pd:preflight</command-message>\n<command-name>/pd:preflight</command-name>\n<command-args>4620</command-args>';
+    assert.deepEqual(parseCommand(expanded), { skill: 'preflight', number: 4620 });
   });
 
   test('and nothing else', () => {
-    for (const prompt of ['почини preflight для 18915', '/pd:pr-status', '/pd:triage --label kind/bug', 'see /pd:preflight 18915', '/clear']) {
+    for (const prompt of ['почини preflight для 4620', '/pd:pr-status', '/pd:triage --label kind/bug', 'see /pd:preflight 4620', '/clear']) {
       assert.equal(parseCommand(prompt), null, prompt);
     }
   });
@@ -129,12 +129,12 @@ describe('a command for one issue, typed in another issue\'s tree', () => {
     const decision = await submit(`/pd:preflight ${AWAY}`);
 
     assert.equal(decision.block, false);
-    assert.match(decision.message, /\/pd:preflight is about issue 18915 — triaged, and this tree is not its/);
+    assert.match(decision.message, /\/pd:preflight is about issue 4620 — triaged, and this tree is not its/);
     assert.match(
       decision.message,
-      new RegExp(`here {4}: ${esc(MAIN)} on DESKTOP-${HERE}/1-fix-main-event-stream-reconnect — the main checkout — issue ${HERE}'s`),
+      new RegExp(`here {4}: ${esc(MAIN)} on DESKTOP-${HERE}/1-here — the main checkout — issue ${HERE}'s`),
     );
-    assert.match(decision.message, new RegExp(`${AWAY} {3}: ${esc(AWAY_TREE)} on DESKTOP-${AWAY}/1-quit-and-install-race`));
+    assert.match(decision.message, new RegExp(`${AWAY} {4}: ${esc(AWAY_TREE)} on DESKTOP-${AWAY}/1-away`));
     assert.match(decision.message, movesInto(AWAY_TREE));
     assert.match(decision.message, /^ {2}Call the execute tool/m);
     // The tree exists: nothing to run first.
@@ -144,8 +144,8 @@ describe('a command for one issue, typed in another issue\'s tree', () => {
   test('a branch checked out nowhere is named, with how to get a tree for it', async () => {
     const decision = await submit(`/pd:slice ${PARKED}`);
 
-    assert.match(decision.message, new RegExp(`DESKTOP-${PARKED}/1-store-image-info-ui, a local branch checked out nowhere`));
-    assert.match(decision.message, new RegExp(`^ +pdkit worktree create --issue ${PARKED} --branch DESKTOP-${PARKED}/1-store-image-info-ui$`, 'm'));
+    assert.match(decision.message, new RegExp(`DESKTOP-${PARKED}/1-parked, a local branch checked out nowhere`));
+    assert.match(decision.message, new RegExp(`^ +pdkit worktree create --issue ${PARKED} --branch DESKTOP-${PARKED}/1-parked$`, 'm'));
     assert.match(decision.message, movesInto(join(base, 'pd-worktrees', `DESKTOP-${PARKED}`)));
     // Only the main checkout's own branch is switched away from, never this one.
     assert.doesNotMatch(decision.message, /git -C/);
@@ -159,7 +159,7 @@ describe('a command for one issue, typed in another issue\'s tree', () => {
     await writeFile(join(issueDir(home, AWAY), 'prs.json'), JSON.stringify({ prs: [{ number: 19750, slice: 1 }] }));
     try {
       const decision = await submit('/pd:pr-sync 19750');
-      assert.match(decision.message, /\/pd:pr-sync is about issue 18915/);
+      assert.match(decision.message, /\/pd:pr-sync is about issue 4620/);
       assert.match(decision.message, movesInto(AWAY_TREE));
     } finally {
       await rm(join(issueDir(home, AWAY), 'prs.json'), { force: true });
@@ -258,26 +258,26 @@ describe('the issue\'s tree on another branch than its open pull request', () =>
   });
 });
 
-// DESKTOP-18915 once more: the pull request's branch left in the main checkout
+// The same run once more: the pull request's branch left in the main checkout
 // by `slice materialize`, and the review round committed beside the worktree.
 describe('the main checkout on the issue\'s own branch', () => {
   test('is not the issue\'s tree: the branch moves out, then the session follows', async () => {
     const decision = await submit(`/pd:audit ${HERE}`);
 
-    assert.match(decision.message, /\/pd:audit is about issue 18967, and this tree is not its/);
-    assert.match(decision.message, new RegExp(`DESKTOP-${HERE}/1-fix-main-event-stream-reconnect, held by the main checkout`));
+    assert.match(decision.message, /\/pd:audit is about issue 4630, and this tree is not its/);
+    assert.match(decision.message, new RegExp(`DESKTOP-${HERE}/1-here, held by the main checkout`));
     const steps = decision.message.split('\n').filter((line) => /^ {7}\S/.test(line)).map((line) => line.trim());
     assert.deepEqual(steps, [
       `git -C ${MAIN} switch main`,
-      `pdkit worktree create --issue ${HERE} --branch DESKTOP-${HERE}/1-fix-main-event-stream-reconnect`,
+      `pdkit worktree create --issue ${HERE} --branch DESKTOP-${HERE}/1-here`,
     ]);
     assert.match(decision.message, /Show the person these commands and run them once they agree/);
     assert.match(decision.message, movesInto(join(base, 'pd-worktrees', `DESKTOP-${HERE}`)));
   });
 });
 
-// DESKTOP-19818: /pd:exec typed in the main checkout of an issue that had no
-// tree, and T1 committed there on a branch the session named itself.
+// Seen on a live run: /pd:exec typed in the main checkout of an issue that had
+// no tree, and T1 committed there on a branch the session named itself.
 describe('/pd:exec for an issue with no tree yet', () => {
   let FRESH;
   before(async () => {
@@ -288,22 +288,22 @@ describe('/pd:exec for an issue with no tree yet', () => {
   });
 
   test('from the main checkout: create the tree, then move the session into it', async () => {
-    const decision = await submit('/pd:exec 19818', FRESH);
+    const decision = await submit('/pd:exec 4740', FRESH);
 
-    assert.match(decision.message, /\/pd:exec writes DESKTOP-19818's code in its own tree, and there is none yet/);
+    assert.match(decision.message, /\/pd:exec writes DESKTOP-4740's code in its own tree, and there is none yet/);
     assert.match(decision.message, /the main checkout, a template for the trees/);
     const steps = decision.message.split('\n').filter((line) => /^ {7}\S/.test(line)).map((line) => line.trim());
-    assert.deepEqual(steps, ['pdkit worktree create --issue 19818 --slug <a few words of the issue title>']);
-    assert.match(decision.message, movesInto(join(base, 'pd-worktrees', 'DESKTOP-19818')));
+    assert.deepEqual(steps, ['pdkit worktree create --issue 4740 --slug <a few words of the issue title>']);
+    assert.match(decision.message, movesInto(join(base, 'pd-worktrees', 'DESKTOP-4740')));
   });
 
   test('from a tree on another issue\'s branch, the tree to make is still this one\'s', async () => {
-    const decision = await submit('/pd:exec 19818');
-    assert.match(decision.message, /pdkit worktree create --issue 19818/);
+    const decision = await submit('/pd:exec 4740');
+    assert.match(decision.message, /pdkit worktree create --issue 4740/);
   });
 
   test('a skill that does not write code still starts anywhere', async () => {
-    assert.equal((await submit('/pd:plan 19818', FRESH)).message, undefined);
+    assert.equal((await submit('/pd:plan 4740', FRESH)).message, undefined);
   });
 });
 
@@ -441,8 +441,8 @@ describe('in Open Code: the prompt a pdkit command sends, through the hook bridg
     ["the issue's tree on another branch than its pull request, from the main checkout (HK-40)", 'pd:resume', `${STALE}`, () => MAIN],
     ["the issue's tree on another branch than its pull request, from inside it (HK-40)", 'pd:resume', `${STALE}`, () => join(base, 'pd-worktrees', `DESKTOP-${STALE}`)],
     ["the main checkout on the issue's own branch (HK-24)", 'pd:audit', `${HERE}`, () => MAIN],
-    ['/pd:exec for an issue with no tree yet, from the main checkout (HK-39)', 'pd:exec', '19818', () => join(base, 'fresh-clone')],
-    ["/pd:exec for an issue with no tree yet, from another issue's tree (HK-39)", 'pd:exec', '19818', () => MAIN],
+    ['/pd:exec for an issue with no tree yet, from the main checkout (HK-39)', 'pd:exec', '4740', () => join(base, 'fresh-clone')],
+    ["/pd:exec for an issue with no tree yet, from another issue's tree (HK-39)", 'pd:exec', '4740', () => MAIN],
   ];
 
   for (const [label, command, args, cwd, arrange] of SAYS) {
@@ -468,7 +468,7 @@ describe('in Open Code: the prompt a pdkit command sends, through the hook bridg
     ['an issue nothing names yet', 'pd:triage', '11111', () => MAIN],
     ["somebody else's pull request", 'pd:review-pr', '19001', () => MAIN],
     ['a skill whose argument is not a number of ours', 'pd:knowledge', `${AWAY}`, () => MAIN],
-    ['a skill that does not write code, for an issue with no tree', 'pd:plan', '19818', () => join(base, 'fresh-clone')],
+    ['a skill that does not write code, for an issue with no tree', 'pd:plan', '4740', () => join(base, 'fresh-clone')],
     ['a command that takes no number', 'pd:pr-status', '', () => MAIN],
   ];
 
@@ -487,7 +487,7 @@ describe('in Open Code: the prompt a pdkit command sends, through the hook bridg
   // the issue's, and where to go.
   test('the attached text names both trees and where the session goes', async (t) => {
     const { texts } = await both(t, 'pd:preflight', `${AWAY}`, MAIN);
-    assert.match(texts[0], /\/pd:preflight is about issue 18915 — triaged, and this tree is not its/);
+    assert.match(texts[0], /\/pd:preflight is about issue 4620 — triaged, and this tree is not its/);
     assert.match(texts[0], movesInto(AWAY_TREE));
     assert.match(texts[0], /^ {2}Subagents started after the switch work there too\. Then carry on with the command as typed\.$/m);
   });
@@ -556,6 +556,6 @@ describe('the hook is registered on the prompt', () => {
     const run = await viaBinary({ prompt: `/pd:preflight ${AWAY}`, cwd: MAIN });
 
     assert.equal(run.code, 0);
-    assert.match(run.stdout, new RegExp(`${esc(AWAY_TREE)} on DESKTOP-${AWAY}/1-quit-and-install-race`));
+    assert.match(run.stdout, new RegExp(`${esc(AWAY_TREE)} on DESKTOP-${AWAY}/1-away`));
   });
 });

@@ -18,7 +18,7 @@
 
 // Contract for lib/contracts.js: which IPC channels a change touches.
 //
-// The shapes below are the two from DESKTOP-19818, cut down. In main the
+// The shapes below are the two from a live run, cut down. In main the
 // channel string sits ABOVE the parameters that changed; in preload the
 // `ipcInvoke` sits BELOW them. A detector that only read the changed lines,
 // or a few lines around them, would find one side and not the other, and the

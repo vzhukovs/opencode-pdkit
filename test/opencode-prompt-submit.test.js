@@ -82,8 +82,8 @@ before(async () => {
   await mkdir(main);
   await git(main, 'init', '-q', '-b', 'main');
   await git(main, 'commit', '-q', '--allow-empty', '-m', 'init');
-  await git(main, 'switch', '-q', '-c', `DESKTOP-${HERE}/1-reconnect-the-event-stream`);
-  await git(main, 'worktree', 'add', '-q', '-b', `DESKTOP-${AWAY}/1-quit-and-install`, away, 'main');
+  await git(main, 'switch', '-q', '-c', `DESKTOP-${HERE}/1-here`);
+  await git(main, 'worktree', 'add', '-q', '-b', `DESKTOP-${AWAY}/1-away`, away, 'main');
   await transition(AWAY, 'triaged', { home });
   // So that session-start, on the same hook, has something to say in the
   // main checkout: it stands on this issue's branch.

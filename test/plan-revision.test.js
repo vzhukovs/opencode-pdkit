@@ -46,7 +46,7 @@ import { EXECUTION_PARTS, afterRevision, nextSkill, nextStep, readyForApproval, 
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const BIN = join(ROOT, 'bin', 'pdkit');
-const ISSUE = 17004;
+const ISSUE = 4804;
 const APPROVAL = `pdkit ids freeze ${ISSUE} && pdkit state ${ISSUE} --to plan-approved — approval is yours; the revision changed task text only`;
 const ROUND = `/pd:plan ${ISSUE} — another round of the critic, over what the revision changed`;
 

@@ -208,9 +208,9 @@ describe('collecting drift', () => {
     assert.equal(report.total, 2);
   });
 
-  // DESKTOP-18833: rebased onto upstream, with the local main left behind. The
-  // fork point against `main` is the old tip, and every upstream commit since
-  // read as drift the branch already contained.
+  // Seen on a live run: rebased onto upstream, with the local main left behind.
+  // The fork point against `main` is the old tip, and every upstream commit
+  // since read as drift the branch already contained.
   test('a branch already on upstream has not drifted, however far behind main is', async () => {
     const branch = 'DESKTOP-7303/1-handler';
     const was = await git(['rev-parse', branch], repo);
@@ -266,8 +266,8 @@ describe('collecting drift', () => {
 
   // Work can reach a pull request without ever being materialized — a branch
   // cut before the graph existed, or an issue adopted at pr-open — and then the
-  // graph names a branch nobody has. On DESKTOP-18832 that produced "nothing
-  // was measured" about a branch that was sitting right there under review, and
+  // graph names a branch nobody has. Once that produced "nothing was
+  // measured" about a branch that was sitting right there under review, and
   // the recorded fix was a duplicate branch made by hand.
   describe('a slice published from a branch the graph did not name', () => {
     const PUBLISHED = 'DESKTOP-7303/store-handler';

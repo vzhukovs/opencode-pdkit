@@ -39,7 +39,7 @@ import { transition, withdrawTask } from '../lib/state.js';
 
 const execFileAsync = promisify(execFile);
 
-const ISSUE = 18248;
+const ISSUE = 4610;
 
 let home;
 let repo;
@@ -85,7 +85,7 @@ before(async () => {
   await git(['add', '.']);
   await git(['commit', '-q', '-m', 'chore: base']);
 
-  await git(['checkout', '-q', '-b', 'DESKTOP-18248/fix']);
+  await git(['checkout', '-q', '-b', 'DESKTOP-4610/fix']);
   await writeFile(join(repo, 'packages/main/src/registry.ts'), 'export const a = 2;\n');
   // The one nobody planned for.
   await writeFile(join(repo, 'packages/renderer/src/App.svelte'), '<div />\n');
@@ -96,7 +96,7 @@ before(async () => {
   await writeFile(
     join(issueDir(home, ISSUE), 'plan.md'),
     [
-      '# PLAN: DESKTOP-18248',
+      '# PLAN: DESKTOP-4610',
       '',
       '- Requirements: R1, R2 (frozen on approval)',
       '- e2e coverage: no — quickfix route',
@@ -293,7 +293,7 @@ describe('format', () => {
   test('leads with what is machine-checkable and says where judgment starts', async () => {
     const text = format(await collect({ issue: ISSUE, repoRoot: repo, base: 'main', home }));
 
-    assert.match(text, /audit: issue 18248/);
+    assert.match(text, /audit: issue 4610/);
     assert.match(text, /changed outside every task’s ownership/);
     assert.match(text, /App\.svelte/);
     assert.match(text, /facts, not a verdict/);

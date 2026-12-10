@@ -749,7 +749,7 @@ describe('invoke agrees with handle, for post-read', () => {
 // invoke() are two, each with the same stops before it. The task is arranged
 // once for both: the text at the ceiling names when its count started.
 describe('invoke agrees with handle, for subagent-stop', () => {
-  const ISSUE = 18248;
+  const ISSUE = 4610;
   let home;
   let repo;
   let previousHome;
@@ -853,8 +853,8 @@ describe('invoke agrees with handle, for subagent-stop', () => {
 // a blocked one, of an issue between phases, the way out of the main
 // checkout, and silence — and for each reason the bridge runs it.
 describe('invoke agrees with handle, for session-start', () => {
-  const ISSUE = 18248;
-  const BRANCH_OF_ISSUE = `DESKTOP-${ISSUE}/join-container-command`;
+  const ISSUE = 4610;
+  const BRANCH_OF_ISSUE = `DESKTOP-${ISSUE}/short-description`;
   let home;
   let repo;
   let linked;
@@ -873,7 +873,7 @@ describe('invoke agrees with handle, for session-start', () => {
     await transition(ISSUE, 'triaged', { home });
     await setOwns(ISSUE, 'T1', ['src/owned.ts'], { home });
     await mkdir(join(issueDir(home, ISSUE), 'tasks'), { recursive: true });
-    await writeFile(join(issueDir(home, ISSUE), 'tasks', 'T1.md'), '# T1: join the command arguments\n\n- Issue: 18248\n');
+    await writeFile(join(issueDir(home, ISSUE), 'tasks', 'T1.md'), '# T1: join the command arguments\n\n- Issue: 4610\n');
   });
 
   after(async () => {
@@ -936,7 +936,7 @@ describe('invoke agrees with handle, for session-start', () => {
 // bin/pdkit, each writing what it writes — the task, the state, the route,
 // or nothing.
 describe('invoke agrees with handle, for pre-compact', () => {
-  const ISSUE = 18249;
+  const ISSUE = 4611;
   let home;
   let repo;
   let previousHome;
@@ -1040,7 +1040,7 @@ describe('invoke agrees with handle, for prompt-submit', () => {
       await git(dir, 'commit', '-q', '--allow-empty', '-m', 'init');
     }
     await git(main, 'switch', '-q', '-c', `DESKTOP-${HERE}/1-reconnect-the-event-stream`);
-    await git(main, 'worktree', 'add', '-q', '-b', `DESKTOP-${AWAY}/1-quit-and-install`, away, 'main');
+    await git(main, 'worktree', 'add', '-q', '-b', `DESKTOP-${AWAY}/1-away`, away, 'main');
     await transition(AWAY, 'triaged', { home });
   });
 

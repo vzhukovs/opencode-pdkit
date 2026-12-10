@@ -19,8 +19,8 @@
 // Commands with an issue number work on that issue's tree, not on whichever
 // tree the shell is in.
 //
-// The fixture is DESKTOP-18915 in miniature: the main checkout stands on
-// another issue's branch with that issue's change committed, and the issue
+// The fixture is a live run's failure in miniature: the main checkout stands
+// on another issue's branch with that issue's change committed, and the issue
 // asked about has its own registered worktree beside it. Every assertion about
 // a refusal is also an assertion that nothing ran — a refusal that comes after
 // the tests is the bug, not the fix.
@@ -173,7 +173,7 @@ describe('forIssue', () => {
     }
   });
 
-  // DESKTOP-18915's second failure: the pull request's branch in the main
+  // The same run's second failure: the pull request's branch in the main
   // checkout made that checkout the issue's, and the review fixes landed there.
   test('the main checkout on the issue\'s own branch is not the issue\'s tree', async () => {
     const found = await forIssue({ issue: OTHER, cwd: repo });

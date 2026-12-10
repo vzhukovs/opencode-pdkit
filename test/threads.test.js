@@ -335,7 +335,7 @@ describe('a thread\'s conversation', () => {
           url: 'https://example/t1',
           conversation: [
             { author: 'reviewer3', isBotAccount: false, body: 'I would rather have it in a dedicated PR', createdAt: '2026-10-26T16:36:21Z' },
-            { author: 'vzhukovs', isBotAccount: false, body: 'Follow-up PR: #19902', createdAt: '2026-10-27T09:31:16Z' },
+            { author: 'contributor1', isBotAccount: false, body: 'Follow-up PR: #19902', createdAt: '2026-10-27T09:31:16Z' },
           ],
         },
       ],
@@ -346,11 +346,11 @@ describe('a thread\'s conversation', () => {
     assert.equal(item.body, 'could this be a prior PR?', 'the ask stays the ask');
     assert.equal(item.replies.length, 2);
     assert.equal(item.replies[0].author, 'reviewer3', 'a reviewer who spoke only in a reply has still spoken');
-    assert.equal(item.lastAuthor, 'vzhukovs');
+    assert.equal(item.lastAuthor, 'contributor1');
     assert.equal(item.lastAt, '2026-10-27T09:31:16Z', 'a "new since" filter on `at` would miss this reply');
 
     const text = threads.format(facts);
-    assert.match(text, /open, last: \*\*vzhukovs\*\* 2026-10-27T09:31:16Z/);
+    assert.match(text, /open, last: \*\*contributor1\*\* 2026-10-27T09:31:16Z/);
     assert.match(text, /↳ \*\*reviewer3\*\*/);
     assert.match(text, /> > Follow-up PR: #19902/);
   });

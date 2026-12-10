@@ -38,7 +38,7 @@ import * as pr from '../lib/pr.js';
 
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
-const ISSUE = 19818;
+const ISSUE = 4740;
 
 let home;
 
@@ -74,7 +74,7 @@ describe('pr supersede', () => {
     const result = await pdkit('pr', 'supersede', '19829', '--issue', String(ISSUE), '--by', '19900', '--body', join(home, 'close.md'));
 
     assert.notEqual(result.code, 0);
-    assert.match(result.stderr, /#19900 is not a live pull request of DESKTOP-19818; open and register it first/);
+    assert.match(result.stderr, /#19900 is not a live pull request of DESKTOP-4740; open and register it first/);
   });
 
   test('without --confirm it prints the comment it would post, and changes nothing', async () => {
@@ -84,7 +84,7 @@ describe('pr supersede', () => {
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /would close #19829 on podman-desktop\/podman-desktop/);
     assert.match(result.stdout, /> Replaced by #19900/);
-    assert.match(result.stdout, /gate open --issue 19818 --pr 19829 --kind reply/);
+    assert.match(result.stdout, /gate open --issue 4740 --pr 19829 --kind reply/);
 
     const book = await pr.read(ISSUE, { home });
     assert.equal(book.prs.find((entry) => entry.number === 19829).state, 'open');

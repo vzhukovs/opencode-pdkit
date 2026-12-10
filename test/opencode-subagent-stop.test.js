@@ -55,7 +55,7 @@ import { logOf } from './helpers/server-log.js';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const execFileAsync = promisify(execFile);
 
-const ISSUE = 18248;
+const ISSUE = 4610;
 
 /** The session a person drives, which started the task. */
 const PERSON = 'ses_person';
@@ -262,7 +262,7 @@ describe('the rules of 06-hooks.md for subagent-stop, on experimental.idle', () 
     const added = await stop(id);
 
     heldWith(added, id, reason);
-    assert.match(reason, /^pdkit: T1 of issue 18248 cannot be completed — there is no receipt\.\n {2}Run: pdkit receipt write --issue 18248 --task T1\n/);
+    assert.match(reason, /^pdkit: T1 of issue 4610 cannot be completed — there is no receipt\.\n {2}Run: pdkit receipt write --issue 4610 --task T1\n/);
     assert.equal((await lastRun()).last.detail, `agent task ${id}; pd-implementer; while T1 was active`);
     assert.deepEqual(log(), []);
   });
@@ -366,7 +366,7 @@ describe('the rules of 06-hooks.md for subagent-stop, on experimental.idle', () 
     assert.deepEqual(await stop(id), [], `stop ${STALL_LIMIT + 1} is let go`);
     assert.equal(await accepted(), acceptedBefore, 'letting go is not acceptance');
     assert.equal(log().length, 1);
-    assert.match(log()[0], /^opencode-pdkit: subagent-stop message, which reaches no one here: pdkit: T1 of issue 18248 is NOT accepted — let go after 4 stops/);
+    assert.match(log()[0], /^opencode-pdkit: subagent-stop message, which reaches no one here: pdkit: T1 of issue 4610 is NOT accepted — let go after 4 stops/);
   });
 
   // stop_hook_active, which Claude Code sent and Open Code does not: the bridge
@@ -380,11 +380,11 @@ describe('the rules of 06-hooks.md for subagent-stop, on experimental.idle', () 
 
     const first = await stop(id);
     assert.equal(first.length, 1);
-    assert.match(first[0].text, /^pdkit: T1 of issue 18248 is blocked: 3 failed captures/);
+    assert.match(first[0].text, /^pdkit: T1 of issue 4610 is blocked: 3 failed captures/);
 
     assert.deepEqual(await stop(id), [], 'told once: let go, not held for a fourth try');
     assert.equal(log().length, 1);
-    assert.match(log()[0], /^opencode-pdkit: subagent-stop message, which reaches no one here: pdkit: T1 of issue 18248 is blocked/);
+    assert.match(log()[0], /^opencode-pdkit: subagent-stop message, which reaches no one here: pdkit: T1 of issue 4610 is blocked/);
 
     // A follow-up from the parent: a new round of the same run.
     const again = await stop(id);

@@ -41,7 +41,7 @@ import { amendmentProblems, problemsOf, reachOf } from '../lib/stops.js';
 
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
-const ISSUE = 17000;
+const ISSUE = 4800;
 const TSC = 'npx tsc --noEmit -p tests/playwright/tsconfig.json';
 
 /** Two tasks run the same typecheck; a third owns an unrelated file. */
@@ -122,7 +122,7 @@ describe('problemsOf', () => {
 
 describe('amendmentProblems', () => {
   const amendment = (blocks) =>
-    parseAmendment(['# AMENDMENT A3: DESKTOP-17000', '', '- Status: proposed', '', '## Slices affected', ...blocks].join('\n'));
+    parseAmendment(['# AMENDMENT A3: DESKTOP-4800', '', '- Status: proposed', '', '## Slices affected', ...blocks].join('\n'));
   const report = { id: 'T11-1', task: 'T11', names: ['T11', 'T16'], status: 'open' };
   const t20 = ['### T20 (replaces T11): runner option', '- Satisfies: R1', '- Owns: a.ts', '- Done when: `x`'];
   const t21 = ['### T21 (replaces T16): helper', '- Satisfies: R1', '- Owns: b.ts', '- Done when: `y`'];
@@ -187,7 +187,7 @@ describe('the flow, through the CLI', () => {
     const stopped = await stopT11({ ...FINDING, affects: ['T16'] });
     assert.equal(stopped.code, 0, stopped.stderr);
     const report = await readFile(file('stops', 'T11-1.md'), 'utf8');
-    assert.match(report, /^# STOP T11-1: DESKTOP-17000/);
+    assert.match(report, /^# STOP T11-1: DESKTOP-4800/);
     assert.match(report, /- Affects: T16/);
 
     const listed = await pdkit('task', 'list', '--issue', String(ISSUE));

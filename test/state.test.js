@@ -497,8 +497,8 @@ describe('allocation', () => {
     assert.match(refused.error, /task, slice, amendment, validation, deferral/);
   });
 
-  // DESKTOP-18915: /pd:plan wrote T1..T6 straight into tasks/, the counter
-  // stayed at 2, and `ids task` handed out T2 — a live task.
+  // Seen on a live run: /pd:plan wrote T1..T6 straight into tasks/, the
+  // counter stayed at 2, and `ids task` handed out T2 — a live task.
   test('a task counter behind tasks/ hands out the number after the highest file', async () => {
     const dir = join(home, 'issues', '304');
     await mkdir(join(dir, 'tasks'), { recursive: true });
@@ -750,7 +750,7 @@ describe('implemented and audited have to be earned', () => {
 // `preflight-green` and nowhere else, and the gate did check it — but nothing
 // checked that the state was true. `slices-approved -> preflight-green` is a
 // legal move, so the whole chain of gates could be replaced by typing the name
-// of its outcome. Walked into on DESKTOP-18832, where a session set it by hand
+// of its outcome. Walked into on a live run, where a session set it by hand
 // after the slice graph landed, opened a token, and pushed.
 describe('preflight-green has to be earned', () => {
   /** Walk to the state just before it, without producing any evidence. */
@@ -1393,7 +1393,7 @@ describe('amending a frozen requirement set', () => {
   });
 
   describe('amendRequirements', () => {
-    const ISSUE = 18915;
+    const ISSUE = 4620;
     const amendment = (status) => `# AMENDMENT A1: DESKTOP-${ISSUE}
 
 - Status: ${status}        <!-- proposed | approved | rejected -->

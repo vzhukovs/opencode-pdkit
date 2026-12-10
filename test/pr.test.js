@@ -598,7 +598,7 @@ describe('refreshing from GitHub', () => {
     };
   }
 
-  const CONFIG = { repo: { upstream: 'podman-desktop/podman-desktop', fork: 'vzhukovs/podman-desktop' } };
+  const CONFIG = { repo: { upstream: 'podman-desktop/podman-desktop', fork: 'contributor1/podman-desktop' } };
 
   const threadPage = (nodes) => ({
     data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes } } } },
@@ -718,9 +718,9 @@ describe('refreshing from GitHub', () => {
 //
 // The record it reads is the one most likely to be stale: reviews, rebases and
 // the merge itself all happen in the browser, and nothing local hears about any
-// of them. On DESKTOP-17221 prs.json had last been read seven weeks earlier, so
-// `close` reported `pr-open`, `allMerged: false` and a worktree it refused to
-// remove — about a pull request merged that morning. The refusal was correct
+// of them. Once prs.json had last been read seven weeks earlier, so `close`
+// reported `pr-open`, `allMerged: false` and a worktree it refused to remove —
+// about a pull request merged that morning. The refusal was correct
 // about what it had been given, which is the shape of defect this catches.
 describe('re-reading what is still open', () => {
   /** gh, answering from a script. Same shape as the stub in the refresh tests. */
@@ -756,10 +756,10 @@ describe('re-reading what is still open', () => {
   });
 
   test('a merge nobody told the plugin about is found, and the rollup changes with it', async () => {
-    await pr.register({ issue: ISSUE, number: 18562, branch: 'DESKTOP-17221/fix', base: 'main', home });
+    await pr.register({ issue: ISSUE, number: 18562, branch: 'DESKTOP-7101/fix', base: 'main', home });
     assert.equal((await pr.rollup(ISSUE, { home })).allMerged, false);
 
-    const { exec } = fakeGh(merged(18562, 'DESKTOP-17221/fix'));
+    const { exec } = fakeGh(merged(18562, 'DESKTOP-7101/fix'));
     const result = await pr.refreshOpen({ issue: ISSUE, config: CONFIG, home, exec });
 
     assert.deepEqual(result.failed, []);
@@ -770,15 +770,15 @@ describe('re-reading what is still open', () => {
     // asserted here rather than in test/worktree.test.js: `close` will not
     // remove a squash-merged branch's worktree unless the record says a pull
     // request landed it, and until this read nothing did.
-    assert.equal(pr.landed(await pr.read(ISSUE, { home }), 'DESKTOP-17221/fix'), 18562);
+    assert.equal(pr.landed(await pr.read(ISSUE, { home }), 'DESKTOP-7101/fix'), 18562);
   });
 
   // Closing is not a reason to ask whether somebody else's pull request is
   // red, and the peer read is the expensive half of a refresh.
   test('the peer population is not read', async () => {
-    await pr.register({ issue: ISSUE, number: 18562, branch: 'DESKTOP-17221/fix', home });
+    await pr.register({ issue: ISSUE, number: 18562, branch: 'DESKTOP-7101/fix', home });
 
-    const { seen, exec } = fakeGh(merged(18562, 'DESKTOP-17221/fix'));
+    const { seen, exec } = fakeGh(merged(18562, 'DESKTOP-7101/fix'));
     await pr.refreshOpen({ issue: ISSUE, config: CONFIG, home, exec });
 
     assert.ok(!seen.some((argv) => argv.includes('pr list')));
@@ -804,7 +804,7 @@ describe('re-reading what is still open', () => {
   // refuses on an open pull request anyway — which is the right answer when the
   // truth could not be established.
   test('a read that fails is reported with the age of what it could not replace', async () => {
-    await pr.register({ issue: ISSUE, number: 18562, branch: 'DESKTOP-17221/fix', home });
+    await pr.register({ issue: ISSUE, number: 18562, branch: 'DESKTOP-7101/fix', home });
 
     const exec = (file, args, options, callback) => {
       queueMicrotask(() => callback(Object.assign(new Error('gh'), { code: 'ENOENT' }), '', ''));

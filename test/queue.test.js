@@ -38,7 +38,7 @@ import { build } from '../lib/queue.js';
  */
 function plan(blocks) {
   return [
-    '# PLAN: DESKTOP-17000',
+    '# PLAN: DESKTOP-4800',
     '',
     '- Requirements: R1 (frozen on approval)',
     '- e2e coverage: no — unit tests cover it',
@@ -145,7 +145,7 @@ describe('taskOrder', () => {
 
 describe('amendmentTaskProblems and After', () => {
   const amended = (blocks) =>
-    parseAmendment(['# AMENDMENT A1: DESKTOP-17000', '', '- Status: proposed', '', '## Slices affected', ...blocks, '', '## Why the original plan no longer holds', 'x'].join('\n'));
+    parseAmendment(['# AMENDMENT A1: DESKTOP-4800', '', '- Status: proposed', '', '## Slices affected', ...blocks, '', '## Why the original plan no longer holds', 'x'].join('\n'));
 
   test('a new task may wait on a plan task or on another new task', () => {
     const problems = amendmentTaskProblems({ amendment: amended([block('T5 (replaces T1)', { after: 'T2, T6' }), block('T6', { owns: 'six.ts' })]), plan: parsePlan(plan([block('T1'), block('T2')])), requirements: ['R1'] });

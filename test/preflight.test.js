@@ -335,8 +335,8 @@ describe('script scoping', () => {
     assert.deepEqual(scope.scripts, ['typecheck']);
   });
 
-  // DESKTOP-19818: a preload-only slice ran typecheck:preload in slice verify
-  // and in preflight, passed both, and broke the renderer's typecheck on
+  // Seen on a live run: a preload-only slice ran typecheck:preload in slice
+  // verify and in preflight, passed both, and broke the renderer's typecheck on
   // upstream CI. A type error lands in the consumer of a change, so the whole
   // typecheck is the default even where the package has a script of its own.
   test('typecheck is the whole repository, even when the package has its own script', async () => {
@@ -421,8 +421,8 @@ describe('the checks that run commands', () => {
     assert.equal(report.ok, false);
   });
 
-  // DESKTOP-19901: a node upgrade left the package manager off PATH, and three
-  // checks said "failing" with the remedy for broken tests.
+  // Seen on a live run: a node upgrade left the package manager off PATH, and
+  // three checks said "failing" with the remedy for broken tests.
   test('a package manager that is not on PATH is the environment, not the code', async () => {
     const prepared = await context();
     const manager = 'pdkit-no-such-manager';
@@ -458,8 +458,8 @@ describe('the checks that run commands', () => {
     assert.equal(result.status, 'skip');
   });
 
-  // DESKTOP-19818: "8 checks read the pull request body and had none, so they
-  // judged nothing yet" above five of those eight printing a verdict.
+  // Seen on a live run: "8 checks read the pull request body and had none, so
+  // they judged nothing yet" above five of those eight printing a verdict.
   test('only the checks that skipped for want of the body are counted as waiting for it', async () => {
     const report = await run({ ...(await context()), prBody: null });
     const waiting = waitingForBody(report.results);
@@ -890,7 +890,7 @@ describe('the artefact checks', () => {
   // A step is not a line. Written out, one usually runs to three — the action,
   // the command, and what should come back — and reading only the first says
   // the step states no result while the reviewer is looking straight at one.
-  // Found on DESKTOP-18778, where all four steps were reported as vague.
+  // Found on a live run, where all four steps were reported as vague.
   test('steps-to-check: the result may sit on the step own continuation lines', async () => {
     const result = await only('steps-to-check', {
       prBody: body({
@@ -1547,9 +1547,9 @@ describe('a sliced issue', () => {
 
   // Work reaches a pull request without ever being materialized when the branch
   // was cut before the graph existed. The graph then names a branch nobody has,
-  // and on DESKTOP-18832 standing on the only branch the issue had matched no
-  // slice at all: `slice-standalone` skipped, advising "run preflight while
-  // standing on the slice branch", which is where the session already was.
+  // and once standing on the only branch the issue had matched no slice at
+  // all: `slice-standalone` skipped, advising "run preflight while standing on
+  // the slice branch", which is where the session already was.
   describe('a slice published from a branch the graph did not name', () => {
     const PUBLISHED = `DESKTOP-${ISSUE}/store-api`;
 
@@ -1616,8 +1616,8 @@ describe('a sliced issue', () => {
   });
 
   // Under a graph nothing is published except a slice, so a run about none of
-  // them answers about whatever is checked out. On DESKTOP-19818, after a
-  // join, that was a replaced pull request's branch, reported green.
+  // them answers about whatever is checked out. Once, after a join, that was a
+  // replaced pull request's branch, reported green.
   test('a branch that is none of the slices is refused rather than measured', async () => {
     const was = await gitIn(['branch', '--show-current'], sliced);
     await gitIn(['checkout', `DESKTOP-${ISSUE}/work`], sliced);
@@ -1718,8 +1718,8 @@ describe('a sliced issue', () => {
     await gitIn(['reset', '--hard', 'HEAD~1'], sliced);
   });
 
-  // DESKTOP-19818: `slice verify` and the preflight after it ran the same
-  // typecheck, lint and tests on the same commit, and together outlived a
+  // Seen on a live run: `slice verify` and the preflight after it ran the
+  // same typecheck, lint and tests on the same commit, and together outlived a
   // 600-second tool timeout.
   test('scripts the verification already ran on this very commit are not run again', async () => {
     await gitIn(['checkout', `DESKTOP-${ISSUE}/1-api`], sliced);
@@ -1896,7 +1896,7 @@ describe('a sliced issue', () => {
   });
 });
 
-// DESKTOP-19818's three bodies each said "merge #19829 → #19830 → #19831",
+// Three bodies of one issue each said "merge #19829 → #19830 → #19831",
 // and the graph called the first two independent. The order was real; the
 // dependency behind it was a runtime contract nothing had verified.
 describe('merge-order', () => {

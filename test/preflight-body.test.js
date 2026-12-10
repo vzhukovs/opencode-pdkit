@@ -19,7 +19,7 @@
 // `pdkit preflight --body-from-pr`, end to end through bin/pdkit.
 //
 // After a rebase or a review round the body a reviewer reads is on GitHub and
-// nowhere else. Two sessions on DESKTOP-19818 and DESKTOP-19901 improvised
+// nowhere else. Two sessions on two different issues improvised
 // `gh pr view --json body > file` to feed --body; this is that, read by pdkit.
 //
 // POSIX only: the gh stub is a shell script.

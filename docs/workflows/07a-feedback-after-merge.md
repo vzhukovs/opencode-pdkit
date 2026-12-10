@@ -3,17 +3,17 @@
 [Workflows](README.md) › Part III — Living with an open pull request · [Sessions and models](#sessions-and-models)
 
 The pull request is merged and a reviewer asks something anyway. It happens, and
-it is not a defect in anybody's process: on #18561 the question came a week after
-the merge and was a good one — what does a very long container command do to the
+it is not a defect in anybody's process: once the question came a week after the
+merge and was a good one — what does a very long container command do to the
 display?
 
 There is nothing to push, so `/pd:pr-sync` has nothing to drive. What is left is
 a decision, and the decision has to survive the issue closing.
 
 ```
-pdkit defer new --issue 12345 --pr 18561 --raised-by reviewer3 --kind bug \
+pdkit defer new --issue 12345 --pr 12346 --raised-by reviewer3 --kind bug \
   --what "a very long container command may break the interface display; it needs an ellipsis plus a tooltip in the renderer" \
-  --url https://github.com/podman-desktop/podman-desktop/pull/18561#issuecomment-5266241008
+  --url https://github.com/podman-desktop/podman-desktop/pull/12346#issuecomment-1234567890
 ```
 
 That writes a journal entry and drafts the follow-up issue under
@@ -65,8 +65,8 @@ It **warns rather than refuses**:
 
 ```
   ! D1 is still open, and closing does not settle it:
-      a very long container command may break the interface display … — reviewer3, #18561
-      https://github.com/podman-desktop/podman-desktop/pull/18561#issuecomment-5266241008
+      a very long container command may break the interface display … — reviewer3, #12346
+      https://github.com/podman-desktop/podman-desktop/pull/12346#issuecomment-1234567890
       `pdkit defer resolve D1 --issue 12345 --follow-up <n>` when you open one.
 DESKTOP-12345 is merged
 ```
@@ -82,7 +82,7 @@ the line.
 ```
 pdkit defer list --issue 12345            # what is outstanding
 pdkit defer list --issue 12345 --all      # including what has been settled
-pdkit defer resolve D1 --issue 12345 --follow-up 18604
+pdkit defer resolve D1 --issue 12345 --follow-up 12347
 pdkit defer drop D1 --issue 12345 --reason "asks about a code path the fix removed"
 ```
 
@@ -97,7 +97,7 @@ Where each step runs and on which model — the columns are explained in
 What you type, session by session — `/clear` starts the next one:
 
 ```
-pdkit defer new --issue 12345 --pr 18561 …    no model: a terminal
+pdkit defer new --issue 12345 --pr 12346 …    no model: a terminal
 pdkit close 12345 --finish
 
   or, looking back first:

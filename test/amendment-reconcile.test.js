@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { amendmentOutcomes, describeSynced, readAmendments, syncTasks, withdrawalFor, withdrawnMessage } from '../lib/amendment.js';
 import { read as readState, transition, withdrawTask } from '../lib/state.js';
 
-const ISSUE = 18915;
+const ISSUE = 4620;
 
 /**
  * @param {string} id

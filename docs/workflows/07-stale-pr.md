@@ -107,7 +107,7 @@ pdkit gate open --issue 17221 --pr 17577 --kind reply   replies, per PR, covers 
 
 Every open item is a row — threads, review bodies, top-level comments. A review
 with no threads still shows by file, because the `path:line` it cites is mapped
-to slices. What it looks like, from #19750:
+to slices. What it looks like, from #12346:
 
 ```
 #  Item (who, where)                    Decision  How                         Files

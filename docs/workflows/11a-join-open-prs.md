@@ -6,16 +6,16 @@ The other direction. An issue went out as three pull requests that only worked
 merged together, and the review said: one pull request, three commits.
 
 ```
-pdkit checkpoint 19818 --phase slice
-pdkit slice join --issue 19818 --slices 1,2,3     one slice, a commit per old one
-pdkit state 19818 --to sliced --reason "review asked for one PR with a commit per layer"
-pdkit slice verify --issue 19818 --all
-pdkit slice verify --issue 19818 --slice 1 --commits     each commit typechecked, for information
-pdkit slice render --issue 19818                                  [you approve]
-/pd:pr 19818                                       a new pull request    [you confirm]
-pdkit pr supersede 19829 --by <new> --body close.md      what would be posted
-pdkit gate open --issue 19818 --pr 19829 --kind reply                [you confirm]
-pdkit pr supersede 19829 --by <new> --body close.md --confirm
+pdkit checkpoint 12345 --phase slice
+pdkit slice join --issue 12345 --slices 1,2,3     one slice, a commit per old one
+pdkit state 12345 --to sliced --reason "review asked for one PR with a commit per layer"
+pdkit slice verify --issue 12345 --all
+pdkit slice verify --issue 12345 --slice 1 --commits     each commit typechecked, for information
+pdkit slice render --issue 12345                                  [you approve]
+/pd:pr 12345                                       a new pull request    [you confirm]
+pdkit pr supersede 12346 --by <new> --body close.md      what would be posted
+pdkit gate open --issue 12345 --pr 12346 --kind reply                [you confirm]
+pdkit pr supersede 12346 --by <new> --body close.md --confirm
 ```
 
 The commits keep the subjects the old pull requests were published with.
@@ -33,18 +33,18 @@ What you type, session by session — `/clear` starts the next one:
 
 ```
 /clear
-/pd:slice 19818                     checkpoint, join, verify, render
-pdkit state 19818 --to slices-approved   your approval
+/pd:slice 12345                     checkpoint, join, verify, render
+pdkit state 12345 --to slices-approved   your approval
 
 /clear
-/pd:pr 19818                        the new pull request
-pdkit pr supersede 19829 --by <new> --body close.md
+/pd:pr 12345                        the new pull request
+pdkit pr supersede 12346 --by <new> --body close.md
 ```
 
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
-| `checkpoint` … `slice render` | **new** · issue tree running `/pd:slice 19818`, or **terminal** | `opus#high` | `pd-slicer` · `opus#high` |
-| `/pd:pr 19818` | **new** · issue tree | `sonnet#medium` | — |
+| `checkpoint` … `slice render` | **new** · issue tree running `/pd:slice 12345`, or **terminal** | `opus#high` | `pd-slicer` · `opus#high` |
+| `/pd:pr 12345` | **new** · issue tree | `sonnet#medium` | — |
 | `pdkit pr supersede`, `pdkit gate open --kind reply` | **terminal** | — | — |
 
 ---

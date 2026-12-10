@@ -42,7 +42,7 @@ import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fi
 
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
-const TREE = '/home/someone/pd-worktrees/DESKTOP-18248';
+const TREE = '/home/someone/pd-worktrees/DESKTOP-4610';
 
 // Real files checked under a POSIX platform's rules: on a Windows host the temp
 // path is `C:\…`, which those rules do not call absolute.

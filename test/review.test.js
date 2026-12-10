@@ -43,7 +43,7 @@ import { skillReview } from './helpers/audit-review.js';
 const PR = 2903;
 
 const CONFIG = {
-  repo: { upstream: 'podman-desktop/podman-desktop', fork: 'vzhukovs/podman-desktop', base_branch: 'main', upstream_remote: 'upstream' },
+  repo: { upstream: 'podman-desktop/podman-desktop', fork: 'contributor1/podman-desktop', base_branch: 'main', upstream_remote: 'upstream' },
   slicing: { layer_order: ['extension-api', 'main', 'ui', 'tests'] },
   review: { bots_collapsed: ['coderabbitai', 'codecov'], bot_escalate: ['security'] },
 };

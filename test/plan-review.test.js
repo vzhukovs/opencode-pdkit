@@ -34,7 +34,7 @@ import { append, read as readJournal } from '../lib/journal.js';
 import * as probe from '../lib/probe.js';
 import { nextSkill, nextStep } from '../lib/state.js';
 
-const ISSUE = 17001;
+const ISSUE = 4801;
 
 describe('decisionsIn', () => {
   test('no decision section, nothing decided', () => {
@@ -193,7 +193,7 @@ describe('the next step from planned', () => {
   test('with one waiting, the plan — with nothing to paste', () => {
     const context = { revision: { round: 2 } };
     assert.equal(nextSkill(/** @type {any} */ (record), context), 'plan');
-    assert.match(nextStep(/** @type {any} */ (record), context), /^\/pd:plan 17001 — applies the operator decisions of review round 2 from plan-review\.md; nothing to paste/);
+    assert.match(nextStep(/** @type {any} */ (record), context), /^\/pd:plan 4801 — applies the operator decisions of review round 2 from plan-review\.md; nothing to paste/);
   });
 
   test('a revision context changes nothing outside planned', () => {
@@ -287,7 +287,7 @@ describe('probe', () => {
   test('plan check says what was measured: never run, another command, a red exit with its last line', async () => {
     const plan = parsePlan(
       [
-        '# PLAN: DESKTOP-17001',
+        '# PLAN: DESKTOP-4801',
         '- Requirements: R1',
         '- e2e coverage: no — x',
         '## Context',

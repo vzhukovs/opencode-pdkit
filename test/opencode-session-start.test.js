@@ -53,7 +53,7 @@ import { assertNoNotice, logOf, watchNotices } from './helpers/server-log.js';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const execFileAsync = promisify(execFile);
 
-const ISSUE = 18248;
+const ISSUE = 4610;
 
 /** The key the bridge keeps the summary under: the plugin's ID. */
 const KEY = 'opencode-pdkit';
@@ -79,11 +79,11 @@ before(async () => {
   await git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
   // Between phases a session stands in the issue's tree, not the main checkout.
   linked = join(await realpath(tmpdir()), `pdkit-session-start-linked-${process.pid}`, 'issue-tree');
-  await git(repo, 'worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/join-container-command`, linked);
+  await git(repo, 'worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/short-description`, linked);
   await transition(ISSUE, 'triaged', { home });
   await setOwns(ISSUE, 'T1', ['packages/main/src/plugin/container-registry.ts'], { home });
   await mkdir(join(issueDir(home, ISSUE), 'tasks'), { recursive: true });
-  await writeFile(join(issueDir(home, ISSUE), 'tasks', 'T1.md'), '# T1: join the command arguments\n\n- Issue: 18248\n- Satisfies: R1\n');
+  await writeFile(join(issueDir(home, ISSUE), 'tasks', 'T1.md'), '# T1: join the command arguments\n\n- Issue: 4610\n- Satisfies: R1\n');
 });
 
 beforeEach(async () => {
@@ -103,7 +103,7 @@ after(async () => {
 /** Consent tokens, as `pdkit gate open` leaves them: two outstanding. */
 async function tokens() {
   await mkdir(paths(home).gates, { recursive: true });
-  for (const name of ['DESKTOP-18248__1-one', 'pr-1234']) {
+  for (const name of ['DESKTOP-4610__1-one', 'pr-1234']) {
     await writeFile(join(paths(home).gates, `${name}.json`), `${JSON.stringify({ token: name, issue: ISSUE, expiresAt: '2999-01-01T00:00:00.000Z' })}\n`);
   }
 }
@@ -284,7 +284,7 @@ describe("the rules of 06-hooks.md for session-start, on a session's first promp
     const summary = await said();
 
     instructed(await prompt(PERSON), PERSON, summary);
-    assert.match(summary, /^pdkit: issue 18248 — triaged/);
+    assert.match(summary, /^pdkit: issue 4610 — triaged/);
     assert.match(summary, /T1 \(join the command arguments\)/);
     assert.deepEqual(log(), []);
   });
@@ -296,7 +296,7 @@ describe("the rules of 06-hooks.md for session-start, on a session's first promp
     const { prompt } = await loaded(t, { sessions: { [PERSON]: fresh(PERSON, { directory: linked }) } });
 
     const [put] = await prompt(PERSON);
-    assert.match(put.value, /run {5}: \/pd:plan 18248/);
+    assert.match(put.value, /run {5}: \/pd:plan 4610/);
     assert.doesNotMatch(put.value, /model {3}:|\/model /);
   });
 

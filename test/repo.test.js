@@ -191,7 +191,7 @@ describe('remoteSlug', () => {
   // ssh and https forms of the same remote have to compare equal, or doctor
   // reports a mismatch on a repository that is in fact the right one.
   test('normalizes every form git writes', () => {
-    assert.equal(remoteSlug('git@github.com:vzhukovs/podman-desktop.git'), 'vzhukovs/podman-desktop');
+    assert.equal(remoteSlug('git@github.com:contributor1/podman-desktop.git'), 'contributor1/podman-desktop');
     assert.equal(remoteSlug('https://github.com/podman-desktop/podman-desktop.git'), 'podman-desktop/podman-desktop');
     assert.equal(remoteSlug('https://github.com/podman-desktop/podman-desktop'), 'podman-desktop/podman-desktop');
     assert.equal(remoteSlug('ssh://git@github.com/a/b.git'), 'a/b');

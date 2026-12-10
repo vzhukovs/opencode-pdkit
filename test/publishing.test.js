@@ -45,7 +45,7 @@ const POSIX = { skip: process.platform === 'win32' ? 'the gh stub is a shell scr
 
 const ISSUE = 6101;
 const CONFIG = {
-  repo: { upstream: 'podman-desktop/podman-desktop', fork: 'vzhukovs/podman-desktop', base_branch: 'main' },
+  repo: { upstream: 'podman-desktop/podman-desktop', fork: 'contributor1/podman-desktop', base_branch: 'main' },
 };
 const FIRST = `DESKTOP-${ISSUE}/1-api`;
 const SECOND = `DESKTOP-${ISSUE}/2-plumbing`;
@@ -213,7 +213,7 @@ describe('opening a pull request', () => {
     assert.equal(unrecorded, null);
 
     const [call] = await calls();
-    assert.match(call, /^pr create --repo podman-desktop\/podman-desktop --base main --head vzhukovs:DESKTOP-6101\/1-api /);
+    assert.match(call, /^pr create --repo podman-desktop\/podman-desktop --base main --head contributor1:DESKTOP-6101\/1-api /);
 
     const record = (await pr.read(ISSUE, { home })).prs.find((entry) => entry.number === 90002);
     assert.equal(record.slice, 1);

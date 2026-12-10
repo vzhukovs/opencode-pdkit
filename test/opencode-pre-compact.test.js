@@ -53,7 +53,7 @@ import { assertNoNotice, logOf } from './helpers/server-log.js';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const execFileAsync = promisify(execFile);
 
-const ISSUE = 18248;
+const ISSUE = 4610;
 
 /** The session a person drives, which started the task. */
 const PERSON = 'ses_person';
@@ -79,11 +79,11 @@ before(async () => {
   await git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
   // Another tree of the repository, where no task runs.
   linked = join(await realpath(tmpdir()), `pdkit-pre-compact-linked-${process.pid}`, 'issue-tree');
-  await git(repo, 'worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/join-container-command`, linked);
+  await git(repo, 'worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/short-description`, linked);
   await transition(ISSUE, 'triaged', { home, route: 'standard' });
   await setOwns(ISSUE, 'T1', ['packages/main/src/plugin/container-registry.ts'], { home });
   await mkdir(join(issueDir(home, ISSUE), 'tasks'), { recursive: true });
-  await writeFile(join(issueDir(home, ISSUE), 'tasks', 'T1.md'), '# T1: join the command arguments\n\n- Issue: 18248\n- Satisfies: R1\n');
+  await writeFile(join(issueDir(home, ISSUE), 'tasks', 'T1.md'), '# T1: join the command arguments\n\n- Issue: 4610\n- Satisfies: R1\n');
 });
 
 beforeEach(async () => {

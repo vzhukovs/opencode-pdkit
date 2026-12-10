@@ -19,7 +19,7 @@
 // `pdkit pr list`, end to end through bin/pdkit.
 //
 // What the dashboard is defended against is printing something nobody
-// measured. On DESKTOP-19818 it showed three replaced pull requests as
+// measured. Once it showed three replaced pull requests as
 // `closed ci:pending review:none threads:0/0 read:never ←` — registration
 // defaults, worded as a reading and flagged for attention — and `threads:4/5`
 // on the live one was read as four of five resolved, when four were waiting.

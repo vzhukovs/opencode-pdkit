@@ -65,7 +65,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
  */
 function plan(over = {}) {
   return [
-    '# PLAN: DESKTOP-18248',
+    '# PLAN: DESKTOP-4610',
     '',
     `- Requirements: ${over.requirements ?? 'R1, R2'} (frozen on approval)`,
     `- e2e coverage: ${over.e2e ?? 'no — a one-line fix on a route where e2e is off'}`,
@@ -117,7 +117,7 @@ describe('parsePlan', () => {
   test('reads the header, the tasks and the sections', () => {
     const parsed = parsePlan(plan());
 
-    assert.equal(parsed.issue, 18248);
+    assert.equal(parsed.issue, 4610);
     assert.deepEqual(parsed.requirements, ['R1', 'R2']);
     assert.match(parsed.e2eCoverage, /^no —/);
     assert.equal(parsed.tasks.length, 2);
@@ -246,7 +246,7 @@ describe('parseTask', () => {
   const file = [
     '# T1: join the command arguments',
     '',
-    '- Issue: 18248',
+    '- Issue: 4610',
     '- Satisfies: R1',
     '- Status: in progress',
     '- Attempts: 1',
@@ -275,7 +275,7 @@ describe('parseTask', () => {
     const task = parseTask(file);
 
     assert.equal(task.id, 'T1');
-    assert.equal(task.issue, 18248);
+    assert.equal(task.issue, 4610);
     assert.deepEqual(task.satisfies, ['R1']);
     assert.equal(task.command, 'pnpm test:main -- container-registry.spec.ts');
     assert.equal(task.expected, '1 passed');
@@ -533,7 +533,7 @@ describe('checkPlan', () => {
 // the fact. Everything else here is written once and read back; this one records
 // a decision that is taken later, by a person, and the file has to agree with it.
 describe('parseAmendment', () => {
-  const amendment = (status = 'proposed') => `# AMENDMENT A2: DESKTOP-18548
+  const amendment = (status = 'proposed') => `# AMENDMENT A2: DESKTOP-4670
 
 - Raised by: validation finding — local reproduction on macOS     <!-- review thread, upstream drift -->
 - Date: 2026-08-06
@@ -547,7 +547,7 @@ The instrumentation fired twice, and both reports are false positives.
     const parsed = parseAmendment(amendment());
 
     assert.equal(parsed.id, 'A2');
-    assert.equal(parsed.issue, 18548);
+    assert.equal(parsed.issue, 4670);
     assert.equal(parsed.date, '2026-08-06');
     assert.equal(parsed.status, 'proposed');
     assert.match(parsed.source, /validation finding/);
@@ -570,7 +570,7 @@ The instrumentation fired twice, and both reports are false positives.
 });
 
 describe('setAmendmentStatus', () => {
-  const amendment = `# AMENDMENT A1: DESKTOP-18548
+  const amendment = `# AMENDMENT A1: DESKTOP-4670
 
 - Raised by: a reviewer
 - Date: 2026-08-06
@@ -607,7 +607,7 @@ The maintainer runs AdGuard, so the telemetry lines prove nothing.
 // said R7 and R8 were added and R2, R4, R6 left the set, and nothing read that:
 // the record kept R1–R6 for twenty hours. The rows are copied from that file.
 describe('parseAmendment: Requirements affected', () => {
-  const amendment = (rows) => `# AMENDMENT A1: DESKTOP-18915
+  const amendment = (rows) => `# AMENDMENT A1: DESKTOP-4620
 
 - Raised by: validation finding
 - Date: 2026-10-18
@@ -701,7 +701,7 @@ ${rows}
   });
 
   test('an amendment with no such section has no rows', () => {
-    assert.deepEqual(parseAmendment('# AMENDMENT A2: DESKTOP-18548\n\n- Status: proposed\n').requirements, []);
+    assert.deepEqual(parseAmendment('# AMENDMENT A2: DESKTOP-4670\n\n- Status: proposed\n').requirements, []);
   });
 
   // The template renders from these, and the parser has to read back exactly
@@ -743,11 +743,11 @@ describe('setPlanRequirements', () => {
   });
 });
 
-// The tasks section of DESKTOP-18915's A1, abridged only in the long lines. The
-// shape is the point: free text, two task blocks whose headings carry
+// The tasks section of an A1 from a live run, abridged only in the long lines.
+// The shape is the point: free text, two task blocks whose headings carry
 // `(replaces …)`, and a heading after them that is not a task.
 const A1_TASKS = [
-  '# AMENDMENT A1: DESKTOP-18915',
+  '# AMENDMENT A1: DESKTOP-4620',
   '',
   '- Raised by: validation finding',
   '- Date: 2026-10-18',
@@ -812,7 +812,7 @@ describe('the tasks of an amendment', () => {
 
   test('problems: no command, a requirement outside the set, a withdrawn task the plan lacks, and a file still owned', () => {
     const plan = parsePlan(
-      ['# PLAN: DESKTOP-18915', '', '- Requirements: R1', '', '## Tasks', '### T1: x', '- Satisfies: R1', '- Owns: packages/main/src/index.ts', '- Done when: `true`', '', '### T2: y', '- Satisfies: R1', '- Owns: a.ts', '- Done when: `true`', ''].join('\n'),
+      ['# PLAN: DESKTOP-4620', '', '- Requirements: R1', '', '## Tasks', '### T1: x', '- Satisfies: R1', '- Owns: packages/main/src/index.ts', '- Done when: `true`', '', '### T2: y', '- Satisfies: R1', '- Owns: a.ts', '- Done when: `true`', ''].join('\n'),
     );
     const amendment = parseAmendment(A1_TASKS.replace('- Done when: `pnpm typecheck:main && echo R5-OK` -> exit 0, last line `R5-OK`', '- Done when: the gate passes'));
 
@@ -827,7 +827,7 @@ describe('the tasks of an amendment', () => {
 
 describe('amendmentCoverageProblems', () => {
   const PLAN = parsePlan(
-    ['# PLAN: DESKTOP-18833', '', '- Requirements: R1, R2', '', '## Tasks', '### T1: x', '- Satisfies: R1', '- Owns: a.ts', '- Done when: `true`', '', '### T2: y', '- Satisfies: R2', '- Owns: b.ts', '- Done when: `true`', ''].join('\n'),
+    ['# PLAN: DESKTOP-4640', '', '- Requirements: R1, R2', '', '## Tasks', '### T1: x', '- Satisfies: R1', '- Owns: a.ts', '- Done when: `true`', '', '### T2: y', '- Satisfies: R2', '- Owns: b.ts', '- Done when: `true`', ''].join('\n'),
   );
   const amendment = (tasks) => ({ id: 'A3', tasks, unreadTasks: [], requirements: [] });
   const task = (id, satisfies, replaces = []) => ({ id, title: id, satisfies, owns: [], command: 'true', doneWhen: '`true`', steps: '', replaces, block: '' });
@@ -852,7 +852,7 @@ describe('amendmentCoverageProblems', () => {
 
 describe('a plan with replaced tasks', () => {
   const PLAN = [
-    '# PLAN: DESKTOP-18915',
+    '# PLAN: DESKTOP-4620',
     '',
     '- Requirements: R1, R7 (frozen on approval) (amended by A1)',
     '- e2e coverage: no — manual',
@@ -922,7 +922,7 @@ describe('a plan with replaced tasks', () => {
     const [t5] = parseAmendment(
       A1_TASKS.replace('  2. index.spec.ts: add the four R8 tests.', '  2. index.spec.ts: add the four R8 tests.\n- Context:\n  - `index.ts:65` — the handler\n- Notes:\n  The spec already loads the fixture.'),
     ).tasks;
-    const values = amendmentTaskValues(t5, { issue: 18915, amendment: 'A1' });
+    const values = amendmentTaskValues(t5, { issue: 4620, amendment: 'A1' });
 
     assert.match(String(values.steps), /^1\. index\.ts \(:65-82\)/);
     assert.equal(values.context, 'From A1 (amendments/A1.md; replaces T2, T3). See plan.md Context; frozen interfaces in plan.md are binding.\n- `index.ts:65` — the handler');
@@ -931,7 +931,7 @@ describe('a plan with replaced tasks', () => {
 });
 
 describe('a withdrawn task file', () => {
-  const TASK = ['# T2: updater marks an update-quit', '', '- Issue: 18915', '- Satisfies: R2, R6', '- Status: pending', '- Attempts: 0', '', '## Owns', '- packages/main/src/plugin/updater.ts', ''].join('\n');
+  const TASK = ['# T2: updater marks an update-quit', '', '- Issue: 4620', '- Satisfies: R2, R6', '- Status: pending', '- Attempts: 0', '', '## Owns', '- packages/main/src/plugin/updater.ts', ''].join('\n');
 
   test('the status round-trips through the file, and everything else stays byte for byte', () => {
     const status = withdrawnStatus({ amendment: 'A1', replacedBy: ['T5'] });
@@ -981,7 +981,7 @@ function fullPlan(over = {}) {
   const drop = new Set(over.drop ?? []);
   const section = (name, body) => (drop.has(name) ? [] : [`## ${name}`, body, '']);
   return [
-    '# PLAN: DESKTOP-18248',
+    '# PLAN: DESKTOP-4610',
     '',
     '- Requirements: R1 (frozen on approval)',
     '- e2e coverage: no — a one-line fix on a route where e2e is off',
@@ -1034,7 +1034,7 @@ const RULES = [
 const TASK_VALUES = {
   taskId: 'T1',
   title: 'a task',
-  issue: '18248',
+  issue: '4610',
   satisfies: 'R1',
   status: 'pending',
   attempts: '0',
@@ -1058,7 +1058,7 @@ async function taskFile(id, tests, rules = RULES) {
   const text = await render('task', {
     taskId: id,
     title: 'a task',
-    issue: '18248',
+    issue: '4610',
     satisfies: 'R1',
     status: 'pending',
     attempts: '0',
@@ -1276,7 +1276,7 @@ describe('a plan written before the review\'s questions were sections of it', ()
   const OLD_TASK = [
     '# T1: join the command arguments',
     '',
-    '- Issue: 18248',
+    '- Issue: 4610',
     '- Satisfies: R1',
     '- Status: pending',
     '- Attempts: 0',
@@ -1370,7 +1370,7 @@ describe('what a task\'s code is', () => {
 
 describe('the tests of a task an amendment writes', () => {
   const BLOCK = [
-    '# AMENDMENT A1: DESKTOP-18248',
+    '# AMENDMENT A1: DESKTOP-4610',
     '',
     '- Status: proposed',
     '',
@@ -1390,7 +1390,7 @@ describe('the tests of a task an amendment writes', () => {
     const [t5] = parseAmendment(BLOCK).tasks;
     assert.equal(t5.tests, ROW);
 
-    const values = amendmentTaskValues(t5, { issue: 18248, amendment: 'A1' });
+    const values = amendmentTaskValues(t5, { issue: 4610, amendment: 'A1' });
     assert.equal(values.tests, ROW);
     const rendered = parseTask(await render('task', values));
     assert.deepEqual(rendered.tests, [ROW]);

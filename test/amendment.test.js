@@ -18,8 +18,8 @@
 
 // What `pdkit amendment approve` does to the plan, and not only to its own file.
 //
-// On DESKTOP-18915 A1 was approved and the word in its header was the only thing
-// that changed: the record kept R1–R6 frozen, plan.md kept listing them, `slice
+// Once an A1 was approved and the word in its header was the only thing that
+// changed: the record kept R1–R6 frozen, plan.md kept listing them, `slice
 // set` refused because withdrawn requirements reached no slice, and both were
 // mended by hand. End to end through bin/pdkit, because the defect was between
 // the commands — `plan check` read a set that `approve` never wrote.
@@ -41,7 +41,7 @@ const exec = promisify(execFile);
 
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
 
-const ISSUE = 18915;
+const ISSUE = 4620;
 
 /** R2 gives way to R3, which the amendment adds; R1 stands. */
 const ROWS = [
@@ -226,9 +226,9 @@ describe('amendment approve', () => {
     assert.deepEqual((await requirements()).ids, ['R1', 'R2']);
   });
 
-  // DESKTOP-18833: A3 added R18 and R19, lost its task headings to get past
-  // the ownership refusal, and was approved. slice set found the hole hours
-  // later. Approval is where it has to be found.
+  // Seen on a live run: A3 added R18 and R19, lost its task headings to get
+  // past the ownership refusal, and was approved. slice set found the hole
+  // hours later. Approval is where it has to be found.
   test('a requirement it adds that no live task satisfies leaves it proposed', async () => {
     await writeFile(issueFile('plan.md'), plan('R1, R2').replace('- Satisfies: R1, R3', '- Satisfies: R1'));
     const id = await propose();
@@ -296,7 +296,7 @@ describe('a half-applied amendment', () => {
     assert.notEqual(out.code, 0);
     assert.match(out.stderr, /A1 is approved, and this did not follow it/);
     assert.match(out.stderr, /plan\.md: there is none/);
-    assert.match(out.stderr, /pdkit amendment sync A1 --issue 18915/);
+    assert.match(out.stderr, /pdkit amendment sync A1 --issue 4620/);
     assert.deepEqual((await requirements()).ids, ['R1', 'R3'], 'the set half did apply');
 
     await writeFile(issueFile('plan.md'), plan('R1, R2'));
@@ -476,7 +476,7 @@ describe('the tasks an amendment writes', () => {
     const out = await pdkit('task', 'start', '--issue', String(ISSUE), '--task', 'T2', '--repo', repo);
 
     assert.notEqual(out.code, 0);
-    assert.match(out.stderr, /T2 of issue 18915 was withdrawn by A1 \(amendments\/A1\.md\) and is not part of the plan\. Its work is T3 now\./);
+    assert.match(out.stderr, /T2 of issue 4620 was withdrawn by A1 \(amendments\/A1\.md\) and is not part of the plan\. Its work is T3 now\./);
 
     const live = await pdkit('task', 'start', '--issue', String(ISSUE), '--task', 'T3', '--repo', repo);
     assert.equal(live.code, 0, live.stderr);
@@ -490,8 +490,8 @@ describe('the tasks an amendment writes', () => {
     const out = await pdkit('task', 'start', '--issue', String(ISSUE), '--task', 'T1', '--repo', repo);
 
     assert.notEqual(out.code, 0);
-    assert.match(out.stderr, /issue 18915 is planned, and a task runs from plan-approved, implemented, .*review-in-progress\./);
-    assert.match(out.stderr, /pdkit next 18915 names what comes first/);
+    assert.match(out.stderr, /issue 4620 is planned, and a task runs from plan-approved, implemented, .*review-in-progress\./);
+    assert.match(out.stderr, /pdkit next 4620 names what comes first/);
     assert.equal((await pdkit('task', 'show')).stdout, 'no task is running in any working tree\n');
 
     // An amendment's tasks run after the approval as well, up to review.
@@ -501,7 +501,7 @@ describe('the tasks an amendment writes', () => {
     assert.equal(later.code, 0, later.stderr);
   });
 
-  // DESKTOP-19818: exec started in the main checkout and committed there.
+  // Seen on a live run: exec started in the main checkout and committed there.
   test('task start refuses the main checkout, and says how to make the issue\'s tree', async () => {
     await approvedPlan();
     const main = join(home, 'clone');
@@ -512,10 +512,10 @@ describe('the tasks an amendment writes', () => {
     const out = await pdkit('task', 'start', '--issue', String(ISSUE), '--task', 'T1', '--repo', main);
 
     assert.notEqual(out.code, 0);
-    assert.match(out.stderr, /DESKTOP-18915 has no tree yet, and a task does not run in .*, the main checkout/);
-    assert.match(out.stderr, /pdkit worktree create --issue 18915 --slug <slug>/);
+    assert.match(out.stderr, /DESKTOP-4620 has no tree yet, and a task does not run in .*, the main checkout/);
+    assert.match(out.stderr, /pdkit worktree create --issue 4620 --slug <slug>/);
     assert.match(out.stderr, /move the session there with the execute tool, and start the task again/);
-    assert.match(out.stderr, /^ {4}tools\.opencode\.session_move\(\{ directory: ".*DESKTOP-18915" \}\)$/m);
+    assert.match(out.stderr, /^ {4}tools\.opencode\.session_move\(\{ directory: ".*DESKTOP-4620" \}\)$/m);
     assert.equal((await pdkit('task', 'show')).stdout, 'no task is running in any working tree\n');
   });
 
@@ -575,7 +575,7 @@ describe('the tasks an amendment writes', () => {
 
     assert.notEqual(out.code, 0);
     assert.match(out.stderr, /A1 adds or replaces tasks and no round of pd-plan-critic has read it, so it stays proposed/);
-    assert.match(out.stderr, /\/pd:plan 18915, in a new session — pdkit next 18915 names the step/);
+    assert.match(out.stderr, /\/pd:plan 4620, in a new session — pdkit next 4620 names the step/);
     assert.match(out.stderr, /--unreviewed --reason "<why>"/);
     assert.match(await readFile(issueFile('amendments', `${id}.md`), 'utf8'), /^- Status: proposed/m);
     await assert.rejects(readFile(issueFile('tasks', 'T3.md'), 'utf8'));

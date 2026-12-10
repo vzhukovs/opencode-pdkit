@@ -42,7 +42,7 @@ import { transition } from '../lib/state.js';
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const BIN = join(ROOT, 'bin', 'pdkit');
-const ISSUE = 17002;
+const ISSUE = 4802;
 
 /** Three tasks; T2 replaced by T3, so T2 is no longer work anybody will do. */
 const PLAN = [
@@ -407,7 +407,7 @@ describe('brief', () => {
     /** A1, replacing T2 with T4, probed with a red run; `read`, the round that reviewed it before. */
     const A1 = (read = null) => ({
       id: 'A1',
-      path: '/home/issues/17002/amendments/A1.md',
+      path: '/home/issues/4802/amendments/A1.md',
       status: 'proposed',
       read,
       tasks: [
@@ -428,7 +428,7 @@ describe('brief', () => {
       assert.equal(result.ok, true);
       if (!result.ok) return;
       assert.match(result.text, /## Mode\n\nFull: amendment A1, its tasks read whole against the plan they land in — no round has read it\./);
-      assert.match(result.text, /Amendment A1, proposed: `\/home\/issues\/17002\/amendments\/A1\.md` — 1 task\(s\): T4\./);
+      assert.match(result.text, /Amendment A1, proposed: `\/home\/issues\/4802\/amendments\/A1\.md` — 1 task\(s\): T4\./);
       assert.match(result.text, /- T4 — b, the path it missed \(replaces T2\)\n {2}Owns: `src\/b\.ts`\n {2}After: T1\.\n {2}Probe: exit 1 — No test files found/);
       assert.doesNotMatch(result.text, /Done when checks the code's wording/, 'a spec run checks what the code does');
       assert.deepEqual(coverageRows(result.text), ['T4']);

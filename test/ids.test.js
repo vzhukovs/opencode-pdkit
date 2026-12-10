@@ -207,8 +207,8 @@ describe('parseBranch', () => {
   });
 });
 
-// DESKTOP-18915: `ids task` was run to see the tasks, and spent one; `ids req`
-// was refused without saying what the kinds are.
+// Seen on a live run: `ids task` was run to see the tasks, and spent one;
+// `ids req` was refused without saying what the kinds are.
 describe('pdkit ids, from the command line', () => {
   const pdkit = fileURLToPath(new URL('../bin/pdkit', import.meta.url));
   const run = (...args) => spawnSync(process.execPath, [pdkit, ...args], { encoding: 'utf8', env: { ...process.env, PDKIT_HOME: home } });

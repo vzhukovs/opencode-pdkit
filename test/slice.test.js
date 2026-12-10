@@ -229,10 +229,10 @@ describe('draft', () => {
   });
 });
 
-// DESKTOP-19818: the plan said one slice, because a signature change across
-// main, preload and renderer has no subset that stands alone. The plan critic
-// agreed. The slicer never read the plan and cut three pull requests by layer,
-// and upstream rejected them for the reason the plan had given.
+// Seen on a live run: the plan said one slice, because a signature change
+// across main, preload and renderer has no subset that stands alone. The plan
+// critic agreed. The slicer never read the plan and cut three pull requests by
+// layer, and upstream rejected them for the reason the plan had given.
 describe('the plan slice hypothesis', () => {
   const ONE = { count: 1, text: 'One slice, one PR: the signature change crosses main and ui, so no subset typechecks alone.' };
   const facts = (hypothesis) => ({ ...collected, hypothesis });
@@ -344,7 +344,7 @@ describe('build', () => {
     assert.ok(result.problems.some((problem) => problem.check === 'exclusive-files' && problem.detail.includes(EXEC)));
   });
 
-  // DESKTOP-18833 read "nothing was stored" as an obstacle to route around.
+  // A session once read "nothing was stored" as an obstacle to route around.
   // The refusal has to say where the work goes instead.
   test('the refusal says where work that needs a file in two slices goes', () => {
     const advice = slice.refusalAdvice([{ check: 'exclusive-files', detail: '' }, { check: 'requirements', detail: '' }]).join('\n');
@@ -772,7 +772,7 @@ describe('verify', () => {
 // Problem 2 of the 18835 report, and the reason `standalone` is measured now
 // rather than read off the graph.
 //
-// `pdkit worktree create --branch DESKTOP-18835/1-...` names the working branch
+// `pdkit worktree create --branch DESKTOP-<n>/1-...` names the working branch
 // from the same template `branches.sliced` gives slice #1, so for an issue with
 // one slice the two names are the same by construction, not by accident. verify
 // found a branch under that name, took it for the materialized slice, built the
@@ -1341,7 +1341,7 @@ describe('a base that fails the same command', () => {
     assert.match(values.rows, /inconclusive/);
   });
 
-  // The gap DESKTOP-18832 walked into. Five places distinguished a slice that
+  // The gap a live run walked into. Five places distinguished a slice that
   // broke something from a run that proved nothing — `format`, `renderValues`,
   // `independenceProblems`, the preflight check and the journal — and the sixth
   // said `RED`. The sixth is the one a person runs and reads at the moment it
@@ -1514,7 +1514,7 @@ describe('--from-pr', () => {
   });
 });
 
-// DESKTOP-18833: the branch was rebased onto upstream/main while the local
+// Seen on a live run: the branch was rebased onto upstream/main while the local
 // `main` sat 43 commits behind. Verify diffed against `main`, preflight against
 // `upstream/main`, and upstream had touched the slice's own files — so the two
 // digests never agreed, and re-verifying wrote the same disagreement again.

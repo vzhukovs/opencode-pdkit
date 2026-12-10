@@ -39,7 +39,7 @@ import { INTERFACE_PART, diff, snapshot, snapshots } from '../lib/plan-rounds.js
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const BIN = join(ROOT, 'bin', 'pdkit');
-const ISSUE = 17003;
+const ISSUE = 4803;
 
 /**
  * Four tasks. T2 waits on T1 and names `Registry`, which T1's frozen interface

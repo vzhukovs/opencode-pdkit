@@ -18,7 +18,7 @@
 
 // Contract for multi-commit slices and for joining slices that are already out.
 //
-// DESKTOP-19818 shipped three pull requests that only worked together, and the
+// One issue shipped three pull requests that only worked together, and the
 // reviewer asked for one pull request with three commits. These tests walk
 // that path: a published graph is joined, the joined slice keeps the commits
 // and the subjects its parts were published under, records which pull

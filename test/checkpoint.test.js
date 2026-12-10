@@ -37,8 +37,8 @@ import { adopt, allocateRequirement, read, transition } from '../lib/state.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
-const ISSUE = 18833;
-const BRANCH = `DESKTOP-${ISSUE}/1-store-image-info-ui`;
+const ISSUE = 4640;
+const BRANCH = `DESKTOP-${ISSUE}/1-short-description`;
 
 let home;
 let repo;
@@ -71,7 +71,7 @@ async function wanderOff() {
   await writeFiles(repo, { 'a.ts': 'two\n' });
   await commitAll(repo, 'refactor: stacked');
   await git(['checkout', '-q', 'main'], repo);
-  await git(['branch', `DESKTOP-${ISSUE}/2-image-check-by-id`], repo);
+  await git(['branch', `DESKTOP-${ISSUE}/2-made-in-the-phase`], repo);
 
   await writeFile(issueFile('plan.md'), 'plan with A3 applied\n');
   await mkdir(issueFile('amendments'), { recursive: true });
@@ -91,7 +91,7 @@ describe('checkpoint and rollback', () => {
 
     assert.equal(report.stateMoved, null);
     assert.deepEqual(report.branches.reset.map((entry) => entry.branch), [BRANCH]);
-    assert.deepEqual(report.branches.drop.map((entry) => entry.branch), [`DESKTOP-${ISSUE}/2-image-check-by-id`]);
+    assert.deepEqual(report.branches.drop.map((entry) => entry.branch), [`DESKTOP-${ISSUE}/2-made-in-the-phase`]);
     assert.deepEqual(report.artefacts.map((entry) => `${entry.change} ${entry.file}`).sort(), ['archived amendments/A3.md', 'reverted plan.md']);
 
     const outcome = await checkpoint.apply({ issue: ISSUE, plan: report, repoRoot: repo, home });
@@ -102,7 +102,7 @@ describe('checkpoint and rollback', () => {
     assert.equal(await readFile(issueFile('plan.md'), 'utf8'), 'plan as approved\n');
     assert.equal(await readFile(join(outcome.archived, 'amendments', 'A3.md'), 'utf8'), 'A3\n', 'archived, not deleted');
     assert.equal((await read(ISSUE, { home })).requirements.ids.length, 1, 'the record is back as it was');
-    await assert.rejects(head(`refs/heads/DESKTOP-${ISSUE}/2-image-check-by-id`), 'a branch made during the phase is deleted');
+    await assert.rejects(head(`refs/heads/DESKTOP-${ISSUE}/2-made-in-the-phase`), 'a branch made during the phase is deleted');
     assert.equal(outcome.backups.length, 2, 'and its tip is kept with the reset one');
 
     const [entry] = await readJournal({ issue: ISSUE, event: checkpoint.EVENTS.rolledBack }, { home });
@@ -147,14 +147,14 @@ describe('checkpoint and rollback', () => {
   });
 });
 
-// DESKTOP-19818: exec ran in the main checkout, created a branch there by hand
-// and committed T1, with T2 still running when the rollback was wanted. The
-// checkpoint, taken first, had no branch and no tree to record.
+// Seen on a live run: exec ran in the main checkout, created a branch there by
+// hand and committed T1, with T2 still running when the rollback was wanted.
+// The checkpoint, taken first, had no branch and no tree to record.
 describe('a phase that worked in the main checkout', () => {
-  const HAND = 'DESKTOP-18833';
+  const HAND = 'DESKTOP-4640';
 
-  // git keeps `DESKTOP-18833` and `DESKTOP-18833/…` apart only by not allowing
-  // both, and 19818 had no branch of its own before exec made one.
+  // git keeps `DESKTOP-<n>` and `DESKTOP-<n>/…` apart only by not allowing
+  // both, and that issue had no branch of its own before exec made one.
   beforeEach(async () => {
     await git(['branch', '-D', BRANCH], repo);
   });
@@ -175,7 +175,7 @@ describe('a phase that worked in the main checkout', () => {
     assert.deepEqual(report.branches.drop.map((entry) => entry.branch), [HAND]);
     assert.deepEqual(report.trees.switchMain && [report.trees.switchMain.from, report.trees.switchMain.to], [HAND, 'main']);
     assert.deepEqual(report.tasks.map((task) => task.taskId), ['T2']);
-    assert.match(checkpoint.format(report), /main checkout {2}DESKTOP-18833 -> main/);
+    assert.match(checkpoint.format(report), /main checkout {2}DESKTOP-4640 -> main/);
 
     const outcome = await checkpoint.apply({ issue: ISSUE, plan: report, repoRoot: repo, home });
     assert.equal(outcome.ok, true, outcome.error);
@@ -203,7 +203,7 @@ describe('a phase that worked in the main checkout', () => {
 // How exec starts since 0.10.3: the issue's tree first, then the checkpoint.
 describe('a phase that worked in the issue\'s tree', () => {
   let tree;
-  const SLICE = `DESKTOP-${ISSUE}/2-image-check-by-id`;
+  const SLICE = `DESKTOP-${ISSUE}/2-made-in-the-phase`;
 
   beforeEach(async () => {
     tree = join(dirname(repo), `${basename(repo)}-trees`, `DESKTOP-${ISSUE}`);
@@ -240,7 +240,7 @@ describe('a phase that worked in the issue\'s tree', () => {
 
     const listed = await git(['worktree', 'list', '--porcelain'], repo);
     assert.match(listed, new RegExp(`branch refs/heads/${BRANCH}`));
-    assert.doesNotMatch(listed, /2-image-check-by-id/);
+    assert.doesNotMatch(listed, /2-made-in-the-phase/);
     await assert.rejects(head(`refs/heads/${SLICE}`));
   });
 

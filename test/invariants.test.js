@@ -213,8 +213,8 @@ describe('the hook table has one owner', () => {
 
 // The other half of the same failure, and the half that actually happened.
 //
-// On DESKTOP-18832 a session finished a plan review and told the user to run
-// `/pd:implement 18832`. There is no such skill. It was not invented from
+// Once a session finished a plan review and told the user to run
+// `/pd:implement <n>`. There is no such skill. It was not invented from
 // nothing: every skill in the chain ended on a `pdkit state --to` call and named
 // nothing after it, while what the machine printed was `next: implemented` — a
 // STATE. Seven of the eight states in the chain are spelled like the command
@@ -298,8 +298,8 @@ describe('the handoff between skills', () => {
   test('every plugin file an agent or skill names is reached from the plugin root', async () => {
     // Agents and skills run in the podman-desktop checkout, not in this one, so
     // a bare `knowledge/maintainer-rules.md` resolves against the wrong tree.
-    // On DESKTOP-19818 the implementer looked for it there, found nothing, and
-    // wrote two tasks without the maintainer's rules. Open Code has no
+    // Once the implementer looked for it there, found nothing, and wrote
+    // two tasks without the maintainer's rules. Open Code has no
     // variable for the plugin's directory. A prompt names it the way Claude
     // Code expanded it, ${CLAUDE_PLUGIN_ROOT}, which is now the plugin's own
     // placeholder (ROOT_TOKEN), and the registrars put the absolute root in
@@ -951,6 +951,129 @@ describe('the documents name no real branch or tree', () => {
     for (const line of ['…/pd-worktrees/DESKTOP-12345 on DESKTOP-12345/1-short-description', 'repro-DESKTOP-12345', 'DESKTOP-123456', 'DESKTOP-<n>/<slug>', 'verify-DESKTOP-<n>']) {
       assert.deepEqual(realNames(line), [], line);
     }
+  });
+});
+
+// The code and what tests it go to everybody as well: lib/, opencode/, bin/
+// and defaults/ are the package, and scripts/ and test/ are in every clone —
+// AGENTS.md counts test fixtures as published. Comments had told the incident
+// behind a fix by the issue's tree or branch, "on DESKTOP-<n>", and fixtures
+// had kept real branches whole, slug and all: 165 names in 65 files, and
+// twelve test files that made them from a constant holding the issue's number.
+// A comment states the situation and the rule it led to; a fixture takes a
+// number that is made up.
+//
+// Not the documents' two placeholders: a test needs issues of its own, often
+// several in one home, and the suite gives them some eighty made-up numbers. A
+// list of them would want a line for each new test, and a line added to make a
+// test pass is how a real number gets in. What tells the two apart is the
+// length. Every issue a live run has touched had five digits; a made-up number
+// has fewer — `4242`, `7101` — or counts up from 1: `12345`, and `123456` for a
+// second issue whose name begins with the first's, as in the documents. So a
+// number of five digits or more is taken for a real issue's unless it counts up
+// from 1.
+//
+// Read: `DESKTOP-` and digits anywhere in a line, the number whole; and
+// `DESKTOP-${NAME}` where the same file declares `const NAME = <digits>`, the
+// constant held to the same rule. Not caught: a name made from a number
+// declared any other way — a function's argument, a record's field; a real
+// slug or login, which no pattern tells from a made-up one; and the tree of an
+// issue numbered below 10000, which no live run has touched — one picked up
+// would pass.
+describe('the code and its tests name no real branch or tree', () => {
+  /** The directories read: the package's code and defaults, and what tests and checks it. */
+  const DIRS = ['bin', 'defaults', 'lib', 'opencode', 'scripts', 'test'];
+
+  /**
+   * Whether the number in a branch's or a tree's name is made up: fewer than
+   * five digits, or digits counting up from 1, as `12345` and `123456` do.
+   *
+   * @param {string} digits
+   * @returns {boolean}
+   */
+  function madeUp(digits) {
+    return digits.length < 5 || '1234567890'.startsWith(digits);
+  }
+
+  /**
+   * Each `DESKTOP-<digits>` in a line whose number is not made up. The number
+   * is read whole, so one that begins with a placeholder's is another.
+   *
+   * @param {string} line
+   * @returns {string[]}
+   */
+  function realNames(line) {
+    return [...line.matchAll(/DESKTOP-(\d+)/g)].filter(([, digits]) => !madeUp(digits)).map(([name]) => name);
+  }
+
+  /**
+   * Each constant a file makes a name from, `DESKTOP-${NAME}`, whose number
+   * is not made up: `const NAME = <digits>` anywhere in the same file.
+   *
+   * @param {string} text   the whole file
+   * @returns {Array<{line: number, constant: string}>}
+   */
+  function realConstants(text) {
+    const named = new Set([...text.matchAll(/DESKTOP-\$\{\s*([A-Za-z_$][\w$]*)/g)].map(([, name]) => name));
+    const found = [];
+    text.split('\n').forEach((line, index) => {
+      for (const [, name, digits] of line.matchAll(/(?:\b(?:const|let|var)\s+|,\s*)([A-Za-z_$][\w$]*)\s*=\s*(\d+)(?=\s*(?:[;,)]|$))/g)) {
+        if (named.has(name) && !madeUp(digits)) found.push({ line: index + 1, constant: `${name} = ${digits}` });
+      }
+    });
+    return found;
+  }
+
+  test('lib/, opencode/, bin/, defaults/, scripts/ and test/ give a branch or a tree a made-up number', async () => {
+    const files = [];
+    for (const dir of DIRS) {
+      for (const entry of await readdir(join(ROOT, dir), { recursive: true, withFileTypes: true })) {
+        if (entry.isFile() && !entry.name.startsWith('.')) files.push(join(entry.parentPath, entry.name).slice(ROOT.length).split(sep).join('/'));
+      }
+    }
+    files.sort();
+    // Nothing read would pass as nothing found.
+    for (const dir of DIRS) assert.ok(files.some((file) => file.startsWith(`${dir}/`)), `nothing read under ${dir}/`);
+
+    const problems = [];
+    for (const file of files) {
+      const text = await readFile(join(ROOT, file), 'utf8');
+      text.split('\n').forEach((line, index) => {
+        for (const name of realNames(line)) problems.push(`${file}:${index + 1}: ${name}`);
+      });
+      for (const { line, constant } of realConstants(text)) problems.push(`${file}:${line}: ${constant}, which a DESKTOP- name is made from`);
+    }
+
+    assert.deepEqual(
+      problems,
+      [],
+      'these give a branch or a tree the number of a real issue; a test takes a number of four digits or fewer, ' +
+        `or one counting up from 1, and a comment states the situation without it:\n  ${problems.join('\n  ')}`,
+    );
+  });
+
+  // The forms a name takes, so a check that stops reading one fails here, and
+  // the number read whole. The lines are put together from their numbers
+  // rather than written out: this file is one of those the check reads.
+  test('a name is read whole, and its number decides', () => {
+    for (const line of [`in …/pd-worktrees/DESKTOP-${17001}`, `on DESKTOP-${17002}/1-slug`, `in repro-DESKTOP-${17003}`, `is not DESKTOP-${17004}'s`, `DESKTOP-${1234568}`, `DESKTOP-${23456}`]) {
+      assert.equal(realNames(line).length, 1, line);
+    }
+    for (const line of ['…/pd-worktrees/DESKTOP-12345 on DESKTOP-12345/1-short-description', 'DESKTOP-123456', 'DESKTOP-1234567', 'repro-DESKTOP-4242', 'DESKTOP-1/x', 'DESKTOP-<n>/<slug>']) {
+      assert.deepEqual(realNames(line), [], line);
+    }
+  });
+
+  test('a constant a name is made from is held to the same rule', () => {
+    const file = (value, use = `\`DESKTOP-\${ISSUE}/1-slug\``) => [`const ISSUE = ${value};`, `await git(['branch', ${use}]);`].join('\n');
+
+    assert.deepEqual(realConstants(file(17001)), [{ line: 1, constant: 'ISSUE = 17001' }]);
+    assert.deepEqual(realConstants(file(17001, `\`DESKTOP-\${ISSUE + 1}\``)), [{ line: 1, constant: 'ISSUE = 17001' }]);
+    // A number of four digits or fewer, a placeholder, or a constant no name is
+    // made from.
+    assert.deepEqual(realConstants(file(4242)), []);
+    assert.deepEqual(realConstants(file(12345)), []);
+    assert.deepEqual(realConstants(file(17001, `\`pr-\${ISSUE}\``)), []);
   });
 });
 

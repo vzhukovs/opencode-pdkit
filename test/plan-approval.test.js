@@ -37,7 +37,7 @@ import { approvablePlan } from './helpers/approvable-plan.js';
 
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
-const ISSUE = 17101;
+const ISSUE = 4810;
 
 let home;
 const homes = [];
@@ -84,7 +84,7 @@ describe('the move to plan-approved', () => {
     const moved = await transition(ISSUE, 'plan-approved', { home });
 
     assert.equal(moved.ok, false);
-    assert.match(moved.error, /^issue 17101: the plan fails its mechanical checks, so it cannot be approved:/);
+    assert.match(moved.error, /^issue 4810: the plan fails its mechanical checks, so it cannot be approved:/);
     assert.match(moved.error, /plan: there is no plan at .*plan\.md/);
     assert.equal((await read(ISSUE, { home })).state, 'planned');
   });
@@ -97,7 +97,7 @@ describe('the move to plan-approved', () => {
 
     assert.equal(moved.ok, false);
     assert.match(moved.error, /done-when: T1 has no executable "Done when": "the registry works"/);
-    assert.match(moved.error, /Run: pdkit plan check 17101\./);
+    assert.match(moved.error, /Run: pdkit plan check 4810\./);
   });
 
   test('is refused while the requirement set is open', async () => {
@@ -107,7 +107,7 @@ describe('the move to plan-approved', () => {
 
     assert.equal(moved.ok, false);
     assert.match(moved.error, /the requirement set is not frozen/);
-    assert.match(moved.error, /Run: pdkit ids freeze 17101, then this move again\./);
+    assert.match(moved.error, /Run: pdkit ids freeze 4810, then this move again\./);
   });
 
   test('goes through on a plan that passes, over a frozen set', async () => {

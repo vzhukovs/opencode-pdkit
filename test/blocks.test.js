@@ -37,7 +37,7 @@ import { transition } from '../lib/state.js';
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
 
-const ISSUE = 18833;
+const ISSUE = 4640;
 
 let home;
 const homes = [];
@@ -104,8 +104,8 @@ describe('where a block is said', () => {
     const out = await pdkit('next', String(ISSUE));
 
     assert.match(out.stdout, /^waiting on #18950 — the checker API\n/);
-    assert.match(out.stdout, /pdkit issue unblock 18833 --by 18950, then \/pd:resume 18833/);
-    assert.match(out.stdout, /\/pd:plan 18833/, 'the step still prints: what does not depend on the blocker can move');
+    assert.match(out.stdout, /pdkit issue unblock 4640 --by 18950, then \/pd:resume 4640/);
+    assert.match(out.stdout, /\/pd:plan 4640/, 'the step still prints: what does not depend on the blocker can move');
   });
 
   test('state carries it, and unblock takes it away', async () => {
@@ -129,7 +129,7 @@ describe('draft-blocker', () => {
     const out = await pdkit(
       'issue', 'draft-blocker', String(ISSUE),
       '--what', 'resolve images by engine and id for the checker API',
-      '--pr', '19375', '--raised-by', 'a-maintainer', '--prior', 'DESKTOP-18833/2-image-check-by-id',
+      '--pr', '19375', '--raised-by', 'a-maintainer', '--prior', 'DESKTOP-4640/2-prior-work',
     );
 
     assert.equal(out.code, 0, out.stderr);
@@ -137,10 +137,10 @@ describe('draft-blocker', () => {
     // The path is printed as the platform writes it: backslashes on Windows.
     assert.match(path, /blockers[\\/]resolve-images-by-engine-and-id.*\.md$/);
     const draft = await readFile(path, 'utf8');
-    assert.match(draft, /^# BLOCKER DRAFT: DESKTOP-18833 waits on this/m);
-    assert.match(draft, /- Prior work: DESKTOP-18833\/2-image-check-by-id/);
+    assert.match(draft, /^# BLOCKER DRAFT: DESKTOP-4640 waits on this/m);
+    assert.match(draft, /- Prior work: DESKTOP-4640\/2-prior-work/);
     assert.match(draft, /#19375 depends on this and will be rebased once it merges/);
-    assert.match(out.stdout, /pdkit issue block 18833 --by <the number it got>/);
+    assert.match(out.stdout, /pdkit issue block 4640 --by <the number it got>/);
   });
 
   test('what it carries is required', async () => {

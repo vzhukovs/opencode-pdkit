@@ -185,7 +185,7 @@ describe('validateSections', () => {
   });
 
   test('a heading whose text varies per issue still matches', async () => {
-    const result = await validateSections('plan', '# PLAN: DESKTOP-18248\n');
+    const result = await validateSections('plan', '# PLAN: DESKTOP-4610\n');
 
     assert.ok(!result.missing.includes('PLAN: DESKTOP-{{issue}}'));
   });
@@ -222,7 +222,7 @@ describe('validateSections', () => {
 // `{{reviewedBy}}` reaches an upstream reviewer.
 // The question a caller that allocates an identifier has to ask before it
 // allocates. `pdkit amendment new` with no --values took A1 from the counter
-// and then threw, so DESKTOP-18832's ledger begins at A2 with no A1 to find.
+// and then threw, so one issue's ledger began at A2 with no A1 to find.
 describe('missing', () => {
   test('names the placeholders a render would throw on', async () => {
     const absent = await missing('planAmendment', { issue: 1, index: 2 });

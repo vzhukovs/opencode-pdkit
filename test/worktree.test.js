@@ -83,39 +83,39 @@ describe('create', () => {
 
   // The tree the work actually happens in is the one that needs a branch, and
   // finding that out at preflight costs an amend: by then there are commits on a
-  // detached HEAD and the gate is the next step. Found on DESKTOP-18778 that way.
+  // detached HEAD and the gate is the next step. Found on a live run that way.
   test('starts on the branch it is given, and says so in the journal', async () => {
     const result = await create({
       repoRoot: repo,
       name: 'wt-on-branch',
-      branch: 'DESKTOP-18778/wrap-long-details-values',
-      issue: 18778,
+      branch: 'DESKTOP-4680/short-description',
+      issue: 4680,
       config: config(),
       home,
     });
 
     assert.equal(result.ok, true);
 
-    assert.equal(await git(['rev-parse', '--abbrev-ref', 'HEAD'], result.path), 'DESKTOP-18778/wrap-long-details-values');
+    assert.equal(await git(['rev-parse', '--abbrev-ref', 'HEAD'], result.path), 'DESKTOP-4680/short-description');
 
-    const [entry] = (await readJournal({ issue: 18778 }, { home })).filter((line) => line.event === 'worktree-create');
-    assert.match(entry.detail, /on DESKTOP-18778\/wrap-long-details-values/);
+    const [entry] = (await readJournal({ issue: 4680 }, { home })).filter((line) => line.event === 'worktree-create');
+    assert.match(entry.detail, /on DESKTOP-4680\/short-description/);
   });
 
   // Asked for a branch that is already there, check it out. `-b` creates, and
   // creating one twice is a fatal from git — which is what somebody rebasing
-  // work already under review got on DESKTOP-18832, having named the only
-  // branch the issue had.
+  // work already under review once got, having named the only branch the issue
+  // had.
   test('a branch that already exists is checked out, not created again', async () => {
-    await git(['branch', 'DESKTOP-18781/already-here', 'main'], repo);
+    await git(['branch', 'DESKTOP-4681/already-here', 'main'], repo);
 
-    const result = await create({ repoRoot: repo, name: 'wt-existing', branch: 'DESKTOP-18781/already-here', issue: 18781, config: config(), home });
+    const result = await create({ repoRoot: repo, name: 'wt-existing', branch: 'DESKTOP-4681/already-here', issue: 4681, config: config(), home });
 
     assert.equal(result.ok, true, result.error);
-    assert.equal(await git(['rev-parse', '--abbrev-ref', 'HEAD'], result.path), 'DESKTOP-18781/already-here');
+    assert.equal(await git(['rev-parse', '--abbrev-ref', 'HEAD'], result.path), 'DESKTOP-4681/already-here');
 
-    const [entry] = (await readJournal({ issue: 18781 }, { home })).filter((line) => line.event === 'worktree-create');
-    assert.match(entry.detail, /on DESKTOP-18781\/already-here \(existing\)/, 'the journal says it was adopted, not cut');
+    const [entry] = (await readJournal({ issue: 4681 }, { home })).filter((line) => line.event === 'worktree-create');
+    assert.match(entry.detail, /on DESKTOP-4681\/already-here \(existing\)/, 'the journal says it was adopted, not cut');
   });
 
   // Detached stays available: looking around before naming the work is a
@@ -233,8 +233,8 @@ describe('remove', () => {
 
   // The other half of "landed", and the only one that works upstream: a
   // squash-merged branch is never an ancestor of the base, so ancestry can
-  // never say yes about one. On DESKTOP-18832 `close --finish` reported one
-  // merged pull request and then kept the worktree it had just finished with.
+  // never say yes about one. Once `close --finish` reported one merged pull
+  // request and then kept the worktree it had just finished with.
   test('a branch whose pull request landed is removable without --force', async () => {
     await create({ repoRoot: repo, name: 'wt-landed', branch: 'DESKTOP-2/shipped', config: config(), home });
     await writeFiles(join(trees, 'wt-landed'), { 'packages/ui/src/shipped.ts': 'export const shipped = true;\n' });
@@ -268,10 +268,10 @@ describe('remove', () => {
     assert.equal(result.ok, true);
   });
 
-  // DESKTOP-17221, and the reason this needs an injected git: the failure does
-  // not reproduce on demand. `git worktree remove` failed with "failed to
-  // delete '<path>': Directory not empty" after it had already deleted
-  // .git/worktrees/DESKTOP-17221 — git removes the administrative directory
+  // Seen once on a live run, and the reason this needs an injected git: the
+  // failure does not reproduce on demand. `git worktree remove` failed with
+  // "failed to delete '<path>': Directory not empty" after it had already
+  // deleted .git/worktrees/<name> — git removes the administrative directory
   // first — so 1.1 GB sat on disk, unregistered, invisible to `worktree list`
   // and therefore to the next `close`, while the command reported it as kept.
   // A second `rm -rf` by hand worked immediately; nothing explained the first.

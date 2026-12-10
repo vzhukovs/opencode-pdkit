@@ -240,7 +240,7 @@ describe('spending', () => {
   // One reading, two writes, neither twice. The pair `git push` then
   // `gh pr create` is what `/pd:pr` has always documented, and until the uses
   // were separated the first spent the token and the second was refused by it —
-  // discovered on DESKTOP-18832, after the push had already made the branch
+  // discovered on a live run, after the push had already made the branch
   // public.
   test('a push token also covers the pull request that publishes the branch', async () => {
     await readyIssue(1060);

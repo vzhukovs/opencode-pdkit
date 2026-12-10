@@ -85,8 +85,8 @@ describe('what a reset finds before it touches anything', () => {
   });
 
   test('the artefacts, tokens, pointers and pull requests are all listed', async () => {
-    await furnish(18548);
-    const facts = await collect({ issue: 18548, home });
+    await furnish(4670);
+    const facts = await collect({ issue: 4670, home });
 
     assert.equal(facts.state, 'preflight-green');
     assert.equal(facts.route, 'quickfix');
@@ -98,37 +98,37 @@ describe('what a reset finds before it touches anything', () => {
       facts.artefacts.sort(),
       ['plan.md', 'preflight.json', 'receipts/ (1)', 'research.md', 'prs.json', 'state.json'].sort(),
     );
-    assert.deepEqual(facts.tokens, ['push:DESKTOP-18548/fix']);
+    assert.deepEqual(facts.tokens, ['push:DESKTOP-4670/fix']);
     assert.deepEqual(
       facts.active.map((pointer) => pointer.taskId),
       ['T1'],
     );
-    assert.deepEqual(facts.openPullRequests, [19548]);
+    assert.deepEqual(facts.openPullRequests, [5670]);
   });
 
   test('the dry run says the open pull request is not closed by this', async () => {
-    await furnish(18548);
-    const text = format(await collect({ issue: 18548, home }));
+    await furnish(4670);
+    const text = format(await collect({ issue: 4670, home }));
 
-    assert.match(text, /#19548 — OPEN UPSTREAM/);
+    assert.match(text, /#5670 — OPEN UPSTREAM/);
     assert.match(text, /does not close them/);
   });
 });
 
 describe('what a reset removes', () => {
   test('the record is gone, so the machine reads the issue as new again', async () => {
-    await furnish(18548);
-    await apply({ issue: 18548, home });
+    await furnish(4670);
+    await apply({ issue: 4670, home });
 
-    const record = await readState(18548, { home });
+    const record = await readState(4670, { home });
     assert.equal(record.state, 'new');
     assert.equal(record.createdAt, null);
     assert.deepEqual(record.history, []);
   });
 
   test('the artefacts are archived outside issues/, and can be moved back', async () => {
-    await furnish(18548);
-    const outcome = await apply({ issue: 18548, home });
+    await furnish(4670);
+    const outcome = await apply({ issue: 4670, home });
 
     assert.equal(outcome.removed, true);
     assert.ok(outcome.archived, 'an archive path is reported');
@@ -137,13 +137,13 @@ describe('what a reset removes', () => {
     // Inside issues/ it would be found by the two commands that resolve an
     // issue by calling Number.parseInt on a directory name.
     assert.deepEqual(await readdir(paths(home).issues), []);
-    assert.equal(await readFile(join(outcome.archived, 'plan.md'), 'utf8'), 'plan for 18548\n');
+    assert.equal(await readFile(join(outcome.archived, 'plan.md'), 'utf8'), 'plan for 4670\n');
     assert.equal(await readFile(join(outcome.archived, 'receipts', 'T1.md'), 'utf8'), 'captured\n');
   });
 
   test('--purge leaves no archive', async () => {
-    await furnish(18548);
-    const outcome = await apply({ issue: 18548, home, purge: true });
+    await furnish(4670);
+    const outcome = await apply({ issue: 4670, home, purge: true });
 
     assert.equal(outcome.archived, null);
     assert.equal(outcome.purged, true);
@@ -151,33 +151,33 @@ describe('what a reset removes', () => {
   });
 
   test('two resets of the same issue do not land on one another', async () => {
-    await furnish(18548);
-    const first = await apply({ issue: 18548, home });
+    await furnish(4670);
+    const first = await apply({ issue: 4670, home });
 
-    await furnish(18548);
-    const second = await apply({ issue: 18548, home });
+    await furnish(4670);
+    const second = await apply({ issue: 4670, home });
 
     assert.notEqual(first.archived, second.archived);
-    assert.equal(await readFile(join(first.archived, 'plan.md'), 'utf8'), 'plan for 18548\n');
-    assert.equal((await readdir(join(paths(home).archive, '18548'))).length, 2);
+    assert.equal(await readFile(join(first.archived, 'plan.md'), 'utf8'), 'plan for 4670\n');
+    assert.equal((await readdir(join(paths(home).archive, '4670'))).length, 2);
   });
 
   test('the consent token goes, so it cannot outlive the record that justified it', async () => {
-    await furnish(18548);
-    assert.equal((await gate.verify({ branch: 'DESKTOP-18548/fix', home })).valid, true);
+    await furnish(4670);
+    assert.equal((await gate.verify({ branch: 'DESKTOP-4670/fix', home })).valid, true);
 
-    await apply({ issue: 18548, home });
+    await apply({ issue: 4670, home });
 
-    assert.equal((await gate.verify({ branch: 'DESKTOP-18548/fix', home })).valid, false);
-    assert.deepEqual(await gate.issuedFor(18548, { home }), []);
+    assert.equal((await gate.verify({ branch: 'DESKTOP-4670/fix', home })).valid, false);
+    assert.deepEqual(await gate.issuedFor(4670, { home }), []);
   });
 
   test('the active pointer goes, so no hook is left holding a task whose file is gone', async () => {
-    await furnish(18548);
-    const worktree = join(home, 'trees', '18548');
+    await furnish(4670);
+    const worktree = join(home, 'trees', '4670');
     assert.ok(await active.current({ worktree, home }));
 
-    await apply({ issue: 18548, home });
+    await apply({ issue: 4670, home });
 
     assert.equal(await active.current({ worktree, home }), null);
   });
@@ -185,26 +185,26 @@ describe('what a reset removes', () => {
 
 describe('what a reset must not touch', () => {
   test('the neighboring issue keeps its record, its artefacts and its token', async () => {
-    await furnish(18548);
-    await furnish(18549);
+    await furnish(4670);
+    await furnish(4671);
 
-    await apply({ issue: 18548, home, purge: true });
+    await apply({ issue: 4670, home, purge: true });
 
-    const neighbor = await readState(18549, { home });
+    const neighbor = await readState(4671, { home });
     assert.equal(neighbor.state, 'preflight-green');
-    assert.equal(await readFile(join(issueDir(home, 18549), 'plan.md'), 'utf8'), 'plan for 18549\n');
-    assert.equal((await gate.verify({ branch: 'DESKTOP-18549/fix', home })).valid, true);
-    assert.ok(await active.current({ worktree: join(home, 'trees', '18549'), home }));
+    assert.equal(await readFile(join(issueDir(home, 4671), 'plan.md'), 'utf8'), 'plan for 4671\n');
+    assert.equal((await gate.verify({ branch: 'DESKTOP-4671/fix', home })).valid, true);
+    assert.ok(await active.current({ worktree: join(home, 'trees', '4671'), home }));
   });
 
   test('the journal keeps every entry, and gains one saying what happened', async () => {
-    await furnish(18548);
-    const before = await readJournal({ issue: 18548 }, { home });
+    await furnish(4670);
+    const before = await readJournal({ issue: 4670 }, { home });
     assert.ok(before.length > 0);
 
-    await apply({ issue: 18548, home });
+    await apply({ issue: 4670, home });
 
-    const after = await readJournal({ issue: 18548 }, { home });
+    const after = await readJournal({ issue: 4670 }, { home });
     // Every earlier entry survives; `task-stop` and the reset are what is new.
     for (const entry of before) {
       assert.ok(
@@ -216,17 +216,17 @@ describe('what a reset must not touch', () => {
     const written = after.filter((entry) => entry.event === EVENT);
     assert.equal(written.length, 1);
     assert.match(written[0].detail, /was preflight-green \(quickfix\)/);
-    assert.match(written[0].detail, /#19548 left open upstream/);
+    assert.match(written[0].detail, /#5670 left open upstream/);
     assert.match(written[0].detail, /record archived to /);
   });
 
   test('a deferral survives, because a promise to a reviewer is not ours to withdraw', async () => {
-    await furnish(18548);
-    await defer({ issue: 18548, id: 'D1', what: 'truncate long commands', pr: 19548, raisedBy: 'someone', home });
+    await furnish(4670);
+    await defer({ issue: 4670, id: 'D1', what: 'truncate long commands', pr: 5670, raisedBy: 'someone', home });
 
-    await apply({ issue: 18548, home, purge: true });
+    await apply({ issue: 4670, home, purge: true });
 
-    const still = await openDeferrals({ issue: 18548, home });
+    const still = await openDeferrals({ issue: 4670, home });
     assert.equal(still.length, 1);
     assert.equal(still[0].id, 'D1');
   });
@@ -235,30 +235,30 @@ describe('what a reset must not touch', () => {
 describe('the journal is read differently after a reset', () => {
   test('a task numbered T1 again is not born blocked by the old T1', async () => {
     const config = { exec: { max_attempts: 3 } };
-    await furnish(18548);
+    await furnish(4670);
 
     for (let n = 0; n < 3; n += 1) {
-      await appendJournal({ issue: 18548, event: 'task-attempt', detail: `T1 failed (${n})` }, { home });
+      await appendJournal({ issue: 4670, event: 'task-attempt', detail: `T1 failed (${n})` }, { home });
     }
-    const before = await attemptStatus({ issue: 18548, taskId: 'T1', config, home });
+    const before = await attemptStatus({ issue: 4670, taskId: 'T1', config, home });
     assert.equal(before.blocked, true);
 
-    await apply({ issue: 18548, home, purge: true });
+    await apply({ issue: 4670, home, purge: true });
 
-    const after = await attemptStatus({ issue: 18548, taskId: 'T1', config, home });
+    const after = await attemptStatus({ issue: 4670, taskId: 'T1', config, home });
     assert.equal(after.attempts, 0);
     assert.equal(after.blocked, false);
   });
 
   test('failures after the reset still count', async () => {
     const config = { exec: { max_attempts: 3 } };
-    await furnish(18548);
-    await appendJournal({ issue: 18548, event: 'task-attempt', detail: 'T1 failed (old)' }, { home });
+    await furnish(4670);
+    await appendJournal({ issue: 4670, event: 'task-attempt', detail: 'T1 failed (old)' }, { home });
 
-    await apply({ issue: 18548, home, purge: true });
-    await appendJournal({ issue: 18548, event: 'task-attempt', detail: 'T1 failed (new)' }, { home });
+    await apply({ issue: 4670, home, purge: true });
+    await appendJournal({ issue: 4670, event: 'task-attempt', detail: 'T1 failed (new)' }, { home });
 
-    const status = await attemptStatus({ issue: 18548, taskId: 'T1', config, home });
+    const status = await attemptStatus({ issue: 4670, taskId: 'T1', config, home });
     assert.equal(status.attempts, 1);
     assert.deepEqual(status.details, ['T1 failed (new)']);
   });
