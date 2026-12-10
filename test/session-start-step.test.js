@@ -550,13 +550,33 @@ const CASES = [
       return FIX;
     },
   },
-  // Triage again after a rework, a diagnosis before a bug's plan, and the quickfix route.
+  // Triage again after a rework or an escalation, a diagnosis before a bug's
+  // plan, and the quickfix route.
   {
     name: 'a rework triage has not read: /pd:triage',
     rule: new RegExp(`^/pd:triage ${ISSUE} — the review rejected the approach`),
     seed: async (home) => {
       await adopted(home, 'pr-open');
       assert.equal((await transition(ISSUE, 'triaged', { home, reason: 'rework: the approach was refused' })).ok, true);
+      return FIX;
+    },
+  },
+  {
+    name: 'an escalation triage has not run after: /pd:triage, for the requirements',
+    rule: new RegExp(`^/pd:triage ${ISSUE} — the quickfix was escalated: the requirements are derived from the issue, .*their R-IDs allocated, and the route chosen again$`),
+    seed: async (home) => {
+      await adopted(home, 'quickfix', 'quickfix');
+      assert.equal((await transition(ISSUE, 'triaged', { home, reason: 'escalated from quickfix' })).ok, true);
+      return FIX;
+    },
+  },
+  {
+    name: 'an escalation, then triage again with its route: /pd:plan',
+    rule: new RegExp(`^/pd:plan ${ISSUE}$`),
+    seed: async (home) => {
+      await adopted(home, 'quickfix', 'quickfix');
+      assert.equal((await transition(ISSUE, 'triaged', { home, reason: 'escalated from quickfix' })).ok, true);
+      assert.equal((await transition(ISSUE, 'triaged', { home, route: 'standard', reason: 'the requirements from the issue; Q1 decided' })).ok, true);
       return FIX;
     },
   },

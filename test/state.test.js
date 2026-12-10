@@ -1205,12 +1205,88 @@ describe('after a rework, triage runs again', () => {
     assert.deepEqual(movesFrom('triaged'), ['quickfix', 'planned', 'answered', 'abandoned']);
     assert.deepEqual(movesFrom('pr-open'), TRANSITIONS['pr-open']);
   });
+});
 
-  // An escalated quickfix is back on triaged with no route too, and it goes on
-  // to planning as before: what it lacks is R-IDs, not a reading of a review.
-  test('an escalated quickfix still goes to planning', () => {
-    const record = { issue: 515, state: 'triaged', route: null, history: [{ at: '', from: 'quickfix', to: 'triaged', reason: 'escalated' }] };
-    assert.equal(nextSkill(/** @type {any} */ (record)), 'plan');
+// An escalated quickfix is back on triaged with its route cleared, as a
+// reworked issue is, and what it lacks is its requirements: the quickfix route
+// allocates no R-IDs, and only triage allocates them. `pdkit next` named
+// /pd:plan all the same, and a plan begun there had no requirement set to
+// freeze, so it could not reach its approval.
+describe('after an escalation, triage runs again', () => {
+  /** A quickfix, escalated: back on `triaged`, the route cleared. */
+  async function escalated(issue) {
+    assert.equal((await transition(issue, 'triaged', { home, route: 'quickfix', reason: 'a one-line fix' })).ok, true);
+    assert.equal((await transition(issue, 'quickfix', { home })).ok, true);
+    assert.equal((await transition(issue, 'triaged', { home, reason: 'escalated from quickfix' })).ok, true);
+    return read(issue, { home });
+  }
+
+  test('pdkit next names /pd:triage, and says what triage does there', async () => {
+    const record = await escalated(541);
+
+    assert.equal(record.route, null);
+    assert.equal(nextSkill(record), 'triage');
+    assert.equal(
+      nextStep(record),
+      '/pd:triage 541 — the quickfix was escalated: the requirements are derived from the issue, ' +
+        'with the code written as evidence rather than the answer, their R-IDs allocated, and the route chosen again',
+    );
+  });
+
+  // A bug is diagnosed on a route that plans, and the route is triage's to
+  // choose again: with none recorded, the diagnosis would run on a guess.
+  test('a bug due its diagnosis goes to triage first', async () => {
+    const record = await escalated(542);
+    assert.equal(nextSkill(record, { diagnosis: { due: true, outcome: null } }), 'triage');
+  });
+
+  // The order /pd:triage records in: the R-IDs, then the move that records
+  // the route. The record an escalation leaves takes both.
+  test('triage allocates R-IDs on the record the escalation left, its move records the route, and planning is next', async () => {
+    await escalated(543);
+
+    assert.equal((await allocateRequirement(543, { home })).value, 1);
+    assert.equal((await allocateRequirement(543, { home })).value, 2);
+    assert.match(nextStep(await read(543, { home })), /^\/pd:triage 543 — the quickfix was escalated/, 'triage has not recorded its route yet');
+
+    const again = await transition(543, 'triaged', { home, route: 'standard', reason: 'the requirements from the issue, the fix as evidence; Q1 decided' });
+    assert.equal(again.ok, true, again.error);
+
+    const record = await read(543, { home });
+    assert.equal(record.route, 'standard');
+    assert.deepEqual(record.requirements.ids, ['R1', 'R2']);
+    assert.equal(nextSkill(record), 'plan');
+    assert.equal(nextStep(record), '/pd:plan 543');
+  });
+
+  test('the move asks for the route and the reason, as after a rework', async () => {
+    await escalated(544);
+
+    assert.match((await transition(544, 'triaged', { home, reason: 'decided' })).error, /--route <route> is required/);
+    assert.match((await transition(544, 'triaged', { home, route: 'standard' })).error, /--reason is required/);
+    assert.equal((await read(544, { home })).route, null, 'a refused move changes nothing');
+  });
+
+  // The route is the person's answer, and once recorded it decides what comes
+  // next: kept, there is nothing to allocate.
+  test('triage may keep the quickfix route: no R-IDs, and /pd:quickfix is next', async () => {
+    await escalated(545);
+
+    assert.equal((await transition(545, 'triaged', { home, route: 'quickfix', reason: 'it fits the route after all; Q1 decided' })).ok, true);
+    assert.equal(nextSkill(await read(545, { home })), 'quickfix');
+    assert.equal((await allocateRequirement(545, { home })).ok, false);
+  });
+
+  // Each move back names what triage does after it: the rework's line speaks
+  // of the rejected approach, and the escalation's of the requirements.
+  test('a rework keeps its own line', () => {
+    /** @param {string} from */
+    const back = (from) => /** @type {any} */ ({ issue: 546, state: 'triaged', route: null, history: [{ at: '', from, to: 'triaged', reason: 'back' }] });
+
+    for (const from of ['pr-open', 'review-in-progress']) {
+      assert.match(nextStep(back(from)), /^\/pd:triage 546 — the review rejected the approach: what it objected to becomes a \[review\] requirement/, from);
+    }
+    assert.match(nextStep(back('quickfix')), /^\/pd:triage 546 — the quickfix was escalated: /);
   });
 });
 

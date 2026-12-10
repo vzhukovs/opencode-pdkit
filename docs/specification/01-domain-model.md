@@ -222,10 +222,20 @@ is no edge, or the step `pdkit next` names.
 The route is chosen again by triage, and so `pdkit next` sends a reworked issue
 to `/pd:triage`, not to `/pd:plan`: the objection is usually a requirement
 nobody wrote down, and triage is what writes requirements — this one tagged
-`[review]` — and asks the person for the route. Its move is then from
-`triaged` to itself: the one edge from a state to the same state, accepted only
-on a record a rework or an escalation left without a route, and the move that
-records the route chosen again. No summary offers it as a move to make.
+`[review]` — and asks the person for the route. An escalated quickfix goes
+there too, for the same reason: the quickfix route allocates no R-IDs, and
+triage alone allocates them, deriving the requirements from the issue with the
+code already written as evidence rather than the answer. `pdkit next` used to
+name `/pd:plan` after an escalation, and a plan begun there had no requirement
+set to freeze, so it could not reach its approval.
+
+Triage's move is then from `triaged` to itself: the one edge from a state to
+the same state, accepted only on a record with no route — the one a rework or
+an escalation leaves — and the move that records the route chosen again. Until
+it is made, `pdkit next` names `/pd:triage`, with a line for the move that
+brought the issue back: the rejected approach after a rework, the requirements
+and their R-IDs after an escalation. No summary offers the edge as a move to
+make.
 
 ## The `re-cut` edge
 
@@ -306,7 +316,11 @@ So `lib/state.js` carries `ADVANCES`, a state → skill table, and `nextStep()`
 resolves it against the record — against the record rather than the state,
 because one answer depends on the route: a `triaged` issue on the quickfix route
 goes to `/pd:quickfix`, and sending it to `/pd:plan` is what `escalate` exists to
-undo. Three places print it: the transition, the record, and the summary the
+undo. Another depends on the last move: a `triaged` issue a rework or an
+escalation brought back, its route cleared, goes to `/pd:triage` until triage
+has recorded a route again, and only then where that route leads — a bug's
+diagnosis first among them ([rework](#the-rework-edge)). Three places print
+it: the transition, the record, and the summary the
 `session-start` hook gives a session — on its first prompt, on a fork and after
 a compaction, as an entry of the session's instructions that the model reads on
 every request. The skills say it too, but the table is what is printed by the

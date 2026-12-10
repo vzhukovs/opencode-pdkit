@@ -31,7 +31,13 @@ branch stands on, then `/pd:pr`, naming the commit that run checked.
 
 If the fix outgrows the thresholds, `pdkit issue escalate 12908` sends it back to
 triage. That ordering is not bureaucracy: requirements derived from a diff you
-have already written describe what you built rather than what was needed.
+have already written describe what you built rather than what was needed. So
+`pdkit next 12908` names `/pd:triage 12908`, not `/pd:plan`: the quickfix route
+allocated no R-IDs, and triage alone allocates them. It runs again in a new
+session, reads the fix on the branch as evidence rather than as the answer,
+derives the requirements from the issue, and asks you for the route again; the
+route you choose decides what comes after it.
+
 Escalate runs from `quickfix`, before the pull request is open. Once the pull
 request is open — a review round's fixes can outgrow the thresholds too —
 escalate refuses, and names the way back from there:
@@ -64,6 +70,7 @@ What you type, session by session — `/clear` starts the next one:
 | `/pd:preflight 12908` | **new** · the same checkout | `flash#low` | — |
 | `/pd:pr 12908` | **new** · the same checkout | `sonnet#medium` | `pd-upstream-review` · `opus#high` |
 | `pdkit issue escalate 12908`, if it outgrows the thresholds | **terminal** | — | — |
+| `/pd:triage 12908`, again after an escalation | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
 
 ---
 

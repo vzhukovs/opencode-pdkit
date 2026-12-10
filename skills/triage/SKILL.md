@@ -302,9 +302,10 @@ On the yes, and in this order:
    prior context.
 3. `pdkit state <n> --to triaged --route <route> --reason "<verdict, whether
    prior context was given, and what the person decided>"`. On an issue a
-   rework brought back, the move is from `triaged` to itself: accepted there
-   because the rework cleared the route, and what records the one chosen
-   again.
+   rework or an escalation brought back, the move is from `triaged` to
+   itself: accepted there because that move cleared the route, and what
+   records the one chosen again. Until it is made, `pdkit next` names this
+   command.
 
 Say in the `--reason` whether context came with the command, and the
 decisions in a line. That line reaches the journal, which `pdkit issue rework`

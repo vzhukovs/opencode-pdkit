@@ -9,7 +9,8 @@ automated away:
    each with the answer the plugin recommends, and the record they produce read
    back and confirmed before `issue.md` is written. Running the next command is
    not a confirmation. After a rework, the reviewer's objection and the route
-   again.
+   again; after an escalation, the requirements, read from the issue rather
+   than from the fix, and the route again.
 2. A bug's diagnosis — the hypotheses ranked, added to or ruled out, in one
    round before any is tested; an answer instead of a plan when the cause is
    outside the repository; and a waiver, with your reason, when a bug is

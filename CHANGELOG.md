@@ -566,6 +566,19 @@ and their links go into the repository they were released from.
   otherwise the way back, or the step `pdkit next` names. `pdkit --help` says
   where each runs, and the `quickfix-size` check, which can warn in a review
   round's preflight, names the rework for an open pull request as well.
+- **After an escalation, `pdkit next` named `/pd:plan`, which could not reach
+  its approval.** `pdkit issue escalate` clears the route, the quickfix route
+  allocates no R-IDs, and only triage allocates them: a plan begun there had
+  no requirement set to freeze. `pdkit next`, `pdkit state` and the session
+  summary now name `/pd:triage` after an escalation, as after a rework, until
+  triage has run again and recorded a route — a bug's diagnosis waits for it
+  too, since it runs on a route that plans. The line says what triage does
+  there: the requirements derived from the issue, with the code written as
+  evidence rather than the answer, their R-IDs allocated, and the route chosen
+  again. `pdkit issue escalate` names the same step. `/pd:triage` knows the
+  case: the fix on the branch is evidence, the first triage's decisions are
+  its recommendations, and its move is from `triaged` to itself, with
+  `--route` and `--reason`.
 - **A triage that ended without a route could not record its end.** Two of
   the ways `/pd:triage` ends are not a route — an issue not to be worked on,
   which goes to `abandoned`, and an answer it finds instead of a diff, which

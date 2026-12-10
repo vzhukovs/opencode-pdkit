@@ -122,6 +122,11 @@ describe('escalate runs from quickfix, and from nowhere else', () => {
     const result = await pdkit('issue', 'escalate', '9101');
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /issue 9101: quickfix -> triaged, route cleared/);
+    // Triage runs again, and only it allocates the R-IDs the route had none
+    // of: the command names the step `pdkit next` names, not planning.
+    const next = await pdkit('next', '9101');
+    assert.match(next.stdout, /^\/pd:triage 9101 — the quickfix was escalated/);
+    assert.ok(result.stdout.split('\n').includes(`  next: ${next.stdout.trimEnd()}`), result.stdout);
 
     const record = await read(9101, { home });
     assert.equal(record.state, 'triaged');

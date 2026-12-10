@@ -43,8 +43,9 @@ code and report, and what they find goes back to the phase that writes it.
   backlog and writes nothing.
 - **Steps**
   - the prior context: every line after the invocation, kept verbatim;
-  - a record already there: continuing, a rework, or starting over, asked as
-    one question;
+  - a record already there: continuing, a rework, an escalation, or starting
+    over, asked as one question. After an escalation the triage runs whole,
+    the code on the branch read as evidence rather than as the answer;
   - read and dedup, `pdkit issue fetch`: an open pull request stops it;
   - locate: the scouts' maps, merged into `research.md`;
   - classify: the nature, the size, and what upstream wants settled before any
@@ -55,13 +56,15 @@ code and report, and what they find goes back to the phase that writes it.
     than a diff;
   - what is open, settled in rounds of questions;
   - everything read back, and a yes waited for;
-  - record: the requirement IDs (none on `quickfix`), `issue.md`, the move.
+  - record: the requirement IDs (none on `quickfix`), `issue.md`, the move —
+    from `triaged` to itself after a rework or an escalation, and until then
+    `pdkit next` names `/pd:triage`.
 - **Dispatches** `pd-scout`, two or three in parallel to locate, and one more
   for a fact a question turns on; `pd-archaeologist`, on the `redo` route,
   after `pdkit issue history`.
 - **The person decides** what the issue asks for, its scope, whether upstream
   is asked first, and the route, in rounds; then the read-back. On a record
-  already there, which of the three situations it is.
+  already there, which of the four situations it is.
 - **Leaves it** `triaged`, with its route; or, with no route recorded,
   `abandoned` for an issue not to be worked on, and `answered` for an answer
   it found instead of a diff — each moved from where triage ran, `new`, or
@@ -98,9 +101,11 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:plan`
 
-- **Runs from** `triaged`, or `answered` back for product work; `planned`,
-  where its review resumes at the step `pdkit next` names; and a proposed
-  amendment that adds or replaces tasks, in whichever state its tasks run in.
+- **Runs from** `triaged` — after a rework or an escalation, once triage has
+  run again and recorded a route — or `answered` back for product work;
+  `planned`, where its review resumes at the step `pdkit next` names; and a
+  proposed amendment that adds or replaces tasks, in whichever state its
+  tasks run in.
 - **Steps**
   - reconnaissance: what earlier attempts settled, the traps, upstream's rules
     (`pdkit rules path`), triage's map and decisions, the diagnosis; then the
@@ -348,12 +353,14 @@ code and report, and what they find goes back to the phase that writes it.
   - upstream's review of the branch, `pdkit self-review target --whole` and
     `record`, a new round after each fix, until nothing is open;
   - the hand-over to `/pd:preflight`. A fix that outgrows the thresholds, at
-    any step, is escalated with `pdkit issue escalate`.
+    any step, is escalated with `pdkit issue escalate`, and `/pd:triage` runs
+    again.
 - **Dispatches** `pd-upstream-review`, for each round of the review of the
   branch.
 - **The person decides** past the round limit, whether to go on, to escalate
   or to stop.
-- **Leaves it** `quickfix`; `triaged`, when it is escalated.
+- **Leaves it** `quickfix`; `triaged`, when it is escalated, the route cleared
+  for `/pd:triage`, which allocates the R-IDs the route had none of.
 
 ### `/pd:resume`
 
@@ -437,9 +444,11 @@ Each is a scenario of its own, with the commands and the sessions.
 
 - **The quickfix route, and its escalation.** `/pd:quickfix` instead of a plan,
   then `/pd:preflight` and `/pd:pr`; a fix that outgrows the thresholds goes
-  back to `triaged` with `pdkit issue escalate`, and triage chooses the route
-  again — [2 · A one-line fix](../02-one-line-fix.md). Escalate runs from
-  `quickfix` alone: once the pull request is open, the way back is a rework.
+  back to `triaged` with `pdkit issue escalate`, and `/pd:triage` runs again
+  before anything else: the requirements derived from the issue, their R-IDs
+  allocated, the route chosen again —
+  [2 · A one-line fix](../02-one-line-fix.md). Escalate runs from `quickfix`
+  alone: once the pull request is open, the way back is a rework.
 - **An answer instead of a diff.** From `new`, when triage finds it, from
   `triaged`, mostly through `/pd:diagnose`, or from `planned`, to `answered`;
   then `resolved`, back to `planned`, or `abandoned` —

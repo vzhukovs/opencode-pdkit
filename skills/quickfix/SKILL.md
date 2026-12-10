@@ -110,8 +110,10 @@ From `quickfix` in the config: 20 changed lines, 3 files, and nothing under
 
 If the fix outgrows them — the review's fixes included — **stop and
 escalate**: `pdkit issue escalate <n>`. That returns the issue to `triaged`
-and clears the route, so planning runs properly and R-IDs are allocated from
-the issue's requirements.
+and clears the route, and `/pd:triage <n>` runs again, in a new session —
+`pdkit next` names it, not `/pd:plan`. Triage alone allocates R-IDs: it
+derives the requirements from the issue, allocates their R-IDs, and puts the
+route to the person again, and planning runs properly after it.
 
 The ordering matters and is not bureaucracy: R-IDs derived from a diff you
 have already written describe what you built, not what was required, and the

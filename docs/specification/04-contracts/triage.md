@@ -63,12 +63,15 @@ uniformity. Three consequences follow, and all three are implemented:
 - in preflight, the one check that skips because of the route is
   `validation-evidence`, since the route does not validate, and `quickfix-size`
   runs on this route only;
-- **escalation.** If the fix outgrows the thresholds, the route is raised to
-  `standard` and **R-IDs are allocated at that moment** — from requirements
-  recovered out of the issue, not out of the code already written. The ordering
-  is the point: R-IDs derived from a finished diff describe what was built rather
-  than what was needed, and the whole trace becomes self-confirming.
-  `pdkit issue escalate <n>` rolls the state back to `triaged`.
+- **escalation.** If the fix outgrows the thresholds, `pdkit issue escalate
+  <n>` rolls the state back to `triaged` and clears the route, and this command
+  runs again — `pdkit next` names it, not `/pd:plan`. It recovers the
+  requirements out of the issue, not out of the code already written, which it
+  reads as evidence; **R-IDs are allocated at that moment**, on the route the
+  person chooses again as the last question of step 7. The ordering is the
+  point: R-IDs derived from a finished diff describe what was built rather than
+  what was needed, and the whole trace becomes self-confirming. A plan begun
+  without them would have no requirement set to freeze.
 
 The `invalid` route is also a result: duplicate, already fixed, does not
 reproduce. Its output is a draft comment; publishing is a human action. The
