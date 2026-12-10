@@ -49,11 +49,12 @@
 
      The after is the validation's: preflight lists its screenshots, with
      their files. The before is the issue's own screenshot of the same screen,
-     where it has one; otherwise ask the person for one. Nothing in the plugin
-     can upload an image, so each goes in as the link GitHub writes when the
-     person drags the file into a comment box, and before the self-review
-     reads the body. Never "in a comment" or "later": a screenshot promised for
-     later is one the reviewer does not have.
+     which preflight lists after them, where the issue has one; otherwise ask
+     the person for one. Nothing in the plugin can upload an image, so each
+     goes in as the link GitHub writes when the person drags the file into a
+     comment box, and before the self-review reads the body. Never "in a
+     comment" or "later": a screenshot promised for later is one the reviewer
+     does not have.
 
      When the PR does not change UI, say so and why rather than leaving the
      section empty: "n/a — no UI change" is an answer, an empty heading is a

@@ -173,7 +173,8 @@ merged together." Closing those is `/pd:pr-sync`'s job, after this one is open.
      request changes, show the change, before and after: upstream's review
      rules ask a UI change for both. The after is the validation's — the
      screenshots it took are listed with their files. The before is the
-     issue's own screenshot of the same screen, where it has one, and
+     issue's own screenshot of the same screen — `ui-evidence` lists the
+     images the issue and its comments carry, after the validation's — and
      otherwise one the person takes. Nothing in the plugin can upload an
      image, so ask the person to drag each file into any comment box on
      GitHub, copy the link it writes without posting it, and give you the

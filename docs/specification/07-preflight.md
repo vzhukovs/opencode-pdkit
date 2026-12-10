@@ -108,8 +108,11 @@ each check is free to change — and the field stays out of `--json`.
 Under each check that waits for the body, the report of pass one prints what it
 lists for the body: the areas CI cannot judge, the validation steps with no
 artefact, the lines the plan's `Body must disclose` names for this pull request,
-the components it changes and the screenshots the validation took. The body is
-written from that list. Any other check's output is a run's, and stays in
+the components it changes, the screenshots the validation took and the images
+the issue itself carries — the after and, where one shows the same screen, the
+before. The body is written from that list. The issue is read from GitHub for
+that alone, by a reader the command hands the checks, and only when a
+component changed and the body is not drafted. Any other check's output is a run's, and stays in
 `--json`.
 
 Pass two reads the body from `--body <file>`, or, for a pull request that is

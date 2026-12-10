@@ -145,7 +145,7 @@ branch's diff must match, byte for byte, what was verified.
 | no two slices share a file | whether a slice stands on its own **in meaning**, without the next one |
 | the union of slices is the whole diff; a changed file in no slice is an error | whether a slice is groundwork that must be acknowledged in the PR body |
 | `base` is `main` or another slice; the graph is acyclic | which files make a meaningful slice at all |
-| a slice whose standalone run is red cannot branch from `main` | the wording of `Why separate` and `Where to look` |
+| a slice whose standalone run is red cannot branch from `main` | the wording of `Why separate`, and of the sentence in a body that says where the logic is |
 | `extension-api` files are in one slice, first, with no other layer | |
 | a slice's R-IDs are derived from the tasks owning its files, plus the requirements of every task that owns no files at all; the union covers the frozen set | |
 | `max_files_per_slice`, and a slice spanning layers — a warning, not a refusal | |

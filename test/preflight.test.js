@@ -2483,6 +2483,62 @@ describe('body-must-disclose and ui-evidence', () => {
       assert.equal(quick.summary, `1 component(s) changed — ${BODY_NOT_DRAFTED}`, 'the quickfix route validates nothing');
     });
 
+    // The validation takes the after; a reporter's screenshot of the problem is
+    // the before, and a link GitHub already serves.
+    test('lists, after the validation\'s, the images the issue and its comments carry', async () => {
+      await validated();
+      const BEFORE = '![the dialog behind the window](https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000010)';
+      const COMMENTED = '<img width="600" alt="on Windows" src="https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000011" />';
+      const result = await only('ui-evidence', {
+        changedFiles: [COMPONENT],
+        prBody: null,
+        readIssue: async () => ({
+          body: `It opens behind.\n\n${BEFORE}\n`,
+          comments: [
+            { author: { login: 'contributor3' }, createdAt: '2026-11-02T10:00:00Z', body: `Same here:\n${COMMENTED}` },
+            { author: { login: 'maintainer1' }, body: 'No image in this one.' },
+          ],
+        }),
+      });
+
+      assert.equal(result.summary, `1 component(s) changed, 1 screenshot(s) in validation, 2 image(s) on the issue — ${BODY_NOT_DRAFTED}`);
+      assert.deepEqual(result.output.split('\n').slice(2), [`issue body — ${BEFORE}`, `comment by contributor3 on 2026-11-02 — ${COMMENTED}`]);
+      assert.match(result.remedy, /are the before where they show the same screen/);
+    });
+
+    test('an issue that cannot be read is said, not taken for one with no images', async () => {
+      const result = await only('ui-evidence', {
+        changedFiles: [COMPONENT],
+        prBody: null,
+        readIssue: async () => {
+          throw new Error('gh: could not resolve host\nmore detail');
+        },
+      });
+
+      assert.equal(result.summary, `1 component(s) changed — ${BODY_NOT_DRAFTED}`);
+      assert.equal(result.output, `${COMPONENT}\nthe issue's own images could not be read: gh: could not resolve host`);
+    });
+
+    // Network, and only where it is the answer: not without a changed
+    // component, and not on a second pass, which judges the body as written.
+    test('the issue is not read when no component changed, or once the body is drafted', async () => {
+      let reads = 0;
+      const readIssue = async () => {
+        reads += 1;
+        return { body: '', comments: [] };
+      };
+      await only('ui-evidence', { changedFiles: ['packages/main/src/x.ts'], prBody: null, readIssue });
+      await only('ui-evidence', { changedFiles: [COMPONENT], prBody: body({ ui: 'n/a, nothing visible.' }), readIssue });
+
+      assert.equal(reads, 0);
+    });
+
+    test('prepare hands the reader over, and has none when given none', async () => {
+      const readIssue = async () => ({});
+      assert.equal((await prepare({ issue: ISSUE, repoRoot: repo, home: dHome, readIssue })).readIssue, readIssue);
+      assert.equal((await prepare({ issue: ISSUE, repoRoot: repo, home: dHome })).readIssue, null);
+    });
+
     test('passes a body that shows an image or a video, and fails one that promises it for later', async () => {
       const shown = await only('ui-evidence', {
         changedFiles: [COMPONENT],

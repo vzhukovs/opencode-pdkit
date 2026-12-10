@@ -300,6 +300,15 @@ and their links go into the repository they were released from.
   - Why: the report was the one place the failure was written, and it ended
     with the session that read it. `/pd:pr`, in a session of its own, could
     name the test, and only assert that it had once failed.
+- **`ui-evidence` offers the issue's own images as the before.** On the
+  first pass, after the components a pull request changes and the
+  validation's screenshots, it lists the images the issue and its comments
+  carry, with where each one is: a reporter's screenshot of the problem is
+  the before of its fix, and a link GitHub already serves. The issue is read
+  from GitHub only then — a component changed, no body yet — and a read that
+  fails is said, not taken for an issue with no images.
+  - Why: upstream's review rules ask a UI change for before and after, and
+    the validation takes only the after.
 
 ### Removed
 
