@@ -39,9 +39,10 @@ prints: the issue's average hides which phase ran long.
 
 A bug's diagnosis has no state of its own, and is a phase all the same,
 `diagnose`: from `diagnosis-started`, which `pdkit diagnosis start` journals,
-to `diagnosed`, which an outcome does; the plan's calls are counted from there.
-A waiver with no diagnosis started leaves the phase empty, and the first plan
-is then counted from `triaged`, as for any other issue.
+to `diagnosed`, which an outcome does. The plan's calls are the rest of the
+span from `triaged` to `planned`, before the diagnosis and after it. A waiver
+with no diagnosis started leaves the phase empty, and the first plan is then
+counted from `triaged`, as for any other issue.
 
 The scale is **cost units**: `input + 0.1·cache-read + 1.25·cache-write +
 5·output`, times five on Opus. They are Anthropic's list-price ratios, so a
@@ -106,12 +107,13 @@ pdkit cost --planning --issue 12345         # one issue, by round
 pdkit cost --planning --snapshot            # also write $PDKIT_HOME/cost/planning/<date>.json
 ```
 
-Per issue: the first plan and the whole phase after it; per round, its mode,
-its A, B and C items, the decisions accepted, rejected and neither, and what
-its review and its revision cost. After approval, counts only: amendments,
-stop reports, tasks with a failed capture, and findings in `audit.md`. It reads
-the same database as `pdkit cost`, with the same `--db`, refuses outside the
-clone as it does, and starts measuring where it does.
+Per issue: the first plan — `triaged` to `planned`, and for a bug without its
+`diagnose` phase, which the line says — and the whole phase after it; per
+round, its mode, its A, B and C items, the decisions accepted, rejected and
+neither, and what its review and its revision cost. After approval, counts
+only: amendments, stop reports, tasks with a failed capture, and findings in
+`audit.md`. It reads the same database as `pdkit cost`, with the same `--db`,
+refuses outside the clone as it does, and starts measuring where it does.
 
 - **A round with no `plan-reviewed` entry costs `unknown`.** Every round from
   before the entry existed has none. Its cost is not divided by a guess: the

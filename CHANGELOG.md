@@ -160,7 +160,9 @@ and their links go into the repository they were released from.
 - **`pdkit close --finish` and `pdkit reset --worktrees` remove the repro
   tree** with the issue's other trees, whatever it holds.
 - **`pdkit cost` has a `diagnose` phase**, from `diagnosis-started` to
-  `diagnosed`, and `budget.turns.diagnose` is 40.
+  `diagnosed`, and `budget.turns.diagnose` is 40. The phase is not in the
+  first plan of `pdkit cost --planning`, whose line, `triaged → planned`, says
+  `without the diagnose phase` for an issue that had one.
 - **Issues in progress move as they did.** The rule holds new work only: an
   issue planned before — a pull request reworked back to triage — an answered
   bug going back to `planned` for product work, and an adopted issue are not

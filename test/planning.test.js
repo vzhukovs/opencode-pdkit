@@ -175,6 +175,36 @@ describe('one issue, rounds recorded', () => {
   });
 });
 
+// A bug's diagnosis runs between `triaged` and `planned`, and lib/cost.js
+// gives it a phase of its own: its calls are not the first plan's. The line
+// that names the first plan by its window, triaged → planned, said nothing of
+// that; it says so now, for a cycle that had a diagnosis and only then.
+describe('a bug diagnosed before it was planned', () => {
+  const entries = [
+    entry(0.5, 'triaged'),
+    entry(1, 'diagnosis-started', 'repro-DESKTOP-100 at main'),
+    entry(2, 'diagnosed', 'reproduced'),
+    entry(3, 'planned'),
+    entry(4, 'plan-reviewed', 'round-1 mode=full A=0 B=0 C=0'),
+  ];
+  const calls = [call(0.7, 10), call(1.5, 100), call(2.5, 1000), call(3.5, 5)];
+  const records = { [ISSUE]: { state: 'planned', reviews: [], after: AFTER } };
+
+  test('the first plan holds the calls before the diagnosis and after it, and not its own', () => {
+    const report = issueReport({ issue: ISSUE, calls, entries, record: records[ISSUE] });
+    assert.equal(unitsOf(report.totals.firstPlan), 10 + 1000);
+    assert.equal(report.diagnosisApart, true);
+  });
+
+  test('its line says the diagnose phase is not in it; one for an issue with no diagnosis reads as it did', () => {
+    const text = format(build({ scan: scanOf(calls), entries, records, issue: ISSUE }));
+    assert.match(text, /^ {2}first plan {10}.+ triaged → planned 2026-11-12 13:00 UTC, without the diagnose phase$/m);
+
+    const plain = entries.filter((one) => !one.event.startsWith('diagnos'));
+    assert.match(format(build({ scan: scanOf(calls), entries: plain, records, issue: ISSUE })), /^ {2}first plan {10}.+ triaged → planned 2026-11-12 13:00 UTC$/m);
+  });
+});
+
 describe('rounds without a plan-reviewed entry', () => {
   // Every issue planned before the entry existed: plan-revised alone.
   const old = issueReport({
