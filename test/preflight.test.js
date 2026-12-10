@@ -43,6 +43,7 @@ import { capture } from '../lib/evidence.js';
 import * as ids from '../lib/ids.js';
 import * as validation from '../lib/validation.js';
 import { BODY_DEPENDENT, BODY_NOT_DRAFTED, CHECK_IDS, format, loadChecks, prepare, run, skipForBody, waitingForBody } from '../lib/preflight/index.js';
+import { nextContext } from '../lib/next-context.js';
 import * as pr from '../lib/pr.js';
 import * as preflightRecord from '../lib/preflight/record.js';
 import * as slice from '../lib/slice.js';
@@ -2618,5 +2619,156 @@ describe('debug-tags', () => {
     const result = await check('no-such-base');
     assert.equal(result.status, 'skip');
     assert.match(result.summary, /the diff could not be read .* so the added lines were not searched/);
+  });
+});
+
+// What `pdkit next` reads of preflight on the quickfix route. /pd:preflight
+// moves no state, so an issue that has been through it and one that has not
+// are both `quickfix`, and `pdkit next` named /pd:preflight after a green run
+// as before one. The run on record tells them apart: a run of every check —
+// /pd:quickfix's `--only maintainer-rules` and /pd:pr's `--body-only` are not
+// /pd:preflight — whose latest decides, a red one too; and where its branch
+// stands now, since a round of fixes after it leaves a green about code the
+// branch no longer holds.
+describe('the run pdkit next reads on the quickfix route', () => {
+  const ISSUE = 5501;
+  const BRANCH = `DESKTOP-${ISSUE}/fix-label`;
+  const record = { issue: ISSUE, state: 'quickfix', route: 'quickfix' };
+  let root;
+  let nextHome;
+  let outside;
+
+  /** One check's result, as the runner reports it. */
+  const result = (id, status = 'pass', blocking = true) => ({ id, status, blocking, summary: `${id}: ${status}` });
+
+  /** A first pass: every check run, those that read the body skipping without one. */
+  const full = (over = {}) => CHECK_IDS.map((id) => over[id] ?? result(id, BODY_DEPENDENT.includes(id) ? 'skip' : 'pass'));
+
+  /** A run recorded as `pdkit preflight` records it, on what the fixture has checked out. */
+  async function recorded(results, prBody = null) {
+    return preflightRecord.write({
+      issue: ISSUE,
+      report: { ok: !results.some((entry) => entry.blocking && entry.status === 'fail'), results },
+      context: {
+        branch: await gitIn(['branch', '--show-current'], root),
+        slice: null,
+        headSha: await gitIn(['rev-parse', 'HEAD'], root),
+        tree: await gitIn(['rev-parse', 'HEAD^{tree}'], root),
+        baseInfo: { ref: 'main', sha: null },
+        prBody,
+      },
+      bodyDependent: BODY_DEPENDENT,
+      home: nextHome,
+    });
+  }
+
+  const latest = () => preflightRecord.latestFull(ISSUE, { home: nextHome, checks: CHECK_IDS });
+
+  /** What `pdkit next` gathers and prints, run from `cwd`. */
+  async function next(cwd = root) {
+    const context = await nextContext(record, { home: nextHome, cwd });
+    return { context, line: state.nextStep(/** @type {any} */ (record), context) };
+  }
+
+  before(async () => {
+    root = await initRepo('pdkit-preflight-next-');
+    nextHome = await mkdtemp(join(tmpdir(), 'pdkit-preflight-next-home-'));
+    outside = await mkdtemp(join(tmpdir(), 'pdkit-preflight-next-outside-'));
+    await writeFiles(root, { 'packages/main/src/label.ts': "export const label = 'a';\n" });
+    await commitAll(root, 'chore: base');
+    await gitIn(['checkout', '-q', '-b', BRANCH], root);
+    await writeFiles(root, { 'packages/main/src/label.ts': "export const label = 'b';\n" });
+    await commitAll(root, 'fix(main): the label');
+  });
+
+  after(async () => {
+    await cleanup(root, nextHome, outside);
+  });
+
+  test('a run of some checks is not /pd:preflight: --only and --body-only leave the issue there', async () => {
+    assert.equal(await latest(), null);
+    await recorded([result('maintainer-rules')]);
+    await recorded(BODY_DEPENDENT.map((id) => result(id)), 'a body');
+
+    assert.equal(await latest(), null);
+    const { context, line } = await next();
+    assert.equal(context.preflight, null);
+    assert.equal(line, `/pd:preflight ${ISSUE}`);
+  });
+
+  test('a full run that found nothing that blocks sends it to /pd:pr, naming the commit it ran on', async () => {
+    // A warning and a failure of a check that does not block are not what
+    // blocks; the skips of the checks that read the body are not passes, and
+    // the line claims none.
+    const run = await recorded(
+      full({ 'working-tree': result('working-tree', 'warn'), 'debug-leftovers': result('debug-leftovers', 'fail', false) }),
+    );
+    // A body /pd:pr has not finished is /pd:pr's to fix, and says nothing of the full run.
+    await recorded(BODY_DEPENDENT.map((id) => result(id, id === 'steps-to-check' ? 'fail' : 'pass')), 'a body');
+
+    assert.deepEqual(await latest(), { at: run.at, head: run.head, tree: run.tree, branch: BRANCH, failed: [] });
+    const { context, line } = await next();
+    assert.deepEqual(context.preflight, { head: run.head, branch: BRANCH, at: run.at, failed: [], tip: run.head, moved: false });
+    assert.equal(line, `/pd:pr ${ISSUE} — a full preflight run found nothing that blocks on ${run.head.slice(0, 8)}, where ${BRANCH} stands`);
+  });
+
+  // /pd:pr squashes before its own preflight: a new commit on the tree the run
+  // measured, whose tests, lint, typecheck and schemas it takes rather than
+  // runs again ('a tree preflight has already tested', above).
+  test('a new commit on the same tree still goes to /pd:pr, and the line names both commits', async () => {
+    const { head } = /** @type {NonNullable<Awaited<ReturnType<typeof latest>>>} */ (await latest());
+    await gitIn(['commit', '--amend', '-q', '-m', 'fix(main): the label, squashed'], root);
+    const tip = await gitIn(['rev-parse', 'HEAD'], root);
+    assert.notEqual(tip, head);
+
+    const { context, line } = await next();
+    assert.equal(context.preflight?.tip, tip);
+    assert.equal(context.preflight?.moved, false);
+    assert.equal(line, `/pd:pr ${ISSUE} — a full preflight run found nothing that blocks on ${String(head).slice(0, 8)}, and ${BRANCH} stands on the same tree at ${tip.slice(0, 8)}`);
+  });
+
+  test('outside a checkout of the fork the branch is not read, and the line says so', async () => {
+    const { head } = /** @type {NonNullable<Awaited<ReturnType<typeof latest>>>} */ (await latest());
+    const { context, line } = await next(outside);
+    assert.equal(context.preflight?.tip, null);
+    assert.equal(context.preflight?.moved, false);
+    assert.equal(line, `/pd:pr ${ISSUE} — a full preflight run found nothing that blocks on ${String(head).slice(0, 8)}; where ${BRANCH} stands now was not read here`);
+  });
+
+  // A round of fixes in /pd:quickfix after the run, the way a finding of
+  // /pd:pr's review sends it there.
+  test('a change to the code since the run sends it back to /pd:preflight', async () => {
+    const { head } = /** @type {NonNullable<Awaited<ReturnType<typeof latest>>>} */ (await latest());
+    await writeFiles(root, { 'packages/main/src/label.ts': "export const label = 'c';\n" });
+    const tip = await commitAll(root, 'fix(main): the label, as the review asked');
+
+    const { context, line } = await next();
+    assert.equal(context.preflight?.moved, true);
+    assert.equal(line, `/pd:preflight ${ISSUE} — ${BRANCH} has moved to ${tip.slice(0, 8)} since the full run on ${String(head).slice(0, 8)}`);
+  });
+
+  test('the latest full run decides, a red one included, and the line names what blocked', async () => {
+    const red = await recorded(
+      full({ tests: result('tests', 'fail'), lint: result('lint', 'fail'), 'quickfix-size': result('quickfix-size', 'fail', false) }),
+    );
+    assert.deepEqual((await latest())?.failed, ['tests', 'lint']);
+    assert.equal((await next()).line, `/pd:preflight ${ISSUE} — the latest full run, on ${String(red.head).slice(0, 8)}, failed tests, lint`);
+
+    const green = await recorded(full());
+    assert.equal((await next()).line, `/pd:pr ${ISSUE} — a full preflight run found nothing that blocks on ${String(green.head).slice(0, 8)}, where ${BRANCH} stands`);
+  });
+
+  // Recorded before a check was added, a run did not run it, and /pd:pr's would.
+  test('a run that lacks a check preflight has now is not a full run', async () => {
+    const before = await latest();
+    await recorded(CHECK_IDS.slice(1).map((id) => result(id, 'fail')));
+    assert.deepEqual(await latest(), before);
+  });
+
+  test('no other state reads it', async () => {
+    for (const other of ['triaged', 'validated', 'slices-approved', 'preflight-green']) {
+      const context = await nextContext({ ...record, state: other }, { home: nextHome, cwd: root });
+      assert.ok(!Object.hasOwn(context, 'preflight'), other);
+    }
   });
 });

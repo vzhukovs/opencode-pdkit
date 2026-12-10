@@ -98,7 +98,10 @@ code. Start at step 2, then fix what `pdkit self-review show --issue <n>
    refused: stop and ask the person — to go on (`pdkit self-review continue
    --issue <n> --whole --reason "<what is different this time>"`), to
    escalate (below), or to stop.
-8. `pdkit preflight <n>` → hand over to `/pd:pr`.
+8. Hand over to `/pd:preflight` (below). The full set of checks is not run
+   here: step 5 ran the one this session needs before its review, and the
+   rest — the repository's test, lint and typecheck scripts among them — is
+   `/pd:preflight`'s.
 
 ## The thresholds are the point
 
@@ -127,13 +130,22 @@ from the issue, with the code you wrote as evidence rather than as the answer.
 
 ## Next
 
-`/pd:pr <issue>` — the same gate, the same body, the same preflight, and the
-same review once more, on the pull request with its title and body. What was
-skipped is planning, not publishing.
+`/pd:preflight <issue>`, then `/pd:pr <issue>` — the same preflight, the same
+gate, the same body, and the same review once more, on the pull request with
+its title and body. What was skipped is planning, not publishing.
 
-**In a new session**, small as this was. The session that made the fix has read
-the code around it and the test output, and `/pd:pr` needs neither: the branch,
-the commit, `self-review.json` and `preflight.json` are on disk. Publishing is
-where a person reads the push command, and that is better done at the start of
-a short session than at the end of a longer one. `pdkit next <issue>` prints
-the line.
+**Each in a new session**, small as this was. The full preflight runs the
+repository's real test, lint and typecheck scripts, minutes on podman-desktop,
+and `/pd:preflight` runs them on its own model, a cheap one by default, in a
+session that holds nothing else — not here, on this session's model with the
+fix, the review and the test output in context. `/pd:pr` runs preflight again
+after its squash, which makes a new commit and keeps the tree, and takes the
+scripts' pass from `/pd:preflight`'s run instead of running them again: a
+tree is tested once, as `/pd:preflight` says. Neither phase needs what this
+session read: the branch, the commit, `self-review.json` and `preflight.json`
+are on disk. And publishing is where a person reads the push command, which
+is better done at the start of a short session than at the end of a longer
+one.
+
+`pdkit next <issue>` prints the line: `/pd:preflight` until a full run found
+nothing that blocks on the tree the branch stands on, then `/pd:pr`.

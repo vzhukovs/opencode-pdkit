@@ -109,7 +109,10 @@ maintainer's run of upstream's review skill requested changes on the commit the
 pull request stands on, which `pdkit pr refresh` read: then it names
 `/pd:pr-sync <k>`. And while upstream's review of the branch is open, it names
 the phase that changes the code — `/pd:exec`, or `/pd:quickfix` on that route —
-rather than the next one.
+rather than the next one. On the quickfix route it names `/pd:preflight` after
+`/pd:quickfix`, and `/pd:pr` once a full run of preflight found nothing that
+blocks on the tree the branch stands on: `/pd:preflight` moves no state, so
+its run is what says the issue has been through it.
 
 **The effort** is the variant, part of the same default — `#high`, `#medium`,
 `#low`, `#none` — and the command sets it with the model. `/effort`, Open

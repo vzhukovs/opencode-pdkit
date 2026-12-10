@@ -992,6 +992,75 @@ describe('the skill the next step runs', () => {
   });
 });
 
+// The quickfix route is /pd:quickfix, then /pd:preflight, then /pd:pr, and
+// /pd:preflight moves no state: preflight-green is earned in /pd:pr's publish.
+// So the issue is `quickfix` on both sides of /pd:preflight, and `pdkit next`
+// named /pd:preflight again after a green run while the skill named /pd:pr.
+// The run on record tells the two sides apart; lib/next-context.js reads it.
+describe('the quickfix route reaches /pd:pr through /pd:preflight', () => {
+  const record = { issue: 42, state: 'quickfix', route: 'quickfix', history: [] };
+  const HEAD = 'a'.repeat(40);
+  const SQUASHED = 'b'.repeat(40);
+  const BRANCH = 'DESKTOP-42/fix-label';
+  const green = (over = {}) => ({
+    preflight: { head: HEAD, branch: BRANCH, at: '2026-12-10T10:00:00.000Z', failed: [], tip: HEAD, moved: false, ...over },
+  });
+
+  /** The line, held to name the skill nextSkill names: a caller prepares the phase from either. */
+  const step = (context) => {
+    const line = nextStep(/** @type {any} */ (record), context);
+    assert.equal(line?.match(/^\/pd:([a-z-]+)/)?.[1], nextSkill(/** @type {any} */ (record), context), `nextStep says ${line}`);
+    return line;
+  };
+
+  test('/pd:preflight while no full run is on record', () => {
+    assert.equal(step({}), '/pd:preflight 42');
+    assert.equal(step({ preflight: null }), '/pd:preflight 42');
+  });
+
+  test('/pd:pr once a full run found nothing that blocks, naming the commit it ran on', () => {
+    assert.equal(step(green()), `/pd:pr 42 — a full preflight run found nothing that blocks on aaaaaaaa, where ${BRANCH} stands`);
+  });
+
+  // A squash makes a new commit on the same tree, and /pd:pr's preflight takes
+  // the tree's pass: nothing new to measure, so no run in between.
+  test('a new commit on the same tree goes to /pd:pr, and the line names both', () => {
+    assert.equal(
+      step(green({ tip: SQUASHED })),
+      `/pd:pr 42 — a full preflight run found nothing that blocks on aaaaaaaa, and ${BRANCH} stands on the same tree at bbbbbbbb`,
+    );
+  });
+
+  // Run outside a checkout of the fork, nothing says where the branch is. The
+  // line names the run and says what was not read, rather than sending the
+  // issue back to a preflight that would leave the answer as it is.
+  test('where the branch stands, unread, is said, and the run still names /pd:pr', () => {
+    assert.equal(step(green({ tip: null })), `/pd:pr 42 — a full preflight run found nothing that blocks on aaaaaaaa; where ${BRANCH} stands now was not read here`);
+  });
+
+  // A round of fixes after the run: the green is about code the branch no
+  // longer holds, and /pd:pr would test the new tree on its own model.
+  test('a branch moved off the tree the run measured goes back to /pd:preflight', () => {
+    assert.equal(step(green({ tip: SQUASHED, moved: true })), `/pd:preflight 42 — ${BRANCH} has moved to bbbbbbbb since the full run on aaaaaaaa`);
+  });
+
+  test('a blocking failure is not green: /pd:preflight, naming the checks', () => {
+    assert.equal(step(green({ failed: ['tests', 'lint'] })), '/pd:preflight 42 — the latest full run, on aaaaaaaa, failed tests, lint');
+  });
+
+  // The code changes in /pd:quickfix alone, so an open review of the branch
+  // sends it there whatever preflight said.
+  test('an open review of the whole branch still comes first', () => {
+    const line = step({ ...green(), wholeReview: { open: 2, verdictText: '❌ Rejected — 2 blocker(s)', sha: HEAD } });
+    assert.match(line ?? '', /^\/pd:quickfix 42 — upstream's review of the branch left 2 finding\(s\) open on aaaaaaaa/);
+  });
+
+  test('no other state reads it', () => {
+    assert.equal(nextStep({ issue: 42, state: 'slices-approved', route: 'standard' }, green()), '/pd:pr 42');
+    assert.equal(nextStep({ issue: 42, state: 'triaged', route: 'quickfix' }, green()), '/pd:quickfix 42');
+  });
+});
+
 // The one write the freeze lets through. 18915: A1 approved, the record still R1–R6
 // frozen at next 7, and the only way to make it say R1, R3, R5, R7, R8 was
 // `node -e` on state.json. These are that issue's numbers.

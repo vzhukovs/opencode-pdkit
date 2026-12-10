@@ -212,9 +212,25 @@ for it. The plan changes in one place too, `/pd:plan`: from `planned` the line
 names the point its review resumes at — the critic's round, the findings
 waiting for the person, the decisions to apply — and, in every state an
 amendment's tasks run in, a proposed amendment comes first, with the step its
-review is at or its approval. These facts live outside the record;
-`lib/next-context.js` gathers them, and `nextStep()` stays a function of what
-it is handed.
+review is at or its approval.
+
+And one phase moves no state. On the quickfix route the issue is `quickfix`
+before `/pd:preflight` and after it, until `/pd:pr`'s publish earns
+`preflight-green`, and a line read from the state alone named
+`/pd:preflight` again after a green run. So `quickfix` names it until the
+latest run of every check — not `--only`, not `--body-only` — found nothing
+that blocks on the tree the branch stands on, and then `/pd:pr`, naming the
+commit that run checked. Only the tree has to match: a squash makes a new
+commit and keeps it, and `/pd:pr`'s preflight takes the pass of the scripts
+on it. A branch that moved off that tree, or a run with a blocking failure,
+names `/pd:preflight` again, saying which. Where git cannot say where the
+branch stands — run outside a checkout of the fork — the line still names
+`/pd:pr` and says the branch was not read: sending the issue back to a
+preflight would leave the same question unanswered after it.
+
+These facts live outside the record; `lib/next-context.js` gathers them —
+where a branch stands, from git — and `nextStep()` stays a function of what it
+is handed.
 
 ## The approval is read, not typed
 

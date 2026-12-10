@@ -5,7 +5,7 @@
 ```
 /pd:triage 12908      → route: quickfix, on your yes
 /pd:quickfix 12908    → the fix, and upstream's review of it until nothing blocks
-/pd:preflight 12908
+/pd:preflight 12908   → every check, the scripts once for this tree
 /pd:pr 12908          → upstream's review of the PR, then the PR [you confirm push]
 ```
 
@@ -19,6 +19,15 @@ on it — the one a maintainer runs on every pull request — and fixes what it
 rejects before it ends. `/pd:pr` runs it again on the pull request, title and
 body included, and changes no code: a finding in the code sends the issue back
 to `/pd:quickfix`.
+
+Preflight runs in full once, in `/pd:preflight`, on its own model, a cheap one
+by default: `/pd:quickfix` runs only the grep of upstream's rules before its
+review, and `/pd:pr`'s preflight, after its squash, takes the pass of `tests`,
+`lint`, `typecheck` and `schemas` on the same tree rather than running their
+scripts again. `/pd:preflight` moves no state — the issue stays `quickfix`
+until `/pd:pr` publishes — so `pdkit next 12908` reads its run:
+`/pd:preflight` until a full run found nothing that blocks on the tree the
+branch stands on, then `/pd:pr`, naming the commit that run checked.
 
 If the fix outgrows the thresholds, `pdkit issue escalate 12908` sends it back to
 triage. That ordering is not bureaucracy: requirements derived from a diff you

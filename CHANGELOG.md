@@ -505,6 +505,24 @@ and their links go into the repository they were released from.
   does, by one rule both read: the tree named `DESKTOP-<n>`,
   `verify-DESKTOP-<n>` or `repro-DESKTOP-<n>`, or one on a `DESKTOP-<n>/…`
   branch.
+- **On the quickfix route, `pdkit next` named `/pd:preflight` after
+  `/pd:preflight`.** `/pd:preflight` moves no state — the issue is `quickfix`
+  until `/pd:pr`'s publish earns `preflight-green` — and `pdkit next` read the
+  state alone, so a green run left the line where it was while the skill named
+  `/pd:pr`. `pdkit next`, `pdkit state` and the session summary now read the
+  latest run of every check — not `--only`, not `--body-only` — and name
+  `/pd:pr` once it found nothing that blocks on the tree the branch stands on,
+  with the commit it checked. A run with a blocking failure, or a branch that
+  has moved off that tree since, names `/pd:preflight` again and says which;
+  run outside a checkout of the fork, where the branch cannot be read, the
+  line names `/pd:pr` and says so. An open review of the whole branch still
+  names `/pd:quickfix` first.
+- **`/pd:quickfix` ran the full preflight itself and named `/pd:pr` next**,
+  past the `/pd:preflight` the route has. It now hands over to
+  `/pd:preflight`, in a new session: the repository's scripts run once, on
+  that command's model, a cheap one by default, and `/pd:pr`'s preflight
+  after its squash takes their pass on the same tree. Its
+  `--only maintainer-rules` before the review is unchanged.
 
 ## [0.18.0] - 2026-11-30
 

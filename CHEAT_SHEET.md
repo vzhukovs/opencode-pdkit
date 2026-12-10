@@ -138,6 +138,12 @@ outcome, or you have waived it with `pdkit diagnosis waive --issue <n>
 /pd:pr <n>
 ```
 
+The full preflight is `/pd:preflight`'s, on its own model, a cheap one by
+default — `/pd:quickfix` runs only the grep of upstream's rules — and
+`/pd:pr`'s preflight takes the scripts' pass on the same tree. `/pd:preflight`
+moves no state, so `pdkit next <n>` reads its run: `/pd:preflight` until a full
+run found nothing that blocks on the tree the branch stands on, then `/pd:pr`.
+
 If it outgrows the thresholds, `pdkit issue escalate <n>` sends it back to
 triage. Do not reverse that order: requirements derived from a diff you have
 already written describe what you built, not what was needed.

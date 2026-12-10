@@ -45,6 +45,7 @@ import { movesFrom, setOwns, transition } from '../lib/state.js';
 import { WIRING } from '../opencode/bridge/hooks.js';
 import { subagentStop as subagentStopPayloads } from '../opencode/bridge/payload.js';
 import { database } from './helpers/opencode-db.js';
+import { preflightGreen } from './helpers/preflight-evidence.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -859,6 +860,34 @@ describe('re-anchoring', () => {
         assert.equal(typeof turns, 'number');
         assert.match(decision.message, new RegExp(`budget {2}: about ${turns} turns, then a fresh session`));
       });
+    });
+
+    // On the quickfix route /pd:preflight runs between /pd:quickfix and /pd:pr
+    // and moves no state. The session /pd:pr opens in is told /pd:pr, as
+    // `pdkit next` says, and not /pd:preflight a second time.
+    test('a quickfix whose full preflight run is green is sent to /pd:pr, with its budget', async () => {
+      await stop({ worktree: WORKTREE, home });
+      const branch = 'DESKTOP-7150/fix-label';
+      const head = (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: LINKED })).stdout.trim();
+      await execFileAsync('git', ['branch', branch, head], { cwd: LINKED });
+      await transition(7150, 'triaged', { home, route: 'quickfix' });
+      await transition(7150, 'quickfix', { home });
+
+      try {
+        await onBranch(branch, async () => {
+          assert.match((await startIn(LINKED)).message, /run {5}: \/pd:preflight 7150$/m, 'before the run');
+
+          await preflightGreen(7150, { home, head, branch });
+          const decision = await startIn(LINKED);
+          assert.match(decision.message, new RegExp(`run {5}: /pd:pr 7150 — a full preflight run found nothing that blocks on ${head.slice(0, 8)}, where ${esc(branch)} stands$`, 'm'));
+          const { get, load } = await import('../lib/config.js');
+          const turns = get(await load({}), 'budget.turns.pr');
+          assert.equal(typeof turns, 'number');
+          assert.match(decision.message, new RegExp(`budget {2}: about ${turns} turns, then a fresh session`));
+        });
+      } finally {
+        await execFileAsync('git', ['branch', '-D', branch], { cwd: LINKED });
+      }
     });
 
     test('but a terminal issue is not a reason to talk', async () => {
