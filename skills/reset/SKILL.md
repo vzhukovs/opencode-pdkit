@@ -44,7 +44,7 @@ This forgets one issue so the next full cycle starts from nothing.
    the point is that the plan must not be recoverable.
 
 5. **Triage, from nothing.** The record is gone, so the machine reads the issue
-   as `new` again, whose only exit is `triaged` — the next cycle cannot start
+   as `new` again, which only triage leaves — the next cycle cannot start
    anywhere but the beginning, which is the whole point.
 
    ```

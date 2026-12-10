@@ -67,13 +67,15 @@ merged ◄───────────────────────�
      review-in-progress ┘
 
      an answer instead of a diff, waiting on the reporter
-     triaged ──┐
+     new ──────┐
+     triaged ──┤
      planned ──┴─► answered ─┬► resolved   pdkit close --finish --confirmed
                              ├► planned    /pd:plan, for product work
                              └► abandoned  by hand: nobody answered
 
      dropped: pdkit state --to abandoned, with its reason
-     triaged ───────────┐
+     new ───────────────┐
+     triaged ───────────┤
      pr-open ───────────┼─► abandoned
      review-in-progress ┘
 
@@ -98,11 +100,13 @@ edge itself; the section it links to says why.
 | From | To | What takes it | Entry rule |
 |---|---|---|---|
 | `new` | `triaged` | `/pd:triage`, its record step: `pdkit state <n> --to triaged --route <route> --reason "…"` | — |
+| `new` | `answered` | `/pd:triage`, when the triage itself finds the cause outside the repository: `pdkit state <n> --to answered --reason "…"`, in its section on an answer, with no route recorded first | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
+| `new` | `abandoned` | `/pd:triage`'s record step, for an issue not to be worked on — `invalid` is not a route: `pdkit state <n> --to abandoned --reason "…"`, with no route recorded first | — |
 | `triaged` | `triaged` | `/pd:triage`'s record step, on an issue a rework or an escalation brought back: the route chosen again | no route on record; `--route` and `--reason` ([rework](#the-rework-edge)) |
 | `triaged` | `quickfix` | `/pd:quickfix`, its first step | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)) |
 | `triaged` | `planned` | `/pd:plan`, once the plan is written and checked | on `redo`, the last attempt looked up; a new bug, a diagnosis on record ([diagnosis](#a-bugs-diagnosis--a-phase-with-no-state)) |
-| `triaged` | `answered` | `pdkit state <n> --to answered --reason "…"`, in `/pd:triage`'s section on an answer, which `/pd:diagnose` goes on to for a cause outside the repository | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
-| `triaged` | `abandoned` | `/pd:triage`'s record step, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | — |
+| `triaged` | `answered` | `pdkit state <n> --to answered --reason "…"`, in `/pd:triage`'s section on an answer: `/pd:diagnose` goes on to it for a cause outside the repository, and `/pd:triage` takes it when it runs again after a rework or an escalation | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
+| `triaged` | `abandoned` | `/pd:triage`'s record step, run again after a rework or an escalation, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | — |
 | `quickfix` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
 | `quickfix` | `triaged` | `pdkit issue escalate`, from `/pd:quickfix` when the fix outgrows the thresholds | — |
 | `planned` | `plan-approved` | the person: `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`, which `/pd:plan` puts in front of them and does not run | a plan that passes its checks, the set frozen ([approval](#the-approval-is-read-not-typed)) |
@@ -258,8 +262,12 @@ which is the distinction every downstream check depends on.
 
 So `pdkit reset <issue>` **removes the record instead of moving it**. With no
 `state.json`, `state.read` returns `blank()`, which is the machine's own
-representation of nothing has happened here, and `new -> triaged` is the only way
-out of it. The contract is in [section 4](04-contracts/reset.md).
+representation of nothing has happened here, and only triage leaves it: for
+`triaged`, with the route it chose, or, with none chosen, for `answered` or
+`abandoned`. None of the three starts the work halfway —
+`answered` asks for a capture, and the reset moved the earlier ones out with
+the rest — so the next cycle starts where a cycle starts. The contract is in
+[section 4](04-contracts/reset.md).
 
 ## The machine names the next command, not only the next state
 

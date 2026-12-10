@@ -14,8 +14,8 @@ pdkit reset 12345 --confirm   # do it
 ```
 
 The record is **removed rather than moved**, so the machine reads the issue as
-`new` — its own word for nothing has happened here — and `triaged` is the only
-exit. There is no transition back to `new` and there deliberately is not one: it
+`new` — its own word for nothing has happened here — and only triage leaves it.
+There is no transition back to `new` and there deliberately is not one: it
 would put a trip in the history that the work never took, and the distinction
 between "these artefacts were never produced" and "these artefacts were lost" is
 what every later check rests on.

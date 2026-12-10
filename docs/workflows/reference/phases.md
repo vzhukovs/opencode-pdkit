@@ -62,8 +62,10 @@ code and report, and what they find goes back to the phase that writes it.
 - **The person decides** what the issue asks for, its scope, whether upstream
   is asked first, and the route, in rounds; then the read-back. On a record
   already there, which of the three situations it is.
-- **Leaves it** `triaged`, with its route; from there, `abandoned` for an issue
-  not to be worked on, and `answered` for an answer instead of a diff.
+- **Leaves it** `triaged`, with its route; or, with no route recorded,
+  `abandoned` for an issue not to be worked on, and `answered` for an answer
+  it found instead of a diff — each moved from where triage ran, `new`, or
+  `triaged` after a rework or an escalation.
 
 ### `/pd:diagnose`
 
@@ -423,9 +425,9 @@ Each is a scenario of its own, with the commands and the sessions.
   then `/pd:preflight` and `/pd:pr`; a fix that outgrows the thresholds goes
   back to `triaged` with `pdkit issue escalate`, and triage chooses the route
   again — [2 · A one-line fix](../02-one-line-fix.md).
-- **An answer instead of a diff.** From `triaged`, mostly through
-  `/pd:diagnose`, or from `planned`, to `answered`; then `resolved`, back to
-  `planned`, or `abandoned` —
+- **An answer instead of a diff.** From `new`, when triage finds it, from
+  `triaged`, mostly through `/pd:diagnose`, or from `planned`, to `answered`;
+  then `resolved`, back to `planned`, or `abandoned` —
   [6 · An issue that ends in an answer](../06-ends-in-an-answer.md).
 - **A rework.** The reviewer rejected the approach: `pdkit issue rework`, back
   to `triaged`, and `/pd:triage` again before `/pd:plan` —

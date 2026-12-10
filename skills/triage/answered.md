@@ -13,6 +13,10 @@ pdkit findings new --issue <n> --values <file.json>
 pdkit state <n> --to answered --reason "<what the answer is>"
 ```
 
+The move is made from where the issue stands — `new` when triage finds the
+answer itself, `triaged` after `/pd:diagnose` or when triage runs again — and
+not after a move to `triaged`, which would record a route nobody chose.
+
 Three things this route asks that are easy to skip:
 
 1. **Run the workaround, do not reason it out.** `answered` is refused while

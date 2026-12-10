@@ -154,6 +154,18 @@ describe('canTransition', () => {
     assert.equal(canTransition('abandoned', 'triaged'), false);
   });
 
+  // `new` is left by the three moves a triage ends in, and by nothing else: a
+  // route chosen, an answer instead of a diff, an issue not to be worked on.
+  // None of them starts the work halfway, which is what a reset relies on when
+  // it leaves an issue at `new`.
+  test('new is left only by the moves a triage ends in', () => {
+    assert.deepEqual(TRANSITIONS.new, ['triaged', 'answered', 'abandoned']);
+    assert.deepEqual(movesFrom('new'), ['triaged', 'answered', 'abandoned']);
+    for (const to of ['quickfix', 'planned', 'plan-approved', 'resolved']) {
+      assert.equal(canTransition('new', to), false, `new -> ${to}`);
+    }
+  });
+
   test('an unknown state is not a crash', () => {
     assert.equal(canTransition('nonsense', 'triaged'), false);
   });
@@ -374,6 +386,65 @@ describe('an issue whose deliverable is an answer, not a diff', () => {
   test('nothing else has to be captured to move', async () => {
     await transition(603, 'triaged', { home, route: 'standard' });
     assert.equal((await transition(603, 'planned', { home })).ok, true, 'the demand belongs to `answered` alone');
+  });
+});
+
+// /pd:triage runs on an issue in `new`, and two of its endings record no route:
+// an issue not to be worked on, and an answer instead of a diff. Both moves
+// were refused there, since `new` had `triaged` alone, and taking `triaged`
+// first would have written a route nobody chose.
+describe('a triage that ends without a route', () => {
+  const captured = async (issue) => {
+    await mkdir(join(home, 'issues', String(issue), 'validation'), { recursive: true });
+    await writeFile(join(home, 'issues', String(issue), 'validation', 'V1.md'), '# RECEIPT V1\n');
+  };
+
+  test('an issue not to be worked on is abandoned from new, with its reason and no route', async () => {
+    const moved = await transition(604, 'abandoned', { home, reason: 'a duplicate of an issue already fixed' });
+    assert.equal(moved.ok, true, moved.error);
+
+    const record = await read(604, { home });
+    assert.equal(record.state, 'abandoned');
+    assert.equal(record.route, null, 'no route was chosen, so none is recorded');
+    assert.deepEqual(
+      record.history.map((move) => `${move.from} -> ${move.to}: ${move.reason}`),
+      ['new -> abandoned: a duplicate of an issue already fixed'],
+    );
+    const entries = await readJournal({ issue: 604 }, { home });
+    assert.deepEqual(
+      entries.map((entry) => `${entry.event}: ${entry.detail}`),
+      ['abandoned: a duplicate of an issue already fixed'],
+    );
+  });
+
+  test('an answer is recorded from new once something is captured, with what the answer is', async () => {
+    await captured(605);
+
+    const moved = await transition(605, 'answered', { home, reason: 'version skew between the client and the machine it drives' });
+    assert.equal(moved.ok, true, moved.error);
+
+    const record = await read(605, { home });
+    assert.equal(record.state, 'answered');
+    assert.equal(record.route, null, 'an answer is not a route');
+    assert.deepEqual(record.history.map((move) => `${move.from} -> ${move.to}`), ['new -> answered']);
+  });
+
+  // The edge is new; the rule on entering `answered` is the one it always was.
+  test('from new as from triaged, an answer is refused while nothing is captured, and nothing is written', async () => {
+    const refused = await transition(606, 'answered', { home, reason: 'version skew' });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /nothing captured/);
+    assert.match(refused.error, /pdkit validate attach --issue 606/);
+    assert.equal(await exists(606, { home }), false, 'a refused move leaves no record behind');
+  });
+
+  test('and refused without a reason once something is', async () => {
+    await captured(607);
+
+    const refused = await transition(607, 'answered', { home });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /--reason is required/);
+    assert.equal((await read(607, { home })).state, 'new');
   });
 });
 

@@ -540,6 +540,16 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A triage that ended without a route could not record its end.** Two of
+  the ways `/pd:triage` ends are not a route — an issue not to be worked on,
+  which goes to `abandoned`, and an answer it finds instead of a diff, which
+  goes to `answered` — and triage runs on an issue in `new`, whose only edge
+  was `triaged`. Both moves were refused where the skill makes them, and
+  recording `triaged` first would have written a route nobody chose. `new`
+  now leads to `answered` and `abandoned` as well, and the skill says to make
+  the move from where the issue stands. `answered` asks what it asks from any
+  state: something captured, and a reason. Nothing else leaves `new`, so an
+  issue a reset put back there still starts over at triage.
 - **`pdkit close --finish` could remove another issue's trees.** `close` took a
   tree as the issue's when its path or branch merely contained `DESKTOP-<n>`,
   so for issue 123 it listed the trees of issue 1234 as well, and `--finish`
