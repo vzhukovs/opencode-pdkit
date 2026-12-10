@@ -39,7 +39,7 @@ repository, and each one costs a round.
 | `/pd:plan`, `pd-plan-critic` | all of `rules.md` and the calibration: the design a plan decides, and the `Rules:` line of each task |
 | `pd-implementer`, `/pd:quickfix` | all of `rules.md`, the calibration, and this file, before a line is written |
 | `pd-slicer` | §1: most of it is a rule about how to cut |
-| `pd-auditor` | all of `rules.md` and the local rules the plan collected, held against the diff |
+| `pd-auditor` | none of it: upstream's review holds the same commit to all of it. The auditor holds the diff to the plan, and to the local rules the plan collected |
 | `pd-upstream-review` | the skill itself — `SKILL.md`, the procedure, the rules and the comment format — followed as written |
 
 ## Where the plugin is stricter

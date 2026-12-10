@@ -4,10 +4,12 @@
 
 Two readings in fresh context, and neither sees the implementer's reasoning —
 that is what makes them capable of disagreeing. `pd-auditor` holds the diff to
-the plan and to the rules the repository holds every change to. Upstream's own
-review skill, `review-podman-desktop` — the one a maintainer runs on every pull
-request — reads the commit the branch stands on, before it is cut into pull
-requests.
+the plan, and to the local rules the plan collected. Upstream's own review
+skill, `review-podman-desktop` — the one a maintainer runs on every pull
+request — holds the commit the branch stands on to upstream's rules, before it
+is cut into pull requests. Each rule has one reader once the code is written:
+a reader that knows the plan excuses what the plan allowed, and a maintainer's
+run, which does not, will not.
 
 **The audit reports; it changes nothing.** Every change to the code is made in
 `/pd:exec`, which had the branch read on the same two axes before it ended —
@@ -40,12 +42,11 @@ wrong code; code answering no requirement that nevertheless looks reasonable —
 a rename, a helper that only passes its arguments on, code moved with nothing
 changed, the fix of another issue, the forms a maintainer sends back most; a
 change inside `Owns` that the task did not ask for; an added line that breaks a
-rule the repository holds the change to — upstream's `rules.md`, which it reads
-through `pdkit rules path`, by section, and the local rules of the directories
-the change touches, which the plan collected under `## Local rules`; and a test
-that does not test its row — at a seam the plan's decisions do not name,
-observing what the code keeps to itself, or passing without the branch it
-names. None of the five is greppable as a whole.
+local rule of the directories the change touches, which the plan collected
+under `## Local rules` and no maintainer's run reads — upstream's `rules.md` it
+does not read; and a test that does not test its row — at a seam the plan's
+decisions do not name, observing what the code keeps to itself, or passing
+without the branch it names. None of the five is greppable as a whole.
 
 ## The auditor's answer on record
 
@@ -62,12 +63,12 @@ written before answers named their commit stands for none.
 
 ## Upstream's review of the commit
 
-What the maintainer's rules say about the added lines is upstream's review's to
-say first. `pdkit self-review show --issue <n> --whole` prints what `/pd:exec`
-recorded. When that record names the commit the branch stands on, it stands:
-reading the same commit again would cost a round to say what it said. When the
-branch has moved since — a test the validation codified, a fix nobody reviewed
-— or the record predates upstream's skill, the commit is reviewed again:
+What the maintainer's rules say about the added lines is upstream's review's
+alone to say. `pdkit self-review show --issue <n> --whole` prints what
+`/pd:exec` recorded. When that record names the commit the branch stands on, it
+stands: reading the same commit again would cost a round to say what it said.
+When the branch has moved since — a test the validation codified, a fix nobody
+reviewed — or the record predates upstream's skill, the commit is reviewed again:
 `pdkit self-review target --issue <n> --whole` prints what `pd-upstream-review`
 reads — where the skill is kept and which version, the diff of the whole branch
 against its base and its commits, the commit, what ran locally — and nothing of
@@ -101,10 +102,10 @@ fixes in `/pd:exec`; a plan change, by amendment; or accepted, with the
 person's reason written under it in `audit.md`. They are put to the person in
 one round, through Open Code's `question` tool, each with the answer
 recommended first; one decided at the end of `/pd:exec` and raised again on
-code nobody changed keeps its decision. A finding about upstream's rules is
-never accepted there: the maintainer's run would raise it on the pull request.
-Neither is an open finding of upstream's review: it is fixed in `/pd:exec`, and
-`pdkit next` names that while it stands.
+code nobody changed keeps its decision. A local rule the added lines break is
+not put to the person: it is fixed, as at the end of `/pd:exec`. Neither is an
+open finding of upstream's review: it is fixed in `/pd:exec`, and `pdkit next`
+names that while it stands.
 
 `pdkit state <n> --to audited` is earned rather than asserted: it is refused
 until a review by upstream's skill is recorded on the commit the branch stands

@@ -416,9 +416,12 @@ each line, and it is fixed as a finding is, below.
      base, and nothing else. It runs `pdkit audit` and reads the diff, the
      plan, its tasks and `research.md` in its own context; do not read the
      diff here to hand it over. It asks what upstream's review cannot, since
-     a maintainer's run reads no plan: what the code does otherwise than
-     asked, what nobody asked for, what the plan did not anticipate, which
-     test does not test its row.
+     a maintainer's run reads no plan and no directory's own rules: what the
+     code does otherwise than asked, what nobody asked for, what the plan did
+     not anticipate, which test does not test its row, and which added line
+     breaks a local rule the plan collected. Upstream's rules are the
+     review's alone, and the auditor does not read them: a reader that knows
+     the plan excuses what the plan allowed, and a maintainer's run will not.
 
    Two reports, side by side, never merged into one list and never ranked
    against each other. Code that keeps every rule and does the wrong thing
@@ -451,13 +454,13 @@ each line, and it is fixed as a finding is, below.
    - **a plan change** — recommended for a Q3 answered `amend the plan`;
    - **accepted**, with the person's reason.
 
-   A Q3 answered `unclear` goes with no recommendation. A Q4 finding — a rule
-   the added lines break — is not asked: it is fixed, as the review's are. The
-   finding is put in the auditor's words, not softened on its way to the
-   question. Where the `question` tool is not available, the round is one
-   message, the findings numbered, each with its recommended answer, and you
-   wait for the reply. Write each decision under its finding in `audit.md`; the
-   answer above it stays as it came back. The review's open findings are not
+   A Q3 answered `unclear` goes with no recommendation. A Q4 finding — a
+   local rule the added lines break — is not asked: it is fixed, as the
+   review's are. The finding is put in the auditor's words, not softened on
+   its way to the question. Where the `question` tool is not available, the
+   round is one message, the findings numbered, each with its recommended
+   answer, and you wait for the reply. Write each decision under its finding in
+   `audit.md`; the answer above it stays as it came back. The review's open findings are not
    asked about either: a maintainer's run raises them on the pull request.
 4. **Nothing to fix** — the review left nothing open, and no auditor finding
    goes to the code: go on to the move below. The review's questions are

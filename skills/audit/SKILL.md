@@ -1,6 +1,6 @@
 ---
 name: audit
-description: "Audit the branch in fresh context — the diff against the plan and against the repository's rules, and upstream's review of the commit — and report. Changes nothing."
+description: "Audit the branch in fresh context — the diff against the plan, and upstream's review of the commit against upstream's rules — and report. Changes nothing."
 argument-hint: "<issue-number>"
 disable-model-invocation: true
 model: claude-agent/opus#high
@@ -8,9 +8,10 @@ model: claude-agent/opus#high
 
 Two readings in fresh context, and neither sees the implementer's reasoning,
 which is exactly what would make it agree: `pd-auditor` holds the diff to the
-plan and to the rules the repository holds every change to, and upstream's own
-review skill — the one a maintainer runs on every pull request — reads the
-commit the branch stands on.
+plan and to the local rules it collected, and upstream's own review skill —
+the one a maintainer runs on every pull request — holds the commit the branch
+stands on to upstream's rules. Each rule has one reader: the auditor does not
+read upstream's, and the review reads no plan.
 
 **The audit reports. It changes nothing.** Every change is made in `/pd:exec`,
 which had the branch read on the same two axes before it ended — upstream's
@@ -49,7 +50,7 @@ This command reports and never decides. It exits zero whatever it finds.
 every task and every changed file, and that belongs in the context that reads
 the diff.
 
-## 2. The auditor: the plan, and the rules
+## 2. The auditor: the plan
 
 ```
 pdkit audit show --issue <n>
@@ -63,10 +64,10 @@ run to say what it said. When the branch moved since — a fix, a test the
 validation codified — or `audit.md` names no commit, the branch is read again.
 
 Dispatch `pd-auditor` with the issue number and the base, and nothing else.
-It runs `pdkit audit` and `pdkit rules path`, and reads `git diff
-main...HEAD`, the plan, its tasks and `research.md` in its own context. Do not
-read the diff here, not even to hand it over: the auditor's context ends when
-it returns, and this session's is paid for again on every turn until it ends.
+It runs `pdkit audit`, and reads `git diff main...HEAD`, the plan, its tasks
+and `research.md` in its own context. Do not read the diff here, not even to
+hand it over: the auditor's context ends when it returns, and this session's
+is paid for again on every turn until it ends.
 What comes back is the short form at the end of
 `${CLAUDE_PLUGIN_ROOT}/agents/pd-auditor.md`, and that is all this session
 needs. Save it whole to a file, then:
@@ -86,9 +87,9 @@ evidential.
    the code under a task actually implements the requirement is the question.)
 2. Which code answers no requirement?
 3. What changed inside `Owns` that the task never asked for?
-4. Which added lines break a rule the repository holds the change to: upstream's
-   `rules.md`, by section, and the local rules of the directories the change
-   touches, which the plan collected under `## Local rules`?
+4. Which added lines break a local rule of the directories the change touches,
+   which the plan collected under `## Local rules`? Upstream's rules are not
+   its question: the review in section 3 reads them.
 5. Which test does not test its row: written at a seam the plan did not agree,
    observing what the code keeps to itself, or passing without the branch it
    names?
@@ -149,15 +150,16 @@ auditor raises again on code nobody changed since, keeps that decision —
 `audit.r<k>.md` holds it — and is shown with it rather than asked again. Each
 one ends one of three ways:
 
-- **fixed in the code** — a `revert the code` answer, a rule the added lines
-  break, code that answers no requirement, a test that does not test its row.
+- **fixed in the code** — a `revert the code` answer, a local rule the added
+  lines break, code that answers no requirement, a test that does not test its
+  row.
   It is a round of fixes in `/pd:exec <n>`, in a new session; this audit runs
   again after it;
 - **a plan change** — an `amend the plan` answer. The amendment, as
   `/pd:exec` describes it under "When the plan is wrong", before `audited`;
 - **accepted**, with the person's reason, written under the finding in
-  `audit.md`. A finding about upstream's rules is never accepted here: the
-  maintainer's run will raise it on the pull request.
+  `audit.md`. A local rule the added lines break is never accepted here: as at
+  the end of `/pd:exec`, it is not asked, and it is fixed.
 
 An open finding of upstream's review is not the person's to accept either:
 it is fixed in `/pd:exec`, and `pdkit next <n>` says so while it stands.

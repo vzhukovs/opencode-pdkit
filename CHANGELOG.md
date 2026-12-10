@@ -241,6 +241,24 @@ and their links go into the repository they were released from.
   - Why: triage marks the objection `[review]`, and could not be reached after
     a rework — `pdkit next` sent the issue to planning, and triage's own last
     move, to `triaged`, was an edge the machine did not have.
+- **`pd-auditor` holds the diff to the plan, and leaves upstream's rules to
+  upstream's review.** At the end of `/pd:exec`, in `/pd:audit` and after a
+  rebase it asks what only the plan can answer — the requirement done
+  otherwise, the change nobody asked for, what the plan did not anticipate,
+  the test that does not test its row — and whether the added lines keep the
+  local rules the plan collected, which no maintainer's run reads. It no
+  longer runs `pdkit rules path` or reads upstream's `rules.md` and
+  `procedure.md`, and its answer has no `## Rules read`; `pd-upstream-review`
+  is the one reader of those rules once the code is written. An `audit.md`
+  recorded before keeps its shape, and `pdkit audit record` and `show` read
+  both.
+  - Why: the two readers held the same commit to the same rules, and the one
+    that knows the plan excused what the plan allowed: a change the plan had
+    sanctioned was recorded as anticipated, and upstream's review blocked the
+    same line under its rules. A rule finding of the auditor's was fixed
+    outside the review's verdict, the comment rule it also checked is the
+    `maintainer-rules` grep's, and most of what the auditor has found on
+    record could not have been seen without the plan.
 
 ### Removed
 
