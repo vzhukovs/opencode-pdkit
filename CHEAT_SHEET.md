@@ -146,7 +146,9 @@ run found nothing that blocks on the tree the branch stands on, then `/pd:pr`.
 
 If it outgrows the thresholds, `pdkit issue escalate <n>` sends it back to
 triage. Do not reverse that order: requirements derived from a diff you have
-already written describe what you built, not what was needed.
+already written describe what you built, not what was needed. Escalate runs
+from `quickfix` only; once the pull request is open, the way back is
+`pdkit issue rework <n> --reason "…"`.
 
 **multi-slice** — the standard cycle, then `/pd:pr` once per slice, in merge
 order, finishing each before starting the next.
@@ -537,7 +539,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | upstream's review found something in the code, in `/pd:audit` or `/pd:pr` | `/pd:exec <n>` — the fix is made there, then the audit or the pull request again; `pdkit next <n>` names it |
 | a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
 | a review round answered without a push, and `pdkit next <n>` still names it | `pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"` — the pull request waits on its reviewer again |
-| a quickfix outgrew its thresholds | `pdkit issue escalate <n>` |
+| a quickfix outgrew its thresholds | `pdkit issue escalate <n>`, from `quickfix`; once its pull request is open, `pdkit issue rework <n> --reason "<why>"` |
 | something must be set aside | `pdkit defer new --issue <n> --what "<it>"` — drafts the follow-up issue |
 | a task stopped because the plan is wrong | `pdkit task stop --finding <f.json>` — what is wrong, evidence, what else it reaches, the decision, what to change |
 | what goes in the amendment after a stop | `pdkit amendment draft --issue <n> --out <f.json>` in a new session on opus — `opus#xhigh`, the model the plan's critic runs on; no command sets it, so pick it in `/models`. Finish every `[FILL IN: …]` |

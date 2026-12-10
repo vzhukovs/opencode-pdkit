@@ -295,8 +295,9 @@ describe('a refused move back names the way back', () => {
       const run = promisify(execFile)(process.execPath, [bin, 'issue', 'rework', '17002', '--reason', 'start over'], { cwd: home, env: { ...process.env, PDKIT_HOME: home } });
       const error = await run.then(() => null, (failure) => failure);
       assert.notEqual(error, null);
-      assert.match(error.stderr, /triaged -> triaged is not an allowed transition/);
+      assert.match(error.stderr, /issue 17002 is triaged/);
       assert.match(error.stderr, /rework is for a pull request the review rejected/);
+      assert.match(error.stderr, /There is no edge back from triaged/);
       assert.match(error.stderr, /pdkit reset 17002 /);
     } finally {
       await rm(home, { recursive: true, force: true });

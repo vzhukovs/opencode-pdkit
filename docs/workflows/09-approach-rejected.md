@@ -25,6 +25,11 @@ cleared the route. Then `/pd:plan` reads the refused plan as an earlier
 attempt, asks the decisions it rested on again, and does not recommend the
 refused answer.
 
+`pdkit issue rework` runs from an open pull request only, `pr-open` or
+`review-in-progress`. From any other state it refuses before anything moves,
+and names what applies there: `pdkit issue escalate` for a quickfix, and for a
+plan the person's own move, `pdkit state 12345 --to triaged --reason "…"`.
+
 Not to be confused with [starting over](16-starting-over.md). A rework
 keeps everything and adds the objection as a requirement; a reset forgets the lot.
 When a reviewer has told you what is wrong with the design, that sentence is the

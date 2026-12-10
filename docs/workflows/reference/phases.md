@@ -424,14 +424,18 @@ Each is a scenario of its own, with the commands and the sessions.
 - **The quickfix route, and its escalation.** `/pd:quickfix` instead of a plan,
   then `/pd:preflight` and `/pd:pr`; a fix that outgrows the thresholds goes
   back to `triaged` with `pdkit issue escalate`, and triage chooses the route
-  again — [2 · A one-line fix](../02-one-line-fix.md).
+  again — [2 · A one-line fix](../02-one-line-fix.md). Escalate runs from
+  `quickfix` alone: once the pull request is open, the way back is a rework.
 - **An answer instead of a diff.** From `new`, when triage finds it, from
   `triaged`, mostly through `/pd:diagnose`, or from `planned`, to `answered`;
   then `resolved`, back to `planned`, or `abandoned` —
   [6 · An issue that ends in an answer](../06-ends-in-an-answer.md).
 - **A rework.** The reviewer rejected the approach: `pdkit issue rework`, back
-  to `triaged`, and `/pd:triage` again before `/pd:plan` —
-  [9 · The reviewer rejected the approach](../09-approach-rejected.md).
+  to `triaged` from `pr-open` or `review-in-progress`, and `/pd:triage` again
+  before `/pd:plan` —
+  [9 · The reviewer rejected the approach](../09-approach-rejected.md). From
+  any other state it refuses before anything moves, and names what applies
+  there; from a plan, going back to triage is the person's own move.
 - **A re-cut.** An approved or published graph cut again, back to `sliced`, and
   approved again — [11 · Splitting an open pull request](../11-split-open-pr.md),
   [11a · Joining open pull requests](../11a-join-open-prs.md).

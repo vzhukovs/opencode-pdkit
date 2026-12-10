@@ -742,6 +742,9 @@ describe('the artefact checks', () => {
       assert.equal(result.status, 'warn');
       assert.equal(result.blocking, false, 'a warning here must not stop a push');
       assert.match(result.remedy, /pdkit issue escalate/);
+      // The check runs in a review round's preflight too, where the pull
+      // request is open and escalate refuses: the way back there is a rework.
+      assert.match(result.remedy, /pdkit issue rework <n> --reason/);
       assert.match(result.remedy, /nothing here decides it/);
     });
   });

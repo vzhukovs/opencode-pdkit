@@ -540,6 +540,20 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **`pdkit issue escalate` and `pdkit issue rework` took edges that were not
+  theirs.** Both moved the issue to `triaged` from any state the machine had
+  an edge from. From an open pull request `escalate` took the rework's edge,
+  and recorded a rework whose reason was its own default, "escalated from
+  quickfix"; from a plan, `rework` recorded a rework on an issue with no pull
+  request, and `escalate` an escalation "from quickfix" on an issue that was
+  never one. Each now asks where the issue stands before anything moves:
+  `rework` runs from `pr-open` and `review-in-progress`, `escalate` from
+  `quickfix`. From any other state the refusal names what applies there — the
+  other command, from the other's state; from `planned`, the person's own
+  move, `pdkit state <n> --to triaged --reason "…"`, which no phase makes;
+  otherwise the way back, or the step `pdkit next` names. `pdkit --help` says
+  where each runs, and the `quickfix-size` check, which can warn in a review
+  round's preflight, names the rework for an open pull request as well.
 - **A triage that ended without a route could not record its end.** Two of
   the ways `/pd:triage` ends are not a route — an issue not to be worked on,
   which goes to `abandoned`, and an answer it finds instead of a diff, which

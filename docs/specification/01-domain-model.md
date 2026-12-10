@@ -110,7 +110,7 @@ edge itself; the section it links to says why.
 | `quickfix` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
 | `quickfix` | `triaged` | `pdkit issue escalate`, from `/pd:quickfix` when the fix outgrows the thresholds | — |
 | `planned` | `plan-approved` | the person: `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`, which `/pd:plan` puts in front of them and does not run | a plan that passes its checks, the set frozen ([approval](#the-approval-is-read-not-typed)) |
-| `planned` | `triaged` | no phase; only a move typed by hand — the person: `pdkit state <n> --to triaged` | — |
+| `planned` | `triaged` | no phase; only a move typed by hand — the person: `pdkit state <n> --to triaged --reason "…"`. Neither command that goes back takes it: `pdkit issue rework` and `pdkit issue escalate` each refuse a plan and name this move ([rework](#the-rework-edge)) | — |
 | `planned` | `answered` | no phase; only a move typed by hand — the person: `pdkit state <n> --to answered --reason "…"` | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `plan-approved` | `implemented` | `/pd:exec`, once upstream's review of the branch leaves nothing open | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)) |
 | `implemented` | `validated` | `pdkit validate finish`, `/pd:validate`'s last step; a failed step moves nothing | — |
@@ -204,6 +204,20 @@ The edge leads to `triaged` rather than `planned` on purpose: the route is
 chosen again, and planning starts from the issue rather than from the rejected
 diff — the same ordering `escalate` imposes, for the same reason. The pull
 request stays open, the branch stays put, and `--reason` is required.
+
+`pdkit issue rework` takes this edge from these two states and runs from no
+other. The machine leads to `triaged` from more states than either command
+that goes back is for, and both used to take whichever edge they found: a
+rework went on record from a plan, for an issue with no pull request, and
+`pdkit issue escalate` from an open pull request took this edge, recording a
+rework whose reason was its own default, "escalated from quickfix". Each now
+asks where the issue stands before anything moves. `escalate` runs from
+`quickfix` alone; from an open pull request, its refusal names the rework, and
+the rework's refusal from `quickfix` names the escalation. From `planned` both
+refuse: going back to triage from a plan is the person's own move,
+`pdkit state <n> --to triaged --reason "…"`, which no phase makes. From
+anywhere else the refusal names what applies there — the way back where there
+is no edge, or the step `pdkit next` names.
 
 The route is chosen again by triage, and so `pdkit next` sends a reworked issue
 to `/pd:triage`, not to `/pd:plan`: the objection is usually a requirement

@@ -32,6 +32,10 @@ branch stands on, then `/pd:pr`, naming the commit that run checked.
 If the fix outgrows the thresholds, `pdkit issue escalate 12908` sends it back to
 triage. That ordering is not bureaucracy: requirements derived from a diff you
 have already written describe what you built rather than what was needed.
+Escalate runs from `quickfix`, before the pull request is open. Once the pull
+request is open — a review round's fixes can outgrow the thresholds too —
+escalate refuses, and names the way back from there:
+`pdkit issue rework 12908 --reason "…"`.
 
 ## Sessions and models
 
