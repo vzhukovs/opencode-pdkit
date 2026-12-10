@@ -8,11 +8,13 @@
 ```
 
 `pr-sync` stops three times, and the first is before any code changes: a table
-with every open item — thread, review body or comment — and what to do about
-it. Rows marked ⚠ are yours to decide: the reviewer offered alternatives, the
-fix would touch or create a file outside the slice, or the plan changes. Then
-the push, shown as `pdkit pr diff` first; then the replies, all drafts in
-full.
+with every open item — thread, review body or comment — and then a question
+per row, in the reviewer's words, with the decision the plugin recommends
+first. Rows marked ⚠ are yours to decide with nothing recommended unless
+something on record settles them: the reviewer offered alternatives, the fix
+would touch or create a file outside the slice, or the plan changes. Then the
+push, shown as `pdkit pr diff` first; then the replies, all drafts in full,
+asked apart from the push.
 
 The table also carries **our own findings**, as `self (§n)` rows below the
 reviewers' ones. They come from `pdkit preflight <n> --only maintainer-rules`,
@@ -84,10 +86,13 @@ pdkit gate open --issue 17221 --pr 17577 --kind reply   replies, per PR, covers 
   ├─ the hook moves the session into DESKTOP-<n>
   ├─ pdkit pr refresh, pdkit pr threads
   │
-  ❶ the decision table                        ← you answer before any edit
-  │    (a row that changes the plan → an amendment, approved on its own)
+  ❶ the table, then a question per row           ← you answer before any edit
+  │    kept: pdkit pr decisions
+  │    (a row that changes what the plan decided → an amendment;
+  │     one with tasks is reviewed in /pd:plan and run in /pd:exec first)
   │
-  ├─ one pd-thread-resolver per accepted reviewer's row, one pd-implementer per row of our own (sonnet)
+  ├─ pd-implementer per task and concern, under task start (sonnet) — every fix, a reviewer's or ours
+  ├─ pd-thread-resolver drafts the replies (sonnet)
   ├─ cascade, when slices are stacked on the one fixed
   ├─ pdkit preflight, both passes
   │
@@ -116,18 +121,34 @@ to slices. What it looks like, from #19750:
 ```
 
 The decision is one of `accept`, `discuss`, `defer` (recorded with
-`pdkit defer new`) or `reject` with its reason. You answer in a line — `3b, 6 do
-it here, 7 show me the draft first` — and nothing is edited until you have. A
-row that changes the requirements or the slices becomes an amendment, approved
-with `pdkit amendment approve` rather than "ok" in the chat. A reviewer who
+`pdkit defer new`) or `reject` with its reason. You answer each row's question —
+or, where Open Code's `question` tool is not there, in a line, `3b, 6 do it here,
+7 show me the draft first` — and nothing is edited until you have. The
+decisions are kept beside the pull request with `pdkit pr decisions`, and
+`prs/<pr>.md` prints them under "What was done about it": the next round, days
+later, reads why this one decided as it did.
+
+**The plan decided what; a reviewer may change how.** A request that changes
+how the code does what the plan decided is fixed in the task that owns the file,
+even where that task's steps sketched it otherwise. One that changes what was
+decided — a requirement, a task's files, a frozen interface, a seam, a decision
+you made in triage or planning — becomes an amendment, approved with `pdkit
+amendment approve` rather than "ok" in the chat; one that adds or replaces tasks
+is reviewed in `/pd:plan` first, and its tasks run in `/pd:exec` before the round
+comes back here. The plugin recommends `reject` only with what contradicts the
+request: a `file:line`, a requirement, a decision on record. A reviewer who
 refused the approach is not a row to accept: that is
 [`pdkit issue rework`](09-approach-rejected.md), and the round ends.
 
-Each accepted row goes to one `pd-thread-resolver` with the row whole: the item,
-the decision, the option chosen, the files it may touch. If the fix turns out to
-need another file or another approach, it stops and reports, and the row comes
-back to you. A row of our own findings goes to `pd-implementer` instead: there is
-no reply to draft, and it reads the maintainer's rules whole before it writes.
+Each accepted row that changes code goes to a `pd-implementer`, under `pdkit
+task start` for the task that owns the file: the row in the reviewer's words,
+the decision, the option chosen, the files it may touch. It reads the
+maintainer's rules whole before it writes, and sees each test fail before the
+code that makes it pass; the session edits nothing itself. If the fix turns out
+to need another file or another approach, it stops and reports, and the row
+comes back to you. Then one `pd-thread-resolver` drafts the replies, from the
+decisions and what each implementer reported. A row of our own findings gets no
+reply: nobody asked for it.
 
 ### Reading `pdkit pr diff`
 
@@ -175,7 +196,7 @@ What you type, session by session — `/clear` starts the next one:
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `/pd:pr-status` | **new** · anywhere in the fork | `flash#low` | — |
-| `/pd:pr-sync 17577` | **new** · issue tree, **one per review round** | `opus#high` | `pd-thread-resolver` · `sonnet#high`; `pd-implementer` · `sonnet#high` for our own findings; `pd-upstream-review` · `opus#high` before every push, and on the first round of an adopted issue before the table |
+| `/pd:pr-sync 17577` | **new** · issue tree, **one per review round** | `opus#high` | `pd-implementer` · `sonnet#high` for every fix; `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` · `opus#high` before every push, and on the first round of an adopted issue before the table |
 | `pdkit gate open …` | the pr-sync session, when it asks — you confirm | — | — |
 | `pdkit pr list` / `refresh` / `ci` / `threads` / `diff` | **terminal** | — | — |
 

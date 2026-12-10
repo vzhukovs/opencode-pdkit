@@ -1,6 +1,6 @@
 ---
 name: pr-sync
-description: "Process review feedback: triage threads, fix, reply, resolve — and have upstream's review skill read the pull request before every push."
+description: "Process review feedback: decide each item with the person, have pd-implementer fix the code, draft the replies — and have upstream's review skill read the pull request before every push."
 argument-hint: "<pr-number>"
 disable-model-invocation: true
 model: claude-agent/opus#high
@@ -117,10 +117,21 @@ commit and the body about to be pushed, leaving nothing open.
    approach.** "This should not be done this way at all" is not a change to
    make, and classifying it `accept` starts an edit against a design the
    maintainer already refused. It is `pdkit issue rework <n> --reason "<what
-   was refused>"`: back to `triaged`, pull request left open, branch untouched,
-   planning starting again from the issue rather than from the diff. Say so and
-   stop — what to do instead is the next planning round's question, and the
-   reviewer usually named it.
+   was refused>"`: back to `triaged` with its route cleared, pull request left
+   open, branch untouched. What the reviewer objected to is usually a
+   requirement nobody wrote down, and the route is chosen again; both are
+   triage's, which writes the objection as a `[review]` requirement before
+   anything is planned. Say so and stop, and hand the person the message that
+   starts it, the invocation line first and the reviewer's words after it:
+
+   ```
+   /pd:triage <n>
+   The review of #<k> rejected the approach: <url>
+   "<the reviewer's words, as written>"
+   ```
+
+   `pdkit next <n>` names it as well. What to do instead is a question for
+   triage and then the plan, and the reviewer usually named it.
 
    **A sixth: the reviewer wants something landed first.** "This should be its
    own PR, before this one." Before offering anything, compare the files that
@@ -176,8 +187,8 @@ from a slice until the overlap goes away, no rewriting work as prose so
 nothing parses it. Each of those turns a refusal now into a worse one later,
 or into nothing at all.
 
-4. **Decide with the person, before any code changes.** Show one table, every
-   open item a row, and stop:
+4. **Decide with the person, before any code changes.** First one table, every
+   open item a row — the overview the questions are asked from:
 
    ```
    #  Item (who, where)                    Decision  How                         Files
@@ -188,24 +199,56 @@ or into nothing at all.
    7  reviewer, question                   discuss   answer from validation V2
    ```
 
-   Mark ⚠, and leave the choice to the person, wherever the decision is not
-   yours to take:
+   Then the decisions, all in one `question` call, a question per row: a short
+   header (`#3 reviewer, index.spec.ts:211`); the item in the reviewer's own
+   words with its `path:line`, not softened on its way to the question; the
+   decision you recommend as the first option, `(Recommended)` at the end of
+   its label, worded so that taking it is a yes; and the other decisions that
+   are real options, each with the command that carries it. Where the
+   `question` tool is not available, the table is the round: the person
+   answers in a line — "3b, 6 do it here" — and you wait for it. Nothing is
+   edited until every row is decided. A fix the person did not see decided is
+   the failure this step exists for: a session that chose an extraction on its
+   own left the push as the first anyone heard of the new files.
+
+   Mark ⚠ wherever the decision is not yours to take:
 
    - the reviewer offered alternatives — "either … or …" is a question to the
      author, and the author is the person, not the session;
    - the fix would touch a file outside the item's slice, or create one;
-   - the decision changes what the plan promised (step 5).
+   - the fix would change what the plan decided (below).
+
+   A ⚠ row is recommended only where something on record decides it — a rule,
+   a decision of the person's, a slice's files. Where the reviewer offered
+   alternatives and nothing does, it goes with no recommendation.
+
+   **The plan decided what; a reviewer may change how.** What the plan
+   decided is the requirement a task satisfies, each task's `Owns`, the
+   signatures of the frozen interfaces, the seams the tests sit at, and the
+   person's decisions — the `Q<k>` lines under `## Decisions` in `issue.md`,
+   the `P<k>` lines under `## Open decisions` in `plan.md`. A request that
+   changes how the code does what was decided is `accept`, fixed in the task
+   that owns the file, even where a step of that task sketched the code
+   otherwise: no amendment. A request that changes what was decided is an
+   amendment (step 5), and its row quotes the decision it changes, with its
+   line. So is a fix the task's `Done when` refuses: a command that checks the
+   code's wording — `pdkit plan check` warns of one as `done-when-text` — is
+   the plan's, and only an amendment changes it.
+
+   **Recommend `reject` only with what contradicts the request**: a
+   `file:line`, a requirement, or a decision on record. A preference of ours
+   does not, and neither does the plan's sketch of how.
 
    **Our own findings are rows too**, below the reviewers' ones, with the
    source `self (§n)`. They come from the `maintainer-rules` check in step 1
    and from upstream's review in step 1a or step 8. They never merge into a
    reviewer's row: nobody asked for them, and a reply must not present them
    as an answer to someone.
-   - Propose `accept` when the fix stays inside the item's slice.
-   - Mark ⚠ and propose `defer` when it does not, and for any section 1
+   - Recommend `accept` when the fix stays inside the item's slice.
+   - Mark ⚠ and recommend `defer` when it does not, and for any section 1
      finding. Splitting an open pull request mid-review is a decision about
      the pull request, not a fix.
-   - Propose `reject`, with the reason, when the hit is a false positive. A
+   - Recommend `reject`, with the reason, when the hit is a false positive. A
      grep cannot see context.
 
    ```
@@ -214,11 +257,20 @@ or into nothing at all.
    9  self (§1), tests and impl together   ⚠ defer   separate PR for the test    —
    ```
 
-   Everything else you may propose outright. The person answers in a line —
-   "3b, 6 do it here" — and nothing is edited until they have. A fix the person
-   did not see decided is the failure this step exists for: a session that
-   chooses an extraction on its own leaves the push as the first anyone hears
-   of the new files.
+   **Keep the decisions beside the pull request**, once every row is decided:
+
+   ```
+   pdkit pr decisions <k> --values <f>
+   ```
+
+   `decisions` in the values file holds a line per row, in the table's order:
+   `#<k> · <who, where> → <decision>: <how> · recommended | own` —
+   `recommended` when the person took the decision you recommended, `own` when
+   they chose another or wrote their own — and after it the ID the row already
+   has, such as the `D<k>` of step 3. Rows decided later in the round, a `self`
+   row from step 8, are kept with one more call. `pdkit pr render` prints every
+   decision kept under "What was done about it", where the next round, days
+   later, reads the reasons of this one.
 
 4b. **A `block` row, once decided.** Nothing about it is edited on this branch.
 
@@ -256,32 +308,88 @@ or into nothing at all.
    rows say the work was split out, name the new issue once it exists, and
    say that this pull request will be rebased after it merges.
 
-5. **Amendments.** If an `accept` changes what the plan promised — a new
-   requirement, a changed one, a slice that has to move — then
-   `pdkit amendment new --issue <n> --values <f>`, with every requirement it
-   touches as a row of `rows` — `{"rid": "R7" | ["R2", "R6"], "change": …,
-   "detail": …}`, change being `added`, `withdrawn`, `unchanged`, `superseded
-   by R<k>` or `replaced by R<k>`. Never finish the table by hand: approval
-   applies it to the issue's R-IDs and to plan.md. **It goes to the user for
-   approval, and nothing moves until it is approved.** An amendment applied
-   quietly turns the plan into a record of what happened rather than a statement
-   of what was intended.
+5. **Amendments.** A row decided to change what the plan decided is an
+   amendment, and nothing is edited for it until the person has approved it.
+   An amendment applied quietly turns the plan into a record of what happened
+   rather than a statement of what was intended. Two sizes, as in `/pd:exec`:
 
-6. **Fix.** One `pd-thread-resolver` per accepted row, given the row as
-   approved: the item, the decision, the option chosen, and the files it may
-   touch. It implements that and nothing wider; if the fix turns out to need
-   another file or another approach, it stops and reports, and the row comes
-   back to the person. Resolvers draft the reply as well as the change. They
-   never publish. Wait for every resolver's and implementer's report before
-   step 7.
+   - **Requirements only** — a requirement reworded, withdrawn or superseded,
+     and no task added or replaced: `pdkit amendment new --issue <n> --values
+     <f>`, every requirement it touches a row of `rows` — `{"rid": "R7" |
+     ["R2", "R6"], "change": …, "detail": …}`, change being `added`,
+     `withdrawn`, `unchanged`, `superseded by R<k>` or `replaced by R<k>`.
+     Never finish the table by hand: approval applies it to the issue's R-IDs
+     and to plan.md. The person approves it here: `pdkit amendment approve
+     A<k> --issue <n> --by <who>`.
+   - **A task added or replaced** — a requirement the reviewer added needs a
+     task that satisfies it, since approval refuses an R-ID no live task
+     carries, and a changed one usually changes one. The task goes under
+     `Slices affected` in exactly a plan's shape, its heading naming what it
+     replaces, the next free T-ID, no ID reused:
 
-   A `self` row goes to a `pd-implementer`, not to a resolver. Nobody asked
-   for it, so there is no reply to draft, and it is one of upstream's rules,
-   which the implementer reads whole before it writes. Brief it as "A finding
-   to fix" in `${CLAUDE_PLUGIN_ROOT}/agents/pd-implementer.md`, with the paths
-   `pdkit rules path` prints, under `pdkit task start` for the task that owns
-   the file when the issue has tasks, with `pdkit receipt write` and `pdkit
-   task stop` after it.
+     ```
+     ### T5 (replaces T2): <title>
+     - Satisfies: R1, R7
+     - Owns: packages/main/src/index.ts
+     - Done when: `pnpm typecheck:main && pnpm exec eslint packages/main/src/index.ts && npx vitest run packages/main/src/index.spec.ts` -> exit 0
+     - Tests:
+       | <case> | <when> | <asserts> | <fails without the change because> |
+     - Steps:
+       1. <step>
+     ```
+
+     `pdkit plan probe <n> --amendment A<k>` runs its commands. Then it is
+     reviewed as a plan, `/pd:plan <n>` in a new session — `pdkit next <n>`
+     names the step — and approved there; its tasks run in `/pd:exec <n>`,
+     red before green, in the session after that; and the round comes back
+     here, `/pd:pr-sync <k>`, reading what this one decided from
+     `prs/<k>.md`. `pdkit amendment approve` refuses it until its review is
+     applied, unless the person approves it without one and says why.
+
+   The rows that do not wait on the amendment carry on this round. Mark the
+   others `blocked by A<k>`, as a blocker's rows are marked.
+
+6. **Fix: the code is written by `pd-implementer`, and by nothing else.** Every
+   accepted row that changes code goes to one — a reviewer's row as much as a
+   `self` row, and with them the nits `record` lists apart (step 8). This
+   session edits no file of the pull request, whatever model it runs on. An
+   implementer reads upstream's rules whole before it writes, sees each case
+   fail before the code that turns it green, and checks its diff against the
+   rules; a fix written without that is the one the next review sends back.
+   Fixes written that way have come back from a maintainer as a new exported
+   function the rules forbid, and as a helper nobody had asked for.
+
+   Group the rows by the task that owns their files — `pdkit pr threads` names
+   it on each row — and by concern within a task, since each concern is a
+   commit of its own (below). For each group, one at a time:
+   1. `pdkit task start --issue <n> --task T<k>`. It accepts a task that is
+      done; from here, writes outside its `Owns` are refused. An issue with no
+      tasks — the quickfix route, an adopted one — has none to start.
+   2. A fresh `pd-implementer`, briefed as "A finding to fix" in
+      `${CLAUDE_PLUGIN_ROOT}/agents/pd-implementer.md`: its task file, each
+      row in the reviewer's own words with its `path:line`, the decision and
+      the option the person chose, the files it may touch, and the paths
+      `pdkit rules path` prints. Not the thread's conversation, not the table.
+   3. `pdkit receipt write --issue <n> --task T<k>`. A red one goes to a fresh
+      implementer with what its command printed — not to this session, where
+      every file a debugging run reads would stay for the rest of the round.
+   4. `pdkit preflight <n> --only maintainer-rules`, and the report read as
+      `/pd:exec` reads one: a fail on its lines sends the group back to a
+      fresh implementer; each case a fix adds has its `red:` or `added test:`
+      line; each `deviated:` line is said to the person.
+   5. Commit, as below. Then `pdkit task stop`.
+
+   A fix that turns out to need a file the row did not name, an approach other
+   than the one decided, or a change to what the plan decided is a stop, not a
+   wider fix: the implementer reports it, and the row goes back to the person,
+   as a row of step 4 or as an amendment.
+
+   **The replies.** Once every fix is committed, one `pd-thread-resolver`
+   drafts the round's replies: each row as decided, and for an accepted one
+   the implementer's line for it and its commit; a row decided `discuss`,
+   `defer` or `reject` it answers from the code and the reason decided. It
+   drafts and never publishes. Save each draft to a file, which `pdkit pr
+   reply` takes its body from. A `self` row gets no reply: nobody asked for it.
 
    **The commits of a round.** Upstream's contributing guide asks for review
    rounds to be visible as new commits, and for commits to be logical pieces
@@ -299,7 +407,13 @@ or into nothing at all.
 7. **Cascade.** If a fix touched a slice something else is stacked on:
    `pdkit slice cascade --issue <n> --from <i>`. It rebases the dependants and
    verifies them again, and marks anything that stopped being standalone rather
-   than rebasing it into a lie.
+   than rebasing it into a lie. A rebase that conflicts is aborted, and
+   `conflicts: #<i>` names the slice it stopped at: that slice and every one
+   after it did not move. Rebase that slice's branch onto its base yourself and
+   resolve each conflict as `/pd:resume` does in its step 3 — classified by
+   `pd-conflict-analyst`, one in code re-applied by an implementer under the
+   task that owns the file, a semantic one stopped for an amendment, each
+   journaled with `pdkit journal conflict` — then run the cascade again.
 
 8. **Preflight.** `pdkit preflight <n> --slice <i>`, both passes, as in
    `/pd:pr`. A previous green means nothing now. Pass two reads the body that
@@ -320,16 +434,24 @@ or into nothing at all.
    there first with `gh pr view <k> --json title,body`. A maintainer's run
    reads the whole pull request again after every push, not only this round's
    commits, so this one does too. An open finding is a new row for step 4,
-   with source `self (§n)`, decided and fixed like any row before the push —
-   this command changes code, by the person's decision. So is a `nit:` that
-   `record` lists apart beside an open finding — under a rule, on a line the
-   change wrote — since a later run may weigh it as an `issue:`; any other
-   `nit:`, and a `question:`, is not, and stays in the record. A round that changed what the
-   pull request does changes its body too: the review rejects a body that no
-   longer describes the diff. The `self-review` check fails until a review of
-   the commit being pushed leaves nothing open. The rounds end as in `/pd:pr`
-   step 5: at `review.self_review_rounds` the next one is refused, and you
-   stop and ask the person.
+   with source `self (§n)`, decided, kept with `pdkit pr decisions` and
+   fixed like any row before the push — this command changes code, by the
+   person's decision. So is a `nit:` that `record` lists apart beside an open
+   finding — under a rule, on a line the change wrote — since a later run may
+   weigh it as an `issue:`; any other `nit:`, and a `question:`, is not, and
+   stays in the record. A round that changed what the pull request does
+   changes its body too: the review rejects a body that no longer describes
+   the diff. The `self-review` check fails until a review of the commit being
+   pushed leaves nothing open.
+
+   **The rounds end.** Each open finding `record` prints says whether its line
+   changed since the review of the round before. One on a line no fix touched
+   is the same code read again by a run that weighed it otherwise: it is fixed
+   all the same, and counted for the person. At `review.self_review_rounds`
+   the next round is refused. Stop and ask the person, with what is still
+   open, how much of it sits on code no fix changed, and how the diff grew
+   since the first round; going on is theirs to word: `pdkit self-review
+   continue --issue <n> --slice <i> --reason "<what is different this time>"`.
 
 9. **Publish, in this order.** First show what the push would change:
 
@@ -359,7 +481,11 @@ or into nothing at all.
    Two tokens, because these are two different acts of consent. The push token
    is per branch and is spent on use. The reply token covers **the batch of
    drafts the user read in one go** — show all of them, ask once, then send.
-   Asking eight times in a row is how a gate becomes a reflex.
+   Asking eight times in a row is how a gate becomes a reflex. Ask the two
+   apart, each its own question with what it is about on screen: the push
+   after the diff, the replies after the drafts. A "yes" once given to the
+   push, the body, a comment and a request for review together was four
+   consents taken as one.
 
    Show every draft reply in full before asking. Not a summary: the point of the
    gate is that a person reads what is about to be published under their name.
@@ -371,8 +497,9 @@ or into nothing at all.
    drafts cite the commits it published; `pdkit pr reply` refuses a reply that
    cites a commit the pull request's head does not contain.
 
-10. **Record.** `pdkit pr render <k>` writes `prs/<k>.md`, including what was
-   done about each thread. A conversation with a reviewer outlives the
+10. **Record.** `pdkit pr render <k>` writes `prs/<k>.md`, with every decision
+   `pdkit pr decisions` kept under "What was done about it", beside the
+   threads and the replies. A conversation with a reviewer outlives the
    conversation.
 
 ## When the phase went somewhere it should not
@@ -411,10 +538,11 @@ removing their question.
 
 `budget.turns.pr_sync` is per round, and it is a guide, not a count: nothing in
 the plugin can tell how many turns a session has taken, and neither can you.
-Stop between threads, never inside one. A fix is a commit; a draft reply should
-be a file before you stop — `pr reply` takes its body from one anyway. Then ask
-for a restart, and the new session takes up the threads `pdkit pr threads <k>`
-still shows open.
+Stop between groups of rows, never inside one. The decisions are kept with
+`pdkit pr decisions` before the first fix, a fix is a commit, and a draft reply
+should be a file before you stop — `pr reply` takes its body from one anyway.
+Then ask for a restart: the new session reads the round's decisions in
+`prs/<k>.md` and takes up the threads `pdkit pr threads <k>` still shows open.
 
 ## Next
 
@@ -424,5 +552,7 @@ the answer arrives days later, and this round is in `prs/<k>.md`, not in
 anything that needs re-reading on each turn of the next. `/pd:pr-status` shows
 what else is waiting. Once every pull request of the issue has merged,
 `/pd:close <issue>`. If the approach was rejected and the issue went back to
-`triaged`, planning restarts with `/pd:plan <issue>`. `pdkit next <issue>`
+`triaged`, triage runs again, `/pd:triage <issue>`, and planning after it.
+After an amendment that adds tasks, `/pd:plan <issue>` reviews it and
+`/pd:exec <issue>` runs them before the next round here. `pdkit next <issue>`
 prints whichever line applies.

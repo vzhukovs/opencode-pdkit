@@ -5,14 +5,14 @@
 | Agent | Model | Tools | Role |
 |---|---|---|---|
 | `pd-scout` | sonnet#high | Read, Grep, Glob, Bash (ro) | reconnaissance, ≤ 40 lines (50 with local rules and modes of the environment), every claim `file:line`, proposes nothing |
-| `pd-implementer` | sonnet#high | everything except push/gh | one task, only files from `Owns`, built one row of its `## Tests` at a time, each case seen red for its row's reason before the code that turns it green; the tests it adds named, a step written otherwise only where a rule or the lint refused it, and named; a receipt with real output. Or one finding — of a review, of the auditor, a red receipt — fixed inside the files of the task that owns it |
+| `pd-implementer` | sonnet#high | everything except push/gh | one task, only files from `Owns`, built one row of its `## Tests` at a time, each case seen red for its row's reason before the code that turns it green; the tests it adds named, a step written otherwise only where a rule or the lint refused it, and named; a receipt with real output. Or one finding — of a review, of the auditor, of a reviewer on the pull request, a red receipt, a change a rebase left on upstream's side — fixed inside the files of the task that owns it; the one agent that writes code |
 | `pd-auditor` | sol#high | Read, Grep, Glob, Bash (ro) | the spec axis: the diff against the plan — the requirement done otherwise, the change nobody asked for, the test that does not test its row — and against the rules the repository holds every change to, upstream's `rules.md` by section and the plan's local rules; in fresh context, at the end of `/pd:exec` beside upstream's review, and in `/pd:audit` when the branch moved since; reports, fixes nothing |
 | `pd-plan-critic` | opus#xhigh | Read, Grep, Glob | adversarial review of the **plan**, before code, dispatched by `/pd:plan` with a brief nobody writes by hand: the whole plan, some of its areas, one axis across it, or a proposed amendment's tasks; checks the plan's written answers and the design it settles against sections 1–10 of upstream's review rules, and against the design the person decided |
 | `pd-slicer` | opus#high | Read, Grep, Bash | the slice graph, from the finished diff |
 | `pd-validator` | terra#medium | Bash + Playwright MCP tools | drives the built application, collects evidence |
 | `pd-archaeologist` | sol#high | Read, Bash (git log/blame) | history: reverts, regressions, who and why |
-| `pd-conflict-analyst` | opus#high | Read, Grep, Bash | mechanical conflict or semantic |
-| `pd-thread-resolver` | sonnet#high | Read, Edit, Bash | one review thread → fix + draft reply |
+| `pd-conflict-analyst` | opus#high | Read, Grep, Glob, Bash | each conflict of a rebase, by whether what the plan decided still holds: mechanical in form, mechanical in code — the task that owns the file makes its change again — or semantic, which stops for an amendment; resolves nothing |
+| `pd-thread-resolver` | sonnet#high | Read, Grep, Glob, Bash | the replies of one review round, drafted from the decisions and the implementers' reports; changes no code, publishes nothing |
 | `pd-upstream-review` | opus#high | Read, Grep, Glob, Bash | runs upstream's own review skill, `review-podman-desktop`, as written, and returns the comment it writes: on the whole branch at the end of `/pd:exec` and in `/pd:audit`, on our own pull request before a push, on someone else's pull request |
 
 **The review is upstream's, not the plugin's.** podman-desktop keeps the skill

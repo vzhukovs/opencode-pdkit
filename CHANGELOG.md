@@ -173,6 +173,74 @@ and their links go into the repository they were released from.
 - **A red receipt goes to a fresh implementer** with what its command printed.
   The session that runs the tasks no longer debugs one itself, and its context
   stays the size of the queue.
+- **`/pd:pr-sync` decides each item with you in one round, and keeps the
+  decisions.** The table stays as the overview; then one `question` call, a
+  question per row in the reviewer's own words, the decision recommended first.
+  A row the session cannot decide — the reviewer offered alternatives, the fix
+  leaves the slice, it changes what the plan decided — is recommended only
+  where something on record settles it, and `reject` only with what
+  contradicts the request. The push and the replies are asked apart. The plan
+  decides what, a reviewer may change how, as in `/pd:exec`: a request about
+  how is fixed in the task that owns the file, and what the plan decided —
+  requirements, `Owns`, frozen interfaces, seams, your `Q<k>` and `P<k>`
+  decisions — moves only by an amendment, as does a `Done when` that refuses
+  the fix.
+  - Why: a "yes" given once covered a push, the body, a comment and a request
+    for review together; and an amendment replaced a task only because its
+    steps had pinned a type the review rejected.
+- **`pdkit pr decisions <k> --values <f>`** keeps the decisions of a review
+  round in `prs.json`, a line per row in the shape triage and the plan keep
+  theirs — `#<k> · <who, where> → <decision> · recommended | own` — appended,
+  never rewritten. `pdkit pr render` prints them under "What was done about
+  it", which until now read "Nothing yet." on every pull request on record:
+  the next round, days later, had the threads and not the reasons.
+- **Every fix in `/pd:pr-sync` is `pd-implementer`'s**, a reviewer's as much as
+  one of our own findings: under `pdkit task start` for the task that owns the
+  file, one group of rows at a time, with its receipt, the `maintainer-rules`
+  grep and the report read as `/pd:exec` reads one; a red receipt goes to a
+  fresh implementer. The session edits no file, whatever model it runs on.
+  `pd-thread-resolver` now drafts the round's replies from the decisions and
+  the implementers' reports, and changes no code; its tools are Read, Grep,
+  Glob and Bash.
+  - Why: fixes a resolver wrote came back from a maintainer as a new exported
+    function the rules forbid and as a helper nobody had asked for, and in
+    practice reviewer rows had gone to resolvers, to implementers with no task
+    started, and to the session itself.
+- **An amendment with tasks is reviewed as a plan before it is approved,
+  wherever it was raised.** `/pd:pr-sync` and `/pd:resume` write one in a
+  plan's shape and send it to `/pd:plan`, as `/pd:exec` did; its tasks run in
+  `/pd:exec`. `pdkit amendment approve` refuses an amendment that adds or
+  replaces tasks until its review is applied — after what is wrong with the
+  amendment itself, which it still reports first. `--unreviewed --reason
+  "<why>"` approves one without the review, and the journal keeps the reason.
+  - Why: of the amendments with tasks raised in review rounds and rebases, four
+    of five were approved in the turn that proposed them, and one's tasks were
+    then written by the session that rebased.
+- **`pd-conflict-analyst` classifies a conflict by whether what the plan
+  decided still holds.** Mechanical in form — imports, formatting, a moved
+  file, a rename — is resolved where it happens. Mechanical in code keeps
+  upstream's side, and the task that owns the file makes its change again
+  through `pd-implementer`, its tests red before green: nothing writes code
+  into a conflict by hand. Semantic aborts the rebase for an amendment, written
+  against the code upstream has now. What is red after the rebase goes to the
+  task that owns it, and when the rebase touched what the plan stands on,
+  `pd-auditor` reads the branch and you decide its findings. A conflict `pdkit
+  slice cascade` stops at is resolved the same way. The journal keeps its two
+  kinds.
+  - Why: a resolution written into a conflict turned a constructor call into a
+    cast, the next review's first blocker; and the tasks that went red after a
+    rebase were debugged in the session rather than by their tasks.
+- **A rework goes back through triage.** After `pdkit issue rework`, `pdkit
+  next` names `/pd:triage`, not `/pd:plan`: the objection becomes a `[review]`
+  requirement and the route is chosen again, as the rework edge always
+  intended. Triage records it by moving the issue from `triaged` to itself,
+  which the machine now accepts only on a record a rework or an escalation
+  left without a route, and which no summary offers as a move. `/pd:pr-sync`
+  hands you the message that starts it, with the reviewer's words; `/pd:plan`
+  reads the refused plan as an earlier attempt.
+  - Why: triage marks the objection `[review]`, and could not be reached after
+    a rework — `pdkit next` sent the issue to planning, and triage's own last
+    move, to `triaged`, was an edge the machine did not have.
 
 ### Removed
 

@@ -60,6 +60,13 @@ const VALUES = {
 };
 
 /**
+ * Approval without the review a plan gets, said so: what the tests of an
+ * amendment's tasks read is what approval writes, and the review is
+ * /pd:plan's, held by its own tests.
+ */
+const UNREVIEWED = ['--unreviewed', '--reason', 'what is tested here is what approval writes'];
+
+/**
  * A plan whose tasks already follow the amendment — writing those is a separate
  * step — and whose Requirements line is the one approval has to move.
  *
@@ -157,7 +164,7 @@ async function propose() {
  * is applied.
  */
 async function approvedPlan() {
-  await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+  await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
   const at = (await read(ISSUE, { home })).state;
   for (const to of at === 'planned' ? ['plan-approved'] : ['planned', 'plan-approved']) {
     const moved = await transition(ISSUE, to, { home });
@@ -383,7 +390,7 @@ describe('the tasks an amendment writes', () => {
   const record = () => read(ISSUE, { home });
 
   test('approve renders the new task file from the amendment, with the plan parser\'s reading of it', async () => {
-    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
 
     assert.equal(out.code, 0, out.stderr);
     assert.match(out.stdout, /wrote tasks\/T3\.md/);
@@ -409,7 +416,7 @@ describe('the tasks an amendment writes', () => {
     const row = '| a second quit while disposing | dispose is pending | the quit is vetoed | the second quit exits |';
     await writeFile(join(home, 'values.json'), JSON.stringify({ ...VALUES, slices: SLICES.replace('- Steps:', `- Tests:\n  ${row}\n- Steps:`) }));
 
-    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
 
     assert.equal(out.code, 0, out.stderr);
     assert.deepEqual(parseTask(await readFile(issueFile('tasks', 'T3.md'), 'utf8')).tests, [row]);
@@ -419,7 +426,7 @@ describe('the tasks an amendment writes', () => {
   test('the replaced task is marked withdrawn in its file and in the record, and owns nothing', async () => {
     assert.deepEqual((await record()).owns.T2, ['packages/main/src/mainWindow.ts']);
 
-    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
 
     assert.equal(out.code, 0, out.stderr);
     assert.match(out.stdout, /withdrawn {5}T2 \(replaced by T3\) — no longer owns packages\/main\/src\/mainWindow\.ts/);
@@ -442,7 +449,7 @@ describe('the tasks an amendment writes', () => {
   test('plan.md gains the block, and plan check passes on the amended plan', async () => {
     assert.doesNotMatch(await readFile(issueFile('plan.md'), 'utf8'), /### T3/);
 
-    await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+    await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
 
     const text = await readFile(issueFile('plan.md'), 'utf8');
     assert.match(text, /### T2: close handler[\s\S]*### T3 \(replaces T2\): a second before-quit is vetoed[\s\S]*\n\n## Upstream compliance/);
@@ -453,7 +460,7 @@ describe('the tasks an amendment writes', () => {
   });
 
   test('task sync keeps a withdrawn task withdrawn rather than giving it its files back', async () => {
-    await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+    await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
 
     const out = await pdkit('task', 'sync', '--issue', String(ISSUE));
 
@@ -529,7 +536,7 @@ describe('the tasks an amendment writes', () => {
   test('a new task that would take an existing ID is refused', async () => {
     await writeFile(join(home, 'values.json'), JSON.stringify({ ...VALUES, slices: SLICES.replace('### T3 (replaces T2)', '### T1 (replaces T2)') }));
 
-    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
 
     assert.notEqual(out.code, 0);
     assert.match(out.stderr, /T1 is already a task in the plan \("reproduce the stall"\)/);
@@ -558,10 +565,39 @@ describe('the tasks an amendment writes', () => {
     assert.equal((await readJournal({ issue: ISSUE, event: 'amendment-tasks' }, { home })).length, 1);
   });
 
+  // Amendments raised in a review round or a rebase were approved in the turn
+  // that proposed them, and their tasks reached execution with no critic
+  // having read them. `pdkit next` named the review; approve holds to it.
+  test('approve refuses one that adds tasks before /pd:plan has reviewed it, and says how to go on', async () => {
+    const id = await propose();
+
+    const out = await pdkit('amendment', 'approve', id, '--issue', String(ISSUE));
+
+    assert.notEqual(out.code, 0);
+    assert.match(out.stderr, /A1 adds or replaces tasks and no round of pd-plan-critic has read it, so it stays proposed/);
+    assert.match(out.stderr, /\/pd:plan 18915, in a new session — pdkit next 18915 names the step/);
+    assert.match(out.stderr, /--unreviewed --reason "<why>"/);
+    assert.match(await readFile(issueFile('amendments', `${id}.md`), 'utf8'), /^- Status: proposed/m);
+    await assert.rejects(readFile(issueFile('tasks', 'T3.md'), 'utf8'));
+  });
+
+  test('--unreviewed is the person\'s to give, with the reason, and the journal keeps both', async () => {
+    const id = await propose();
+
+    const bare = await pdkit('amendment', 'approve', id, '--issue', String(ISSUE), '--unreviewed');
+    assert.notEqual(bare.code, 0);
+    assert.match(bare.stderr, /--unreviewed needs --reason/);
+
+    const out = await pdkit('amendment', 'approve', id, '--issue', String(ISSUE), '--by', 'maintainer1', ...UNREVIEWED);
+    assert.equal(out.code, 0, out.stderr);
+    const [entry] = await readJournal({ issue: ISSUE, event: 'amendment-approved' }, { home });
+    assert.equal(entry.detail, 'A1 — by maintainer1 — approved without its review as a plan — what is tested here is what approval writes');
+  });
+
   test('a task file already there as a different task is reported, not overwritten', async () => {
     await taskFile('T3', 'something else entirely', 'R3', 'packages/main/src/other.ts');
 
-    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE));
+    const out = await pdkit('amendment', 'approve', await propose(), '--issue', String(ISSUE), ...UNREVIEWED);
 
     assert.notEqual(out.code, 0);
     assert.match(out.stderr, /tasks[\\/]T3\.md: already there as "something else entirely"/);

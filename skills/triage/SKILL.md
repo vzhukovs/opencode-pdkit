@@ -90,8 +90,11 @@ Three different situations, and only one of them is this command's:
   <n>`, not a second triage.
 - **The review rejected the approach** — `pdkit issue rework <n> --reason
   "<what was refused>"`. It lands back on `triaged` with the pull request left
-  open and requirements thawed, and the objection becomes a `[review]`
-  requirement. Continue from section 1 after it.
+  open, the route cleared and requirements thawed, and the objection becomes a
+  `[review]` requirement. Continue from section 1 after it. When
+  `/pd:pr-sync` ran the rework, `pdkit next` names this command, and the
+  reviewer's words come after the number as prior context: the rework is
+  done, and this is the triage after it.
 - **The earlier run was wrong from the start** — the issue was read as
   something it is not, or the scouts mapped the wrong package. Then nothing on
   disk is worth keeping, and starting over is `/pd:reset <n>`, which forgets
@@ -397,7 +400,10 @@ On the yes, and in this order:
    own · <evidence>`. The render refuses without it, as it refuses without the
    prior context.
 3. `pdkit state <n> --to triaged --route <route> --reason "<verdict, whether
-   prior context was given, and what the person decided>"`.
+   prior context was given, and what the person decided>"`. On an issue a
+   rework brought back, the move is from `triaged` to itself: accepted there
+   because the rework cleared the route, and what records the one chosen
+   again.
 
 Say in the `--reason` whether context came with the command, and the
 decisions in a line. That line reaches the journal, which `pdkit issue rework`

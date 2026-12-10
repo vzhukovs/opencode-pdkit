@@ -157,12 +157,20 @@ machine, [on the round's page](plan-review.md).
 that fails `pdkit plan check`.
 
 **An amendment** that adds or replaces tasks is reviewed here as well, before
-the person approves it. Its tasks are not in `plan.md` until the approval, so
-`pdkit plan brief <n> --amendment A<k>` briefs one critic over them, each with
-its probe; the findings go to the person in rounds, the decisions are applied
-to the amendment, and `pdkit amendment approve` stays the person's. While an
+the person approves it, wherever it was raised: in `/pd:exec` when tasks
+stopped on the plan, in `/pd:pr-sync` when a reviewer asked for what changes
+something the plan decided, in `/pd:resume` when upstream's code moved it. Its
+tasks are not in `plan.md` until the approval, so `pdkit plan brief <n>
+--amendment A<k>` briefs one critic over them, each with its probe; the
+findings go to the person in rounds, the decisions are applied to the
+amendment, and `pdkit amendment approve` stays the person's. While an
 amendment is proposed, `pdkit next` names the step its review is at, before the
-phase the issue is in: none of its tasks can start until it is approved. Plan
+phase the issue is in: none of its tasks can start until it is approved. And
+`pdkit amendment approve` refuses one whose review is not applied: four of the
+five amendments with tasks that a review round or a rebase raised were approved
+in the turn that proposed them, their tasks reaching execution with no critic
+having read them. The person can still approve one unreviewed, with
+`--unreviewed --reason "<why>"`, and the journal keeps the reason. Plan
 changes are made in `/pd:plan`, as code changes are made in `/pd:exec`.
 
 ## Why one phase

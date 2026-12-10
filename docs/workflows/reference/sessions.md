@@ -172,8 +172,8 @@ restart, not a limit.
 | `/pd:preflight` | new · issue tree | `flash#low` | — | — |
 | `/pd:pr` | new · issue tree, one per slice | `sonnet#medium` | `pd-upstream-review` · `opus#high`, for the review of the pull request | 50 |
 | `/pd:pr-status` | new · anywhere in the fork | `flash#low` | — | — |
-| `/pd:pr-sync` | new · issue tree, one per review round | `opus#high` | `pd-thread-resolver` · `sonnet#high`; `pd-implementer` · `sonnet#high` for our own findings; `pd-upstream-review` · `opus#high` before every push, and on the first round of an adopted issue | 60 |
-| `/pd:resume` | new · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high` | — |
+| `/pd:pr-sync` | new · issue tree, one per review round | `opus#high` | `pd-implementer` · `sonnet#high` for every fix; `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` · `opus#high` before every push, and on the first round of an adopted issue | 60 |
+| `/pd:resume` | new · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high`; `pd-implementer` · `sonnet#high` for a change a conflict in code left on upstream's side, and for what is red after the rebase; `pd-auditor` · `sol#high` when the rebase touched what the plan stands on | — |
 | `/pd:close` | new · issue tree; it leaves the tree before removing it | `flash#low` | — | — |
 | `/pd:reset` | new · main checkout | `flash#low` | — | — |
 | `/pd:review-pr` | new · main checkout, one per pull request | `opus#high` | `pd-upstream-review` · `opus#high` | — |

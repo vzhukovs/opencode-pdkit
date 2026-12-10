@@ -37,11 +37,11 @@ import { promisify } from 'node:util';
 
 import { TASK_PARTS } from '../lib/artefacts.js';
 import { append } from '../lib/journal.js';
-import { nextContext as gather } from '../lib/next-context.js';
+import { amendmentReview, nextContext as gather } from '../lib/next-context.js';
 import { markRevised } from '../lib/plan-review.js';
 import { nextContext } from '../lib/plan-revision.js';
 import { INTERFACE_PART, snapshot } from '../lib/plan-rounds.js';
-import { EXECUTION_PARTS, afterRevision, nextSkill, nextStep, transition } from '../lib/state.js';
+import { EXECUTION_PARTS, afterRevision, nextSkill, nextStep, readyForApproval, transition } from '../lib/state.js';
 
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -452,6 +452,19 @@ describe('a proposed amendment', () => {
     await reviewed('- A1: rejected — the path is covered', '- B1: accepted');
     await markRevised(ISSUE, 2, { home, to: 'amendments/A1.md' });
     assert.deepEqual(await next(), { step: `${APPROVE}; its review is applied`, skill: null });
+  });
+
+  // `pdkit amendment approve` asks the same question of the amendment it is
+  // given, and refuses while the answer is no.
+  test('the approval reads the same stage: ready only once the review is applied', async () => {
+    const ready = async () => readyForApproval(await amendmentReview(/** @type {any} */ (record), { id: 'A1', tasks: [{}] }, { home }));
+
+    assert.equal(await ready(), false, 'not reviewed');
+    await reviewed('- A1: rejected — the path is covered');
+    assert.equal(await ready(), false, 'decided, not applied');
+    await markRevised(ISSUE, 2, { home, to: 'amendments/A1.md' });
+    assert.equal(await ready(), true, 'applied');
+    assert.equal(readyForApproval(await amendmentReview(/** @type {any} */ (record), { id: 'A1', tasks: [] }, { home })), true, 'no task, no review');
   });
 
   test('applied with an A accepted: another round over it', async () => {

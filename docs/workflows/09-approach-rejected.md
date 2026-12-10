@@ -17,6 +17,14 @@ the issue rather than from the diff that was refused. The requirement set thaws,
 because an objection to an approach is usually a requirement nobody wrote down; the
 identifiers keep their numbers, because an R-ID means one thing forever.
 
+So `pdkit next` names `/pd:triage`, not `/pd:plan`. Triage writes the objection
+as a requirement tagged `[review]`, settles with you what it changes, and asks
+the route again, last; it records the route by moving the issue from `triaged`
+to itself, which the machine accepts only after a rework or an escalation
+cleared the route. Then `/pd:plan` reads the refused plan as an earlier
+attempt, asks the decisions it rested on again, and does not recommend the
+refused answer.
+
 Not to be confused with [starting over](16-starting-over.md). A rework
 keeps everything and adds the objection as a requirement; a reset forgets the lot.
 When a reviewer has told you what is wrong with the design, that sentence is the
@@ -80,6 +88,11 @@ What you type, session by session — `/clear` starts the next one:
 pdkit issue rework 12345 --reason "…"     no model: a terminal, or the pr-sync session
 
 /clear
+/pd:triage 12345                    the objection as a requirement, the route again
+The review of #<pr> rejected the approach: <url>
+"<the reviewer's words>"
+
+/clear
 /pd:plan 12345                      planning again
 
   the reviewer wants something landed first:
@@ -100,7 +113,8 @@ pdkit issue unblock 18833 --by <new issue>
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `pdkit issue rework …` | **terminal**, or the `/pd:pr-sync` session that read the rejection | — | — |
-| next: `/pd:plan 12345` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh` |
+| next: `/pd:triage 12345` | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
+| then: `/pd:plan 12345` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh` |
 | `pdkit issue draft-blocker`, `pdkit issue block` | **terminal**, or the `/pd:pr-sync` session | — | — |
 | `/pd:triage <new issue>` | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
 | `pdkit issue unblock`, then `/pd:resume 18833` | **terminal**, then **new** · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high` |

@@ -44,7 +44,9 @@ import {
   dropTasks,
   exists,
   freezeRequirements,
+  movesFrom,
   nextSkill,
+  nextStep,
   read,
   setOwns,
   transition,
@@ -122,8 +124,8 @@ describe('transition table integrity', () => {
 // are reported. What each one refuses is covered where the rule is exercised;
 // this only holds the shape an eighth rule has to take.
 describe('the conditions for entering a state', () => {
-  test('are seven rules, each saying when it applies and what it refuses', () => {
-    assert.equal(ENTRY_RULES.length, 7);
+  test('are eight rules, each saying when it applies and what it refuses', () => {
+    assert.equal(ENTRY_RULES.length, 8);
     for (const rule of ENTRY_RULES) {
       assert.equal(typeof rule.applies, 'function');
       assert.equal(typeof rule.refuse, 'function');
@@ -888,6 +890,79 @@ describe('the review rejected the approach', () => {
   test('an ordinary transition still needs no reason', async () => {
     await published(504);
     assert.equal((await transition(504, 'review-in-progress', { home })).ok, true);
+  });
+});
+
+// The objection a rework brings back is a requirement nobody wrote down, and
+// the route it cleared is chosen again: both are triage's. Triage marks the
+// objection [review]; it was sent to /pd:plan instead, and its own last move,
+// to triaged, was an edge the machine did not have from triaged.
+describe('after a rework, triage runs again', () => {
+  async function reworked(issue) {
+    await preflightGreen(issue, { home });
+    await transition(issue, 'triaged', { home });
+    await transition(issue, 'planned', { home });
+    await allocateRequirement(issue, { home });
+    await freezeRequirements(issue, { home });
+    await approvablePlan(issue, { home });
+    await auditReviewed(issue, { home });
+    for (const to of ['plan-approved', 'implemented', 'validated', 'audited', 'sliced', 'slices-approved', 'preflight-green', 'pr-open']) {
+      await transition(issue, to, { home });
+    }
+    assert.equal((await transition(issue, 'triaged', { home, reason: 'rework: the approach was refused' })).ok, true);
+    return read(issue, { home });
+  }
+
+  test('pdkit next names /pd:triage, and says why', async () => {
+    const record = await reworked(511);
+
+    assert.equal(nextSkill(record), 'triage');
+    assert.match(nextStep(record), /^\/pd:triage 511 — the review rejected the approach: what it objected to becomes a \[review\] requirement, and the route is chosen again$/);
+  });
+
+  test('triage records the route it chose by moving to triaged again, and planning is next', async () => {
+    await reworked(512);
+
+    const again = await transition(512, 'triaged', { home, route: 'multi-slice', reason: 'the provider owns it now; Q1–Q4 decided' });
+    assert.equal(again.ok, true, again.error);
+
+    const record = await read(512, { home });
+    assert.equal(record.route, 'multi-slice');
+    assert.equal(record.requirements.frozen, false, 'the set stays thawed for the requirement triage adds');
+    assert.equal(record.history.at(-1).from, 'triaged');
+    assert.equal(record.history.at(-1).to, 'triaged');
+    assert.equal(nextSkill(record), 'plan');
+  });
+
+  test('the move asks for the route and the reason', async () => {
+    await reworked(513);
+
+    assert.match((await transition(513, 'triaged', { home, reason: 'decided' })).error, /--route <route> is required/);
+    assert.match((await transition(513, 'triaged', { home, route: 'standard' })).error, /--reason is required/);
+    assert.equal((await read(513, { home })).route, null, 'a refused move changes nothing');
+  });
+
+  test('an issue that has its route is not triaged over: the edge refusal, as for any move that is not there', async () => {
+    await transition(514, 'triaged', { home, route: 'standard' });
+
+    const refused = await transition(514, 'triaged', { home, route: 'quickfix', reason: 'changed my mind' });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /^triaged -> triaged is not an allowed transition for issue 514 while it has its route \(standard\)/);
+    assert.equal((await read(514, { home })).route, 'standard');
+  });
+
+  // The edge records a choice; it is not a move to offer on every triaged issue.
+  test('the moves offered from triaged do not include triaged', () => {
+    assert.ok(TRANSITIONS.triaged.includes('triaged'));
+    assert.deepEqual(movesFrom('triaged'), ['quickfix', 'planned', 'answered', 'abandoned']);
+    assert.deepEqual(movesFrom('pr-open'), TRANSITIONS['pr-open']);
+  });
+
+  // An escalated quickfix is back on triaged with no route too, and it goes on
+  // to planning as before: what it lacks is R-IDs, not a reading of a review.
+  test('an escalated quickfix still goes to planning', () => {
+    const record = { issue: 515, state: 'triaged', route: null, history: [{ at: '', from: 'quickfix', to: 'triaged', reason: 'escalated' }] };
+    assert.equal(nextSkill(/** @type {any} */ (record)), 'plan');
   });
 });
 

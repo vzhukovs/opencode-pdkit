@@ -2,15 +2,27 @@
 
 [Specification](../README.md) › [4. Contracts](README.md) › `/pd:resume`
 
-1. `/pd:sync`: fetch upstream, update `main`.
+1. Fetch upstream and origin, and fast-forward `main` where it is checked out
+   clean. `/pd:sync` is the person's and only reports; this is the one write
+   it would not make.
 2. `pdkit drift <issue>` — which upstream commits since the branch point touched
    our slices' files.
-3. Rebase. Conflicts are classified by `pd-conflict-analyst`: **mechanical**
-   (imports, formatting, a file moved) are resolved immediately, each resolution
-   journaled; **semantic** (upstream rewrote what the plan stood on) means
-   **stop**, analyze the new commits, and take a plan amendment to approval.
+3. Rebase. `pd-conflict-analyst` classifies every conflict by one question:
+   does what the plan decided still hold on upstream's code. **Mechanical** in
+   form — imports, formatting, a file moved, a rename — is resolved to what
+   both sides need, and journaled. **Mechanical** in code — upstream rewrote
+   the lines our change sits in — keeps upstream's side, journaled, and the
+   task that owns the file makes its change again on it, by an implementer, its
+   tests red before green: nothing writes code into a conflict by hand.
+   **Semantic** — what the plan decided moved — means **stop**: the rebase is
+   aborted and the amendment written against the code upstream has now. One
+   that adds or replaces tasks is reviewed in `/pd:plan` and approved before
+   the rebase runs again, and its tasks make our change on upstream's code.
 4. After the rebase, `preflight` and `slice verify --all` again. A previous green
-   means nothing.
+   means nothing, and what is red goes to the task that owns the file, as a red
+   receipt does. When a conflict was resolved in code, or drift touched lines
+   the plan cites, `pd-auditor` reads the rebased branch against the plan, and
+   the person decides its findings in one round.
 5. Hand off to `/pd:pr-sync` for accumulated threads.
 
 **Each slice has its own branch point.** It is the `merge-base` of the slice's
@@ -26,7 +38,7 @@ a candidate for a semantic one. It is a hint, not a verdict, and it must not tur
 into permission to skip reading the new commits.
 
 Nothing is pushed from `resume`. The rebased branch reaches its pull request
-through `/pd:pr-sync`, step 8.
+through `/pd:pr-sync`, step 9.
 
 **Work that predates the plugin is adopted, not replayed.** The ordinary case is
 the reverse of [scenario 5](../10-scenarios.md): a branch and a pull request exist while `state.json`

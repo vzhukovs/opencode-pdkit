@@ -33,7 +33,7 @@ pdkit issue adopt 17577 --pr 17577 --branch … --reason "…"     no model: a t
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `pdkit issue adopt …` | **terminal**, or a `/pd:resume` session in the existing tree | — | — |
-| next: `/pd:pr-sync 17577` | **new** · the existing tree | `opus#high` | first round: `pd-upstream-review` · `opus#high` on the local tree, then `pd-thread-resolver` · `sonnet#high`, and `pd-implementer` · `sonnet#high` for our own findings; `pd-upstream-review` again before the push |
+| next: `/pd:pr-sync 17577` | **new** · the existing tree | `opus#high` | first round: `pd-upstream-review` · `opus#high` on the local tree, then `pd-implementer` · `sonnet#high` for every fix and `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` again before the push |
 
 ---
 

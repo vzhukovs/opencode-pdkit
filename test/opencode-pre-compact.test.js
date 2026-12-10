@@ -482,7 +482,7 @@ describe('where it is registered', () => {
 
     assert.deepEqual(log(), [
       'opencode-pdkit: cannot register its hooks (unknown session hook: compaction); the gate and the rest are unaffected',
-      'opencode-pdkit: cannot register its hiding of tools (unknown session hook: compaction); pd-implementer, pd-thread-resolver may be offered opencode_worktree_remove, which Claude Code did not give them',
+      'opencode-pdkit: cannot register its hiding of tools (unknown session hook: compaction); pd-implementer may be offered opencode_worktree_remove, which Claude Code did not give them',
     ]);
     assert.deepEqual([...hooks.keys()].sort(), ['context', 'experimental.idle', 'fork', 'generate', 'prompt']);
   });

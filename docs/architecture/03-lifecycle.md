@@ -11,7 +11,8 @@ that the first version of the machine could not express.
 
 **A reviewer can reject the approach rather than the diff.** `pr-open` and
 `review-in-progress` lead back to `triaged` through `pdkit issue rework`. The pull
-request stays open and the branch stays put; the route is chosen again and
+request stays open and the branch stays put; `pdkit next` names `/pd:triage`,
+where the objection becomes a requirement and the route is chosen again, and
 planning starts from the issue rather than from the diff that was refused. Without
 that edge the only moves were to push again — which assumes the design survived —
 and to abandon an issue still worth doing.

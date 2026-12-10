@@ -30,9 +30,12 @@
 
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import * as pr from '../lib/pr.js';
 import * as slice from '../lib/slice.js';
@@ -952,6 +955,86 @@ describe('staleness and rendering', () => {
 
     assert.equal(values.slice, '#2');
     assert.match(values.jobs[0], /\| Windows \| pr-check \| FAILURE \| inconclusive \| #18550, #18486 \|/);
+  });
+});
+
+// Triage keeps its decisions in issue.md and the plan in plan.md; a review
+// round kept them nowhere, and every pull request on record said "Nothing
+// yet." under what was done about its threads. The next round, days later,
+// had the threads and not the reasons.
+describe('the decisions of a review round', () => {
+  const ROUND_1 = [
+    '#1 · reviewer1, index.spec.ts:226 → accept: type the callback · recommended',
+    '#3 · reviewer1, index.spec.ts:211-246 → accept: b) extract a module · own · 4f2a91c',
+    '#6 · reviewer1, index.ts:82 → defer: a separate pull request · recommended · D1',
+  ];
+
+  test('a line per row, in the shape triage and the plan keep theirs; anything else is refused, by line', () => {
+    assert.deepEqual(pr.decisionProblems(ROUND_1), []);
+    assert.match(pr.decisionProblems([])[0], /empty or missing/);
+    assert.match(pr.decisionProblems(undefined)[0], /empty or missing/);
+
+    const problems = pr.decisionProblems([ROUND_1[0], 'accept the first two', '#2 · reviewer1 → accept', 7]);
+    assert.equal(problems.length, 3);
+    assert.match(problems[0], /^line 2 is not "#<k> · <who, where> → <decision> · recommended \| own": "accept the first two"$/);
+    assert.match(problems[1], /^line 3 /);
+    assert.match(problems[2], /^line 4 /);
+  });
+
+  test('each set is appended, never rewritten, and the record prints every one', async () => {
+    await pr.register({ issue: ISSUE, number: 17577, home });
+
+    assert.equal((await pr.recordDecisions({ issue: ISSUE, number: 17577, lines: ROUND_1, home })).ok, true);
+    const second = await pr.recordDecisions({ issue: ISSUE, number: 17577, lines: ['  #1 · bot1, main.ts:261 → reject: the path is guarded at main.ts:240 · recommended  '], home });
+    assert.equal(second.ok, true);
+
+    const record = (await pr.read(ISSUE, { home })).prs[0];
+    assert.equal(record.decisions.length, 2);
+    assert.deepEqual(record.decisions[0].lines, ROUND_1);
+    assert.deepEqual(record.decisions[1].lines, ['#1 · bot1, main.ts:261 → reject: the path is guarded at main.ts:240 · recommended']);
+
+    const printed = pr.renderValues(record, { issue: ISSUE }).resolutions;
+    assert.match(printed, /^### Decided \d{4}-\d\d-\d\d \d\d:\d\d\n\n- #1 · reviewer1, index\.spec\.ts:226 → accept: type the callback · recommended\n/);
+    assert.match(printed, /\n\n### Decided [^\n]+\n\n- #1 · bot1, main\.ts:261 → reject/);
+    assert.equal(printed.match(/^### Decided/gm).length, 2);
+  });
+
+  test('lines that do not read as decisions keep nothing', async () => {
+    await pr.register({ issue: ISSUE, number: 17577, home });
+
+    const refused = await pr.recordDecisions({ issue: ISSUE, number: 17577, lines: ['all accepted'], home });
+    assert.equal(refused.ok, false);
+    assert.equal((await pr.read(ISSUE, { home })).prs[0].decisions, undefined);
+  });
+
+  test('pdkit pr decisions keeps a round from a values file, and refuses one it cannot read as decisions', async () => {
+    const bin = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+    const run = (...args) =>
+      promisify(execFile)(process.execPath, [bin, 'pr', 'decisions', ...args], { cwd: home, env: { ...process.env, PDKIT_HOME: home } }).then(
+        ({ stdout }) => ({ code: 0, stdout, stderr: '' }),
+        (failure) => ({ code: failure.code ?? 1, stdout: String(failure.stdout ?? ''), stderr: String(failure.stderr ?? '') }),
+      );
+    const values = join(home, 'decisions.json');
+
+    await writeFile(values, JSON.stringify({ decisions: ROUND_1 }));
+    assert.match((await run('17577', '--issue', String(ISSUE), '--values', values)).stderr, /#17577 is not registered under DESKTOP-7101/);
+
+    await pr.register({ issue: ISSUE, number: 17577, home });
+    await writeFile(values, JSON.stringify({ decisions: ['all of them, as proposed'] }));
+    const refused = await run('17577', '--values', values);
+    assert.notEqual(refused.code, 0);
+    assert.match(refused.stderr, /nothing was kept for #17577:\n  ✘ line 1 is not/);
+
+    await writeFile(values, JSON.stringify({ decisions: ROUND_1 }));
+    const kept = await run('17577', '--values', values);
+    assert.equal(kept.code, 0, kept.stderr);
+    assert.equal(kept.stdout, '#17577: 3 decision(s) kept in prs.json — pdkit pr render 17577 prints every one kept\n');
+  });
+
+  test('with none kept, the record still says nothing yet', () => {
+    const bare = { number: 17577, slice: null, branch: null, base: 'main', state: 'open', review: { decision: null, threadsOpen: 0, threadsTotal: 0, lastActivityAt: null }, ci: { verdict: 'pending', checkedAt: null, jobs: [] } };
+    assert.equal(pr.renderValues(/** @type {any} */ (bare), { issue: ISSUE }).resolutions, '_Nothing yet._');
+    assert.equal(pr.renderValues(/** @type {any} */ ({ ...bare, decisions: [] }), { issue: ISSUE }).resolutions, '_Nothing yet._');
   });
 });
 

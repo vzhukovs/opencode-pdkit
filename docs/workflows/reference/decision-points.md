@@ -2,24 +2,31 @@
 
 [Workflows](../README.md) › [Reference](README.md)
 
-The plugin stops and waits at exactly six places, and none of them can be automated
-away:
+The plugin stops and waits at exactly eight places, and none of them can be
+automated away:
 
 1. What the issue asks for, and its route — triage's questions, asked in rounds,
    each with the answer the plugin recommends, and the record they produce read
    back and confirmed before `issue.md` is written. Running the next command is
-   not a confirmation.
+   not a confirmation. After a rework, the reviewer's objection and the route
+   again.
 2. How it is built, and the plan's approval — the design's questions in
    rounds, read back and confirmed before any task is written; each finding of
    the plan's critic as a question, with the fix the critic gives recommended
    for one that must change; then the approval, a command you run, once no
    `[NEEDS DECISION]` is left.
-3. Slice graph approval.
-4. Push confirmation — per branch, in the same turn, never carried over.
-5. Plan amendments — each one's review in `/pd:plan` when it adds or replaces
+3. What the auditor found — each finding of `pd-auditor` at the end of
+   `/pd:exec`, after a rebase that touched what the plan stands on, or in
+   `/pd:audit`: fixed in the code, a plan change, or accepted with your reason.
+4. Slice graph approval.
+5. Push confirmation — per branch, in the same turn, never carried over.
+6. A review round on an open pull request — each item's decision, asked before
+   any code changes and kept with `pdkit pr decisions`; then the replies, every
+   draft in full, asked apart from the push.
+7. Plan amendments — each one's review in `/pd:plan` when it adds or replaces
    tasks, decided the way the plan's findings are, and its approval, by
-   command.
-6. Anything added to `knowledge/`, whether proposed by `/pd:close` after one issue
+   command. Approving one without that review is yours to say, with the reason.
+8. Anything added to `knowledge/`, whether proposed by `/pd:close` after one issue
    or by `/pd:knowledge` over the whole base.
 
 Three more are decisions the plugin refuses to make rather than waits on: publishing

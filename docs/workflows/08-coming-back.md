@@ -20,9 +20,18 @@ candidate for a semantic one, and semantic means stop.
 
 A previous green preflight means nothing after a rebase.
 
-A mechanical conflict is resolved to what both sides need and nothing more. A
-reordered import or a reformatted block made while resolving reaches the pull
-request as a change its title does not explain.
+`pd-conflict-analyst` asks one question of every conflict: does what the plan
+decided still hold on upstream's code? A mechanical conflict in form — imports,
+formatting, a moved file, a rename — is resolved to what both sides need and
+nothing more: a reordered import or a reformatted block made while resolving
+reaches the pull request as a change its title does not explain. A mechanical
+conflict in code — upstream rewrote the lines the change sits in — is not
+resolved by hand: the file keeps upstream's side, and the task that owns it
+makes its change again, through `pd-implementer`, its tests failing first. A
+semantic one stops the rebase for an amendment, reviewed in `/pd:plan` when it
+adds tasks. What is red after the rebase goes to the task that owns it, and
+when the rebase touched what the plan stands on, `pd-auditor` reads the branch
+against the plan and you decide its findings.
 
 ## Sessions and models
 
@@ -51,8 +60,8 @@ What you type, session by session — `/clear` starts the next one:
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `/pd:sync` | **new** · main checkout | `flash#low` | — |
-| `/pd:resume 12345` | **new** · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high` |
-| `/pd:pr-sync <pr#>` | **new** · issue tree | `opus#high` | `pd-thread-resolver` · `sonnet#high`; `pd-implementer` · `sonnet#high` for our own findings; `pd-upstream-review` · `opus#high` before the push |
+| `/pd:resume 12345` | **new** · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high`; `pd-implementer` · `sonnet#high`; `pd-auditor` · `sol#high` when the rebase touched what the plan stands on |
+| `/pd:pr-sync <pr#>` | **new** · issue tree | `opus#high` | `pd-implementer` · `sonnet#high` for every fix; `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` · `opus#high` before the push |
 | `/pd:preflight 12345` | **new** · issue tree | `flash#low` | — |
 | `/pd:pr 12345` | **new** · issue tree | `sonnet#medium` | — |
 

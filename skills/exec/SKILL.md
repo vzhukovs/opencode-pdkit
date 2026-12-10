@@ -27,10 +27,14 @@ means the requirements can still move under the code, and `pdkit task start`
 refuses an issue whose plan was not approved.
 
 The exceptions are later states: the tasks of an amendment approved after
-validation or review found the plan wrong, and a round of fixes for what a
-later phase found in the code (at the end of this file). Those states have no
-way back, and `pdkit task start` accepts them up to review. Run those tasks
-only, by ID.
+validation, a review or a rebase found the plan wrong, and a round of fixes for
+what a later phase found in the code (at the end of this file). Those states
+have no way back, and `pdkit task start` accepts them up to review. Run those
+tasks only, by ID. After the cut, the review of the whole branch below does not
+run — `pdkit self-review target --whole` refuses, since each pull request is
+reviewed on its own — so the session after the tasks is the one that reviews
+the pull request: `/pd:pr-sync <k>` for one that is open, `/pd:pr <n> <i>` for
+one that is not.
 
 ## Once, before the first task
 

@@ -59,7 +59,7 @@ const EXPECTED = {
   'pd-plan-critic': { model: { providerID: 'claude-agent', id: 'opus', variant: 'xhigh' }, actions: READS },
   'pd-scout': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-slicer': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
-  'pd-thread-resolver': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: ['read', 'edit', 'grep', 'glob', 'shell'] },
+  'pd-thread-resolver': { model: { providerID: 'claude-agent', id: 'sonnet', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-upstream-review': { model: { providerID: 'claude-agent', id: 'opus', variant: 'high' }, actions: [...READS, 'shell'] },
   'pd-validator': {
     model: { providerID: 'openai', id: 'gpt-6.1-terra', variant: 'medium' },
@@ -557,15 +557,14 @@ describe("Open Code's own tools an action shows besides Claude Code's", () => {
     assert.deepEqual(extraTools([{ action: 'edit', resource: '*', effect: 'deny' }]), []);
   });
 
-  test('are taken from the requests of the agents with Write or Edit: the implementer and the thread resolver', async () => {
+  // The thread resolver drafts replies and no longer writes code: the
+  // implementer is the one agent left with Write or Edit.
+  test('are taken from the requests of the agents with Write or Edit: the implementer', async () => {
     const { report } = await register();
 
     assert.deepEqual(
       report.agents.filter((agent) => agent.hidden.length > 0).map((agent) => [agent.id, agent.hidden]),
-      [
-        ['pd-implementer', ['opencode_worktree_remove']],
-        ['pd-thread-resolver', ['opencode_worktree_remove']],
-      ],
+      [['pd-implementer', ['opencode_worktree_remove']]],
     );
   });
 
@@ -619,7 +618,7 @@ describe("Open Code's own tools an action shows besides Claude Code's", () => {
     assert.deepEqual(order, ['session.hook context', 'agent.transform']);
     assert.equal(agents.size, Object.keys(EXPECTED).length);
     assert.deepEqual(lines, [
-      'cannot register its hiding of tools (unknown session hook: compaction; unknown session hook: generate); pd-implementer, pd-thread-resolver may be offered opencode_worktree_remove, which Claude Code did not give them',
+      'cannot register its hiding of tools (unknown session hook: compaction; unknown session hook: generate); pd-implementer may be offered opencode_worktree_remove, which Claude Code did not give them',
     ]);
   });
 

@@ -33,6 +33,7 @@ Two rules split the phase, and neither is new:
 | What is there | Start at |
 |---|---|
 | the issue `triaged` — or `answered`, and back for product work — and no `plan.md` | section 1 |
+| the issue `triaged` again after a rework, triage done since, the refused attempt's `plan.md` still on disk | section 1, the refused attempt read first (below) |
 | a draft `plan.md` whose `## Open decisions` holds the agreed design, and no task | section 3; the design is not asked again |
 | `planned`: "the plan is written, and the critic's round comes next" | section 4 |
 | "another round of the critic, over what the revision changed" | section 4, a delta round |
@@ -48,8 +49,16 @@ one more answer from the person, not as a substitute for what the files hold.
 
 First, what is already known, so the scouts do not find it again.
 
-**Earlier attempts.** An issue that was reset or rolled back has its earlier
-reviews archived, and nothing else reads them:
+**Earlier attempts.** An issue a rework brought back — `pdkit state <n>`
+shows the move, `rework: <what was refused>` — still has the refused plan on
+disk, and its pull request open. Write under `## From earlier attempts` in
+`research.md` the design the review refused, in the reviewer's words, with the
+`P<k>` lines of `## Open decisions` it came from: section 2 asks those
+decisions again and does not recommend the refused answer, and the plan written
+now replaces the refused one.
+
+An issue that was reset or rolled back has its earlier reviews archived, and
+nothing else reads them:
 
 ```
 pdkit plan lessons <n>
@@ -693,9 +702,11 @@ another round, a full one included.
 
 ## Reviewing an amendment
 
-`/pd:exec` drafts an amendment when tasks stop on the plan. Its tasks replace
-or add to the plan's, and until the person approves it they are only in
-`amendments/A<k>.md`. One that adds or replaces tasks is reviewed here before
+An amendment comes from three places: `/pd:exec`, when tasks stop on the plan;
+`/pd:pr-sync`, when a reviewer asks for what changes something the plan
+decided; and `/pd:resume`, when upstream's code moved something it decided.
+Its tasks replace or add to the plan's, and until the person approves it they
+are only in `amendments/A<k>.md`. One that adds or replaces tasks is reviewed here before
 the approval, as a plan is; one that only changes the requirement table goes
 straight to the person. `pdkit next` says which step it is at.
 

@@ -41,7 +41,7 @@ import { HOOK_HANDLERS } from '../lib/hooks/events.js';
 import { IMPLEMENTER, STALL_LIMIT, handle as taskCompleted } from '../lib/hooks/task-completed.js';
 import { escapeRegExp as esc } from '../lib/globs.js';
 import { read as readJournal } from '../lib/journal.js';
-import { TRANSITIONS, setOwns, transition } from '../lib/state.js';
+import { movesFrom, setOwns, transition } from '../lib/state.js';
 import { WIRING } from '../opencode/bridge/hooks.js';
 import { subagentStop as subagentStopPayloads } from '../opencode/bridge/payload.js';
 import { database } from './helpers/opencode-db.js';
@@ -760,7 +760,7 @@ describe('re-anchoring', () => {
     // literal copy of them turns every edge added to section 1 into a failing
     // test about nothing. `answered` was the edge that showed it (2026-08-07,
     // in the Claude Code version).
-    assert.match(decision.message, new RegExp(`next {4}: ${TRANSITIONS['triaged'].join(', ')}`));
+    assert.match(decision.message, new RegExp(`next {4}: ${movesFrom('triaged').join(', ')}`));
   });
 
   // D12: the command a step names sets the phase's model, and the session

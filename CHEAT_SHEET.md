@@ -61,13 +61,15 @@ gates nothing at all: that is the `plugin` line of `doctor`.
 /pd:preflight <n>    → the deterministic gates
 /pd:pr <n>           → branch, body, upstream's review, pull request
                                                        [you confirm the push]
-/pd:pr-sync <pr>     → review threads, when they arrive
+/pd:pr-sync <pr>     → review threads, when they arrive: a decision per item
+                       [you decide each item, then the push and the replies]
 /pd:close <n>        → once every pull request merged
 ```
 
-Four decisions are yours and are never inferred: what the issue asks for and its
-route; how it is built, the critic's findings and the plan; the slice graph;
-and each push. Everything between them is the plugin's.
+These decisions are yours and are never inferred: what the issue asks for and
+its route; how it is built, the critic's findings and the plan; what the
+auditor found; the slice graph; each push; each item of a review round, and the
+replies. Everything between them is the plugin's.
 
 **Code changes in one place.** `/pd:exec` writes the code and fixes what
 upstream's review and the plan's auditor find in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
@@ -77,8 +79,18 @@ says so.
 
 **The plan changes in one place too.** `/pd:plan` settles the design with you,
 writes the plan, runs its critic and applies what you decide on the findings;
-an amendment that adds tasks is reviewed there the same way before you approve
-it, and `pdkit next` names the step while one is proposed.
+an amendment that adds tasks — raised in `/pd:exec`, a review round or a
+rebase — is reviewed there the same way before you approve it, `pdkit next`
+names the step while one is proposed, and `pdkit amendment approve` refuses it
+until then unless you say why with `--unreviewed --reason`.
+
+**Code is written by one agent.** Every task, every fix — of a review, of the
+auditor, of a reviewer on the pull request — and every change a rebase conflict
+in code left on upstream's side is written by `pd-implementer`, under the task
+that owns the file, each test seen failing first. The sessions decide, dispatch
+and commit. Two exceptions, both small: the quickfix route, whose one session
+writes its fix under the implementer's rules, and a conflict in imports or
+formatting, resolved where it happens.
 
 **One line, one session.** Close the session when a phase ends and open a new
 one for the next, with `/new` in the TUI — one per slice through preflight and
@@ -150,8 +162,8 @@ the reporter still has to confirm.
 | `/pd:preflight <n>` | before every push | the slice branch cut | twenty-six checks, in two passes → `preflight-green` | `flash#low` |
 | `/pd:pr <n> [slice]` | preflight is green | `preflight-green` and a body | upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then push and pull request → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
-| `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | thread triage, the fixes, draft replies; every CodeRabbit finding answered | `opus#high` |
-| `/pd:resume <n>` | back after a break | — | drift, rebase, plan amendment | `opus#high` |
+| `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered | `opus#high` |
+| `/pd:resume <n>` | back after a break | — | drift, rebase; each conflict by whether the plan still holds: resolved, made again by its task, or stopped for an amendment | `opus#high` |
 | `/pd:close <n>` | every PR of the issue merged | all of them merged | knowledge harvest, worktree cleanup → `merged` | `flash#low` |
 | `/pd:quickfix <n>` | you chose that route at triage | `triaged`, route `quickfix` | the fix, without a plan, and upstream's review of it until nothing blocks → `quickfix` | `sonnet#high` |
 | `/pd:review-pr <pr>` | reviewing someone else's PR | — | upstream's review skill on it, in the comment format, with its verdict. Outside the lifecycle | `opus#high` |
@@ -279,6 +291,8 @@ pdkit pr diff <k> --stat                   # what a push would change on an open
 pdkit pr refresh <k>                       # read GitHub into the local record
 pdkit pr ci <k>                            # the CI verdict, measured against other open PRs
 pdkit pr threads <k>                       # every thread to its last reply, mapped to slices
+pdkit pr decisions <k> --values <f>        # the round's decisions, a line per row, kept in prs.json
+pdkit pr render <k>                        # prs/<k>.md, every decision kept under "What was done about it"
 ```
 
 **Wrap up**
@@ -481,7 +495,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | triage read the issue as something it is not | `/pd:reset <n>` — forgets this issue only |
 | a task has failed three times | `pdkit task unblock --issue <n> --task T1 --reason "<why this try differs>"` |
 | the work predates the plugin | `pdkit issue adopt <n> --reason "<what is true>"` |
-| the reviewer rejected the **approach**, not the diff | `pdkit issue rework <n> --reason "<what was refused>"` |
+| the reviewer rejected the **approach**, not the diff | `pdkit issue rework <n> --reason "<what was refused>"`, then `/pd:triage <n>` with the reviewer's words — the objection as a requirement, the route again — and `/pd:plan <n>` |
 | upstream's review found something in the code, in `/pd:audit` or `/pd:pr` | `/pd:exec <n>` — the fix is made there, then the audit or the pull request again; `pdkit next <n>` names it |
 | a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>` |
@@ -490,13 +504,13 @@ scope is a note rather than a failure, because commitlint does not require it.
 | what goes in the amendment after a stop | `pdkit amendment draft --issue <n> --out <f.json>` in a new session on opus — `opus#xhigh`, the model the plan's critic runs on; no command sets it, so pick it in `/models`. Finish every `[FILL IN: …]` |
 | a stop turned out not to be the plan's fault | `pdkit task clear --issue <n> --report T1-1 --reason "<why>"` |
 | a `/pd:plan` session ended before the approval — how do I go on? | `/pd:plan <n>`, nothing after it; `pdkit next <n>` names where it resumes: the critic's round, the findings waiting for you, the decisions to apply |
-| an approved plan has to change | `pdkit amendment new --issue <n> --values <f>` (requirement changes as `rows`), then `approve` — applies them to the R-IDs and plan.md |
+| an approved plan has to change | `pdkit amendment new --issue <n> --values <f>` (requirement changes as `rows`, tasks in a plan's shape), then `approve` — applies them to the R-IDs and plan.md; one with tasks is reviewed in `/pd:plan` first |
 | an approved amendment did not reach the record, plan.md or tasks/ | `pdkit amendment sync <A> --issue <n>` — writes missing task files, withdraws replaced ones |
 | a phase went wrong and should be undone, not restarted | `pdkit rollback <n>` to see what comes back, then `--confirm`. Published work and the journal stay |
 | review wants another change landed before this one | `pdkit issue draft-blocker <n> --what "<it>"`, publish it yourself, then `pdkit issue block <n> --by <issue> --reason "<why>"` |
 | review wants the slices as one pull request | `pdkit slice join --issue <n> --slices 1,2,3`, then `pdkit pr supersede <old> --by <new> --body <f>` for each one it replaces |
 | a token was issued and should not have been | `pdkit gate revoke` |
-| upstream moved under an open branch | `/pd:resume <n>` — drift, rebase, amendment |
+| upstream moved under an open branch | `/pd:resume <n>` — drift, rebase; a conflict in code made again by its task, a semantic one stopped for an amendment |
 | a worktree is in the way | `pdkit worktree remove --issue <n>` |
 
 ---

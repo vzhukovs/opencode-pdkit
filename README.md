@@ -312,8 +312,8 @@ All orchestrating skills are manual only — nothing starts on its own.
 | `/pd:preflight <issue\|slice>` | deterministic gates (tests, lint, SPDX, commits, schemas, …) |
 | `/pd:pr <issue> [slice]` | branches, PR bodies, upstream's review of each pull request before it goes out, and the only place that writes to GitHub; it changes no code |
 | `/pd:pr-status` | dashboard across open PRs |
-| `/pd:pr-sync <pr>` | triage review threads, fix, reply, resolve |
-| `/pd:resume <issue>` | come back after a break: drift analysis, rebase, amend |
+| `/pd:pr-sync <pr>` | a review round: each item decided with you and kept, fixed by `pd-implementer`, replied to, resolved |
+| `/pd:resume <issue>` | come back after a break: drift analysis, rebase, conflicts by whether the plan still holds, amend |
 | `/pd:review-pr <pr>` | review someone else's PR with upstream's own review skill |
 | `/pd:quickfix <issue>` | small fix without the planning ceremony, held to upstream's review like any other |
 | `/pd:close <issue>` | harvest knowledge, clean up worktrees |

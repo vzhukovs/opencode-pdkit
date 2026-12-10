@@ -2319,7 +2319,7 @@ describe('the rules the agents end up with', () => {
   /** The agents whose tools: give no Bash. */
   const READ_ONLY = ['pd-plan-critic'];
   /** The agents whose tools: give no Edit or Write. */
-  const NO_EDIT = ['pd-archaeologist', 'pd-auditor', 'pd-conflict-analyst', 'pd-plan-critic', 'pd-scout', 'pd-slicer', 'pd-upstream-review', 'pd-validator'];
+  const NO_EDIT = ['pd-archaeologist', 'pd-auditor', 'pd-conflict-analyst', 'pd-plan-critic', 'pd-scout', 'pd-slicer', 'pd-thread-resolver', 'pd-upstream-review', 'pd-validator'];
   const SHELL = rule('shell', '*', 'allow');
   const GATE = "an agent let do more is still held by the gate, which does not go by an agent's rules: pre-bash refuses a push or a write upstream without its token, pre-write a write outside the active task's files";
   const KEPT = 'an agent kept from what its tools: give fails where its prompt needs it';
@@ -2596,7 +2596,7 @@ describe('the rules the agents end up with', () => {
     const { result } = await run(answers({ global: { permissions: [edit] } }, ran));
 
     assert.equal(rowsOf(result, 'pd-scout').length, 0);
-    assert.match(result.detail, /^7 rules after pdkit's change what 7 of its 9 agents may do/);
+    assert.match(result.detail, /^8 rules after pdkit's change what 8 of its 9 agents may do/);
   });
 
   test('without a server, without the plugin, and without its agents in time: cannot tell', async () => {

@@ -22,9 +22,29 @@
 3. **Clustering**, and mapping each thread to an R-ID / slice / file. A thread
    that maps to nothing is a signal: either the reviewer found a requirement the
    plan did not have, or they did not understand the PR. Both are valuable.
-4. **Classification**: `accept` (fix it) / `discuss` (needs an answer, not a fix)
-   / `defer` (separate issue) / `reject` (reasoned disagreement). A `defer` is
+4. **Classification, and the person's decision on every item**: `accept` (fix
+   it) / `discuss` (needs an answer, not a fix) / `defer` (separate issue) /
+   `reject` (reasoned disagreement), put to the person before any code changes
+   in one round of Open Code's `question` tool — a question per row, the item
+   in the reviewer's words, the decision recommended first. A row whose
+   decision is not the session's — the reviewer offered alternatives, the fix
+   leaves the slice, or it changes what the plan decided — is recommended only
+   where something on record decides it. **The plan decided what; a reviewer
+   may change how**: a request about how is fixed in the task that owns the
+   file even where its steps sketched the code otherwise, while what the plan
+   decided — the requirements, each task's `Owns`, the frozen interfaces, the
+   seams, the person's `Q<k>` and `P<k>` decisions — moves only by an
+   amendment, and so does a `Done when` that refuses the fix. `reject` is
+   recommended only with what contradicts the request: a `file:line`, a
+   requirement, a decision on record. The decisions are kept by `pdkit pr
+   decisions` in `prs.json`, a line per row in the shape triage and the plan
+   keep theirs, and `prs/<k>.md` prints every one under "What was done about
+   it": the next round reads the reasons of this one there. A `defer` is
    recorded by `pdkit defer new`, not by the reply that mentions it — see [2.3](../02-plugin-structure.md#23-the-journal).
+   A reviewer who rejected the approach is not a row: `pdkit issue rework`
+   sends the issue to `triaged` with its route cleared, and `pdkit next`
+   names `/pd:triage`, where the objection becomes a `[review]` requirement
+   and the route is chosen again before anything is planned.
 5. If an `accept` changes the plan, `amendments/A<k>.md` is generated with the new
    or changed R-ID and the affected slices, **and it goes to the human for
    approval** — `pdkit amendment approve` or `reject --reason`. Approval moves no
@@ -51,15 +71,25 @@
    A withdrawn task writes nothing (the pre-write hook), cannot be started or
    receipted, and `pdkit audit` lists it as withdrawn rather than as missing.
    Tasks that do not parse, reuse a live ID or claim a live task's file keep
-   the amendment proposed.
-6. `pd-thread-resolver` per thread, in parallel, each within its own files. A row
-   of our own findings goes to `pd-implementer` instead: no reply to draft, and
-   it reads upstream's rules whole before it writes. A round makes one commit
-   per concern, typed by what it changes, never a catch-all "address review":
-   upstream's review rejects a round commit that mixes concerns.
+   the amendment proposed. So does an amendment that adds or replaces tasks
+   until `/pd:plan` has reviewed it as a plan and its decisions are applied,
+   unless the person approves it with `--unreviewed --reason "<why>"`, which
+   the journal keeps; its tasks run in `/pd:exec`, and the round comes back
+   here after them.
+6. `pd-implementer` for every accepted row that changes code, a reviewer's as
+   much as one of our own findings — one at a time, grouped by the task that
+   owns the files and by concern, under `pdkit task start`, with its receipt
+   and the `maintainer-rules` grep after it. It reads upstream's rules whole
+   before it writes and sees each case fail before the code that turns it
+   green; the session edits no file of the pull request. `pd-thread-resolver`
+   then drafts the round's replies from the decisions and the implementers'
+   reports, and changes no code. A round makes one commit per concern, typed
+   by what it changes, never a catch-all "address review": upstream's review
+   rejects a round commit that mixes concerns.
 7. Cascade: if a fix touched a slice others are stacked on, `pdkit slice cascade`
    rebases the dependents and re-runs verification; whatever stopped being
-   standalone is flagged.
+   standalone is flagged. A rebase that conflicts is aborted and named, and
+   resolved as [`/pd:resume`](resume.md) resolves one.
 8. Preflight, with upstream's review of the commit, the title and the body about
    to be pushed between its two passes, as in `/pd:pr` → gate → push → replies
    and `resolve` through GraphQL. Here the review's open findings are fixed

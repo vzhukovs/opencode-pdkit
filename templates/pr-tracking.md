@@ -63,8 +63,10 @@ Verdict: {{ciVerdict}}
 
 ## What was done about it
 
-<!-- One line per thread that was acted on: what changed, or why it was
-     declined. Written when the replies are drafted, so the record of a
-     conversation with a reviewer outlives the conversation. -->
+<!-- What the person decided in each review round, a line per row of the
+     round's table: `#<k> · <who, where> → <decision> · recommended | own`,
+     and what it became. Kept by `pdkit pr decisions` when the round is
+     decided, so the record of a conversation with a reviewer outlives the
+     conversation, and the next round reads the reasons of this one. -->
 
 {{resolutions}}

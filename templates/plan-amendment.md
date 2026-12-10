@@ -24,8 +24,9 @@
 {{rows}}
 
 ## Slices affected
-<!-- A task this amendment adds is written here in exactly a plan's shape —
-     `pdkit amendment approve` reads it with the plan's parser, renders
+<!-- A task this amendment adds is written here in exactly a plan's shape, and
+     /pd:plan reviews it as a plan before the approval, which refuses it until
+     then — `pdkit amendment approve` reads it with the plan's parser, renders
      tasks/T<k>.md from it, adds it to plan.md and re-runs `task sync`:
 
        ### T5 (replaces T2 and T3): <title>

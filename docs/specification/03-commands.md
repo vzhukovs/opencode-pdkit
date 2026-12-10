@@ -27,8 +27,8 @@ as a command a person types, and the model is never offered it.
 | `/pd:preflight <issue\|slice>` | issue/slice | pass/fail + output | `preflight-green` | flash#low | — |
 | `/pd:pr <issue> [slice]` | issue | branches, PR bodies, upstream's review of each pull request, open PRs; no code — a finding in it goes back to `/pd:exec` | `pr-open` | sonnet#medium + opus upstream review | **push gate** |
 | `/pd:pr-status` | — | dashboard across open PRs | — | flash#low | — |
-| `/pd:pr-sync <pr#>` | PR, and a maintainer's posted run of upstream's review | decision table → plan amendment → fixes → upstream's review of the pushed commit → `pr diff` → replies | — | opus#high + sonnet resolvers, opus upstream review | human: the decisions, the amendment; **push gate** after the diff; replies |
-| `/pd:resume <issue>` | issue | drift analysis, rebase, amendment | — | opus#high + opus conflict analyst | — |
+| `/pd:pr-sync <pr#>` | PR, and a maintainer's posted run of upstream's review | decisions in a round, kept by `pr decisions` → plan amendment → fixes by implementers → upstream's review of the pushed commit → `pr diff` → replies | — | opus#high + sonnet implementers and resolver, opus upstream review | human: the decisions, the amendment; **push gate** after the diff; replies |
+| `/pd:resume <issue>` | issue | drift analysis, rebase, conflicts classified by what the plan decided, a change in code made again by its task, amendment | — | opus#high + opus conflict analyst, sonnet implementers, sol auditor when the rebase touched what the plan stands on | human: an amendment, the auditor's findings |
 | `/pd:review-pr <pr#>` | PR | `reviews/<pr>.md`: upstream's review skill on it, in the comment format | — | opus#high + opus upstream review | — |
 | `/pd:quickfix <issue>` | issue | fix, and upstream's review of it until nothing blocks | `quickfix` | sonnet#high + opus upstream review | — |
 | `/pd:close <issue>` | issue | knowledge harvest, worktree cleanup | `merged` | flash#low | — |

@@ -106,6 +106,14 @@ chosen again, and planning starts from the issue rather than from the rejected
 diff — the same ordering `escalate` imposes, for the same reason. The pull
 request stays open, the branch stays put, and `--reason` is required.
 
+The route is chosen again by triage, and so `pdkit next` sends a reworked issue
+to `/pd:triage`, not to `/pd:plan`: the objection is usually a requirement
+nobody wrote down, and triage is what writes requirements — this one tagged
+`[review]` — and asks the person for the route. Its move is then from
+`triaged` to itself: the one edge from a state to the same state, accepted only
+on a record a rework or an escalation left without a route, and the move that
+records the route chosen again. No summary offers it as a move to make.
+
 ## The `re-cut` edge
 
 From `slices-approved`, `preflight-green`, `pr-open` and `review-in-progress`
