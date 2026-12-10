@@ -411,10 +411,10 @@ while one attributed by guess is not. The branch is held to the same test as the
 `session-start` summary: when another issue in progress was moved after the
 branch's issue (its state.json `updatedAt`), the branch is only where the last
 piece of work left the checkout, and the entry is written with no issue and
-`not filed under <n>: the tree is on <branch>, and <m> moved since`. On
-DESKTOP-18915 every subagent of an afternoon spent in a main checkout left on
-18967's branch was filed under 18967, and `pdkit cost`, which attributes calls
-by the nearest entry, followed them.
+`not filed under <n>: the tree is on <branch>, and <m> moved since`. In a main
+checkout left on another issue's branch, every subagent of an afternoon spent
+on one issue was filed under the other, and `pdkit cost`, which attributes
+calls by the nearest entry, followed them.
 
 **Almost every entry is written by whatever produced the fact. There is one
 exception, and it exists because a conflict cannot be observed.** A receipt is a

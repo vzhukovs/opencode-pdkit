@@ -40,11 +40,11 @@ the one on an open pull request's branch is where the session is sent.
 What it prints, for the second case:
 
 ```
-pdkit: /pd:pr-sync is about issue 18915 — pr-open, standard, and this tree is not its.
+pdkit: /pd:pr-sync is about issue 12345 — pr-open, standard, and this tree is not its.
   here    : …/podman-desktop on main — the main checkout
-  18915   : …/pd-worktrees/DESKTOP-18915 on DESKTOP-18915/1-quit-and-install-race
+  12345   : …/pd-worktrees/DESKTOP-12345 on DESKTOP-12345/1-short-description
   Before anything else, move this session into the issue's tree. Do not cd, and do not run the command here.
-  Call the execute tool with tools.opencode.session_move({ directory: "…/pd-worktrees/DESKTOP-18915" })
+  Call the execute tool with tools.opencode.session_move({ directory: "…/pd-worktrees/DESKTOP-12345" })
   Subagents started after the switch work there too. Then carry on with the command as typed.
 ```
 
@@ -81,10 +81,10 @@ The commands themselves are the second line. Run in another issue's tree,
 nothing and print one line to copy:
 
 ```
-pdkit preflight: this tree is not DESKTOP-18967's, so nothing was run.
+pdkit preflight: this tree is not DESKTOP-12345's, so nothing was run.
   …
   Run it where the issue is:
-    git -C …/podman-desktop switch main && pdkit worktree create --issue 18967 --branch … && cd …/pd-worktrees/DESKTOP-18967 && pdkit preflight 18967
+    git -C …/podman-desktop switch main && pdkit worktree create --issue 12345 --branch … && cd …/pd-worktrees/DESKTOP-12345 && pdkit preflight 12345
 ```
 
 `pdkit publish`, `pdkit pr reply`, `pdkit defer` and `pdkit amendment` have no

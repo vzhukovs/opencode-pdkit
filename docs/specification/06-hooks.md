@@ -181,9 +181,9 @@ whatever token happens to be lying around.
 Publishing a branch takes two commands — `git push`, then `gh pr create` — and
 the push spent the token the pull request then needed. `/pd:pr` has documented
 that exact pair since it was written, so **the documented sequence could not
-work**, and it was found by running it: on DESKTOP-18832 the refusal arrived
-after the push, leaving the one state worse than either outcome — a public branch
-with no pull request to explain it.
+work**, and it was found by running it: the refusal arrived after the push,
+leaving the one state worse than either outcome — a public branch with no pull
+request to explain it.
 
 Issuing a second token was the other repair and it is the wrong one. What a human
 reads at `gate open` is the body and the branch, together; asking again splits one

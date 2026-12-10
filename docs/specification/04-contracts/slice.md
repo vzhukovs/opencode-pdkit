@@ -13,8 +13,8 @@ where upstream rejected three pull requests on exactly that).
 **The plan's cut comes first.** `slice suggest` carries the plan's slice
 hypothesis, count and reasoning, and `slice set` refuses more slices than it
 names unless the proposal says why (`whyDeviates`). The reason is rendered into
-`slices.md`. On DESKTOP-19818 the plan said one slice, the slicer never read it,
-and the draft by layer became three pull requests.
+`slices.md`. On a podman-desktop issue the plan said one slice, the slicer
+never read it, and the draft by layer became three pull requests.
 
 Three different graphs, not to be confused:
 
@@ -58,10 +58,10 @@ changed, built again by `--all` after another was re-cut, and a branch
 materialized from the change set just built.
 
 The typecheck is the whole repository's because a type error lands in the
-package that consumes a change. Scoped to the touched packages, it cleared a
-preload-only slice on DESKTOP-19818 that upstream CI's typecheck then failed in
-the renderer, and preflight cleared it the same way. `preflight.typecheck_scope:
-packages` narrows both again, and says so in the result.
+package that consumes a change. Scoped to the touched packages, it once cleared
+a preload-only slice that upstream CI's typecheck then failed in the renderer,
+and preflight cleared it the same way. `preflight.typecheck_scope: packages`
+narrows both again, and says so in the result.
 
 **There is a third verdict, and leaving it unsaid cost a run.** A red slice has
 two possible causes and they are not the same finding: the slice broke something,
@@ -76,11 +76,11 @@ verdict is then `inconclusive`, which `independenceProblems` excludes,
 journal records as `slice-verify-inconclusive`.
 
 Five places knew that word. `pdkit slice verify` — the one a person runs and
-reads at the moment it happens — printed `RED`, and on DESKTOP-18832 that sent a
-session into a half-hour investigation of a fact already sitting in
-`slices.json`, ending in a judgment call made under uncertainty the machine did
-not have. The verdict now has three words everywhere, and the inconclusive one
-names where to look.
+reads at the moment it happens — printed `RED`, and once that sent a session
+into a half-hour investigation of a fact already sitting in `slices.json`,
+ending in a judgment call made under uncertainty the machine did not have. The
+verdict now has three words everywhere, and the inconclusive one names where to
+look.
 
 Where to look is nearly always the same place, which is why it is named rather
 than left to be found. **The verification tree is cleaned back to what git holds
@@ -155,9 +155,9 @@ branch's diff must match, byte for byte, what was verified.
 
 `slices.md` is **rendered from `slices.json`**, never printed by an agent. Its
 merge order says "any order" for slices no stack connects, rather than listing
-their indexes with arrows; that list went into three PR bodies on DESKTOP-19818
-as an order nobody had verified. `merge-order` in preflight fails a body that
-states an order the graph does not have.
+their indexes with arrows; that list once went into three PR bodies as an order
+nobody had verified. `merge-order` in preflight fails a body that states an
+order the graph does not have.
 
 **Joining slices that are already out.** `pdkit slice join` merges slices into
 one whose commits are the joined slices, under the subjects their branches were

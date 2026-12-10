@@ -160,9 +160,9 @@ reply: nobody asked for it.
 Before asking about the push, the session shows what it would change:
 
 ```
-#19750 DESKTOP-18915/1-quit-and-install-race, slice #1
-  on GitHub : 16b4e18a5db
-  local     : 12feae3a1b4 (1 ahead)
+#12346 DESKTOP-12345/1-short-description, slice #1
+  on GitHub : abc12345678
+  local     : def12345678 (1 ahead)
 ```
 
 followed by the diff. Three things to read in it:

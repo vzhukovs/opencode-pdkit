@@ -11,7 +11,7 @@ There is nothing to push, so `/pd:pr-sync` has nothing to drive. What is left is
 a decision, and the decision has to survive the issue closing.
 
 ```
-pdkit defer new --issue 18248 --pr 18561 --raised-by reviewer3 --kind bug \
+pdkit defer new --issue 12345 --pr 18561 --raised-by reviewer3 --kind bug \
   --what "a very long container command may break the interface display; it needs an ellipsis plus a tooltip in the renderer" \
   --url https://github.com/podman-desktop/podman-desktop/pull/18561#issuecomment-5266241008
 ```
@@ -58,7 +58,7 @@ argument that survives being read by the reviewer who raised the point.
 Then close the issue that is actually finished:
 
 ```
-pdkit close 18248 --finish
+pdkit close 12345 --finish
 ```
 
 It **warns rather than refuses**:
@@ -67,23 +67,23 @@ It **warns rather than refuses**:
   ! D1 is still open, and closing does not settle it:
       a very long container command may break the interface display … — reviewer3, #18561
       https://github.com/podman-desktop/podman-desktop/pull/18561#issuecomment-5266241008
-      `pdkit defer resolve D1 --issue 18248 --follow-up <n>` when you open one.
-DESKTOP-18248 is merged
+      `pdkit defer resolve D1 --issue 12345 --follow-up <n>` when you open one.
+DESKTOP-12345 is merged
 ```
 
 Closing is the last step, so there is no later gate this could be caught at —
 which sounds like an argument for refusing until you notice the other half: a
 gate standing between a finished issue and its terminal state gets paid every
 time and earns its keep almost never. What keeps the promise is not the gate. It
-is that the journal is append-only, so `pdkit defer list --issue 18248` still
-answers after the issue is `merged`, and `pdkit journal --issue 18248` still has
+is that the journal is append-only, so `pdkit defer list --issue 12345` still
+answers after the issue is `merged`, and `pdkit journal --issue 12345` still has
 the line.
 
 ```
-pdkit defer list --issue 18248            # what is outstanding
-pdkit defer list --issue 18248 --all      # including what has been settled
-pdkit defer resolve D1 --issue 18248 --follow-up 18604
-pdkit defer drop D1 --issue 18248 --reason "asks about a code path the fix removed"
+pdkit defer list --issue 12345            # what is outstanding
+pdkit defer list --issue 12345 --all      # including what has been settled
+pdkit defer resolve D1 --issue 12345 --follow-up 18604
+pdkit defer drop D1 --issue 12345 --reason "asks about a code path the fix removed"
 ```
 
 `drop` takes a reason for the same purpose `task unblock` does: it is the only
@@ -97,26 +97,26 @@ Where each step runs and on which model — the columns are explained in
 What you type, session by session — `/clear` starts the next one:
 
 ```
-pdkit defer new --issue 18248 --pr 18561 …    no model: a terminal
-pdkit close 18248 --finish
+pdkit defer new --issue 12345 --pr 18561 …    no model: a terminal
+pdkit close 12345 --finish
 
   or, looking back first:
 
 /clear
-/pd:close 18248
-/pd:retro 18248                                 before its --finish, if you take it
+/pd:close 12345
+/pd:retro 12345                                 before its --finish, if you take it
 ```
 
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `pdkit defer new …` | **terminal**, or the `/pd:pr-sync` session that read the comment | — | — |
 | opening the follow-up issue | GitHub, by hand | — | — |
-| `pdkit close 18248 --finish` | **terminal** | — | — |
+| `pdkit close 12345 --finish` | **terminal** | — | — |
 | `pdkit defer list` / `resolve` / `drop` | **terminal** | — | — |
 
-`/pd:close 18248` does the same as the closing line — **new** · issue tree,
+`/pd:close 12345` does the same as the closing line — **new** · issue tree,
 `flash#low`. It leaves the tree before removing it, and before `--finish` it
-suggests `/pd:retro 18248`: the look back over the record for what the plugin
+suggests `/pd:retro 12345`: the look back over the record for what the plugin
 could do better, on `opus#medium`, which moves no state.
 
 ---

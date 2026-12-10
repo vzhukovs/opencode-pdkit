@@ -723,6 +723,83 @@ describe('the prompts and the knowledge base name no issue or pull request', () 
   });
 });
 
+// What documents the plugin goes to everybody as well: docs/ and the root *.md
+// files. AGENTS.md keeps out of them anything copied from one machine or one
+// session, such as a real branch or a real tree. The plugin names an issue's
+// branch and its trees after the issue — `DESKTOP-<n>/<slug>`,
+// `pd-worktrees/DESKTOP-<n>`, `repro-DESKTOP-<n>` — so `DESKTOP-` and a real
+// number is a name copied from a live run, in an example's output or in prose
+// telling what happened on an issue. An example takes a placeholder, and prose
+// states the situation and the rule it led to. Twenty-three had stayed, in
+// thirteen files of docs/.
+//
+// Narrower than the check above: a document may still name an issue or a pull
+// request by its bare number, as the argument of an example or as the evidence
+// of section 13. Only the name of a branch or a tree is held here.
+//
+// CHANGELOG.md is left out, by the maintainer's decision: the entries of
+// released versions are kept as they were written.
+describe('the documents name no real branch or tree', () => {
+  /**
+   * The only numbers a document gives a branch or a tree. `DESKTOP-12345` is
+   * the placeholder the rest of the text gives any issue. `DESKTOP-123456` is
+   * a second issue beside it, in the example of a match that is exact rather
+   * than by prefix (docs/workflows/16-starting-over.md), where one name has
+   * to begin with the other.
+   */
+  const PLACEHOLDERS = new Set(['DESKTOP-12345', 'DESKTOP-123456']);
+
+  /**
+   * Each `DESKTOP-<digits>` in a line that is not a placeholder. The number is
+   * read whole: one that begins with a placeholder's is another issue.
+   *
+   * @param {string} line
+   * @returns {string[]}
+   */
+  function realNames(line) {
+    return [...line.matchAll(/DESKTOP-\d+/g)].map(([name]) => name).filter((name) => !PLACEHOLDERS.has(name));
+  }
+
+  test('docs/ and the root *.md files, but CHANGELOG.md, name a branch or a tree only by a placeholder', async () => {
+    const files = [
+      ...(await readdir(ROOT, { withFileTypes: true }))
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'CHANGELOG.md')
+        .map((entry) => entry.name),
+      ...(await readdir(join(ROOT, 'docs'), { recursive: true }))
+        .filter((name) => name.endsWith('.md'))
+        .map((name) => `docs/${name.split(sep).join('/')}`),
+    ].sort();
+    // Nothing read would pass as nothing found.
+    assert.ok(files.includes('README.md') && files.some((file) => file.startsWith('docs/')), `no documents read: ${files.join(', ')}`);
+
+    const problems = [];
+    for (const file of files) {
+      (await readFile(join(ROOT, file), 'utf8')).split('\n').forEach((line, index) => {
+        for (const name of realNames(line)) problems.push(`${file}:${index + 1}: ${name}`);
+      });
+    }
+
+    assert.deepEqual(
+      problems,
+      [],
+      `these name a real issue's branch or tree; an example takes ${[...PLACEHOLDERS].join(' or ')}, ` +
+        `and prose states the situation without it:\n  ${problems.join('\n  ')}`,
+    );
+  });
+
+  // The forms the name takes in a document, so a check that stops reading one
+  // fails here; and the number read whole, so that neither a longer number nor
+  // a shorter one passes for a placeholder.
+  test('a name is read whole, in each form it takes', () => {
+    for (const line of ['in …/pd-worktrees/DESKTOP-7001', 'on DESKTOP-7002/1-slug', 'in repro-DESKTOP-7003', "is not DESKTOP-7004's", 'DESKTOP-1234567', 'DESKTOP-1234']) {
+      assert.equal(realNames(line).length, 1, line);
+    }
+    for (const line of ['…/pd-worktrees/DESKTOP-12345 on DESKTOP-12345/1-short-description', 'repro-DESKTOP-12345', 'DESKTOP-123456', 'DESKTOP-<n>/<slug>', 'verify-DESKTOP-<n>']) {
+      assert.deepEqual(realNames(line), [], line);
+    }
+  });
+});
+
 // The unknown-flag check is only as good as its table, and a table kept by hand
 // beside the code it describes is a table that falls behind. Both halves of the
 // drift are checked here rather than in a behavior test, because neither is

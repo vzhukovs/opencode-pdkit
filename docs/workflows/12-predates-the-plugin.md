@@ -7,7 +7,7 @@ the whole chain so the record "agrees" would mean writing a plan nobody planned 
 freezing requirements nobody stated.
 
 ```
-pdkit issue adopt 17577 --pr 17577 --branch DESKTOP-17577/… --reason "open two months, predates the plugin"
+pdkit issue adopt 12345 --pr 12346 --branch DESKTOP-12345/… --reason "open two months, predates the plugin"
 ```
 
 Adoption records what exists — state, route, PR number — marks the record `adopted`
@@ -24,16 +24,16 @@ Where each step runs and on which model — the columns are explained in
 What you type, session by session — `/clear` starts the next one:
 
 ```
-pdkit issue adopt 17577 --pr 17577 --branch … --reason "…"     no model: a terminal
+pdkit issue adopt 12345 --pr 12346 --branch … --reason "…"     no model: a terminal
 
 /clear
-/pd:pr-sync 17577                   the first round adds upstream's review of the whole PR
+/pd:pr-sync 12346                   the first round adds upstream's review of the whole PR
 ```
 
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `pdkit issue adopt …` | **terminal**, or a `/pd:resume` session in the existing tree | — | — |
-| next: `/pd:pr-sync 17577` | **new** · the existing tree | `opus#high` | first round: `pd-upstream-review` · `opus#high` on the local tree, then `pd-implementer` · `sonnet#high` for every fix and `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` again before the push |
+| next: `/pd:pr-sync 12346` | **new** · the existing tree | `opus#high` | first round: `pd-upstream-review` · `opus#high` on the local tree, then `pd-implementer` · `sonnet#high` for every fix and `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` again before the push |
 
 ---
 

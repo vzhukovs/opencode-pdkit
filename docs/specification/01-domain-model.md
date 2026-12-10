@@ -142,10 +142,10 @@ records the route chosen again. No summary offers it as a move to make.
 
 From `slices-approved`, `preflight-green`, `pr-open` and `review-in-progress`
 there is an edge back to `sliced`. An approved graph can turn out to be the
-wrong one after its pull requests are open: on DESKTOP-19818 review asked for
-three of them to become one. `pdkit slice join` re-cuts the graph, and the edge
-puts it in front of a human again before anything is cut from it. `--reason` is
-required, for the same reason it is on `rework`.
+wrong one after its pull requests are open: review has asked for three pull
+requests that only work together to become one. `pdkit slice join` re-cuts the
+graph, and the edge puts it in front of a human again before anything is cut
+from it. `--reason` is required, for the same reason it is on `rework`.
 
 ## An open pull request waits on the reviewer, or on us
 
@@ -199,11 +199,10 @@ name in the position where a next action belongs is one that gets typed.
 Seven of the eight states in the chain are spelled like the command that reaches
 them — `triaged`/`triage`, `planned`/`plan`, `validated`/`validate`,
 `audited`/`audit`, `sliced`/`slice`, `preflight-green`/`preflight`,
-`pr-open`/`pr`. The eighth is `implemented`, reached by `/pd:exec`. A session on
-DESKTOP-18832 finished a plan review, read `next: implemented`, applied the
-pattern that holds seven times out of eight, and told the user to run a skill
-named after the state — `implement`, under the `/pd:` namespace — which does not
-exist.
+`pr-open`/`pr`. The eighth is `implemented`, reached by `/pd:exec`. A session
+finished a plan review, read `next: implemented`, applied the pattern that
+holds seven times out of eight, and told the user to run a skill named after
+the state — `implement`, under the `/pd:` namespace — which does not exist.
 
 Nothing in the plugin had contradicted it. Every skill in the chain ended on a
 `pdkit state --to` call and named nothing after it: the forward links did not
@@ -313,8 +312,8 @@ Everything else is denied at the hook, not at the prompt.
 the first twenty-nine versions of this document. The gate checked the state
 faithfully; nothing checked that the state was true. `slices-approved ->
 preflight-green` is a legal move, so the entire chain of gates could be replaced
-by typing the name of its outcome. Found on DESKTOP-18832, where a session did
-exactly that after a slice graph landed, opened a token and pushed.
+by typing the name of its outcome. Found when a session did exactly that after
+a slice graph landed, opened a token and pushed.
 
 The repair is the device every other guarded state already used: something on
 disk that only a real run could have produced. `answered` refuses while nothing

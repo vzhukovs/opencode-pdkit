@@ -2,8 +2,8 @@
 
 [Workflows](README.md) › Part III — Living with an open pull request · [Sessions and models](#sessions-and-models)
 
-The other direction. DESKTOP-19818 went out as three pull requests that only
-worked merged together, and the review said: one pull request, three commits.
+The other direction. An issue went out as three pull requests that only worked
+merged together, and the review said: one pull request, three commits.
 
 ```
 pdkit checkpoint 19818 --phase slice

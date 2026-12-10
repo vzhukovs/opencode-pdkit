@@ -3,8 +3,8 @@
 [Workflows](README.md) › Part II — Proving it works · [Sessions and models](#sessions-and-models)
 
 ```
-/pd:triage 12775       → route: redo
-pdkit issue history 12775
+/pd:triage 12345       → route: redo
+pdkit issue history 12345
 ```
 
 Triage takes this route when it finds a merged pull request and a revert. The
@@ -33,7 +33,7 @@ Carry the regression into the requirements alongside the original ask. A redo th
 satisfies only the original one lands and is reverted for the same reason.
 
 A redo of a bug is diagnosed before it is planned, as on the standard route:
-`/pd:diagnose 12775` reproduces it on the base, where the revert left the code,
+`/pd:diagnose 12345` reproduces it on the base, where the revert left the code,
 and the archaeology tells it what the last attempt measured, if anything.
 
 ## Sessions and models
@@ -44,22 +44,22 @@ Where each step runs and on which model — the columns are explained in
 What you type, session by session — `/clear` starts the next one:
 
 ```
-/pd:triage 12775                    route: redo
-pdkit issue history 12775
+/pd:triage 12345                    route: redo
+pdkit issue history 12345
 
 /clear
-/pd:diagnose 12775                  a bug only
+/pd:diagnose 12345                  a bug only
 
 /clear
-/pd:plan 12775
+/pd:plan 12345
 ```
 
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
-| `/pd:triage 12775` | **new** · main checkout | `sol#high` | `pd-archaeologist` · `sol#high`, `pd-scout` · `sonnet#high` |
-| `pdkit issue history 12775` | **terminal**, or the triage session | — | — |
-| next, for a bug: `/pd:diagnose 12775` | **new** · main checkout; the work happens in `repro-DESKTOP-12775` | `sol#high` | `pd-diagnostician` · `opus#high` |
-| then: `/pd:plan 12775` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh` |
+| `/pd:triage 12345` | **new** · main checkout | `sol#high` | `pd-archaeologist` · `sol#high`, `pd-scout` · `sonnet#high` |
+| `pdkit issue history 12345` | **terminal**, or the triage session | — | — |
+| next, for a bug: `/pd:diagnose 12345` | **new** · main checkout; the work happens in `repro-DESKTOP-12345` | `sol#high` | `pd-diagnostician` · `opus#high` |
+| then: `/pd:plan 12345` | **new** · main checkout | `astra#xhigh` | `pd-scout` · `sonnet#high`; `pd-plan-critic` · `opus#xhigh` |
 
 ---
 
