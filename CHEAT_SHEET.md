@@ -324,7 +324,7 @@ pdkit pr render <k>                        # prs/<k>.md, every decision kept und
 **Wrap up**
 
 ```bash
-pdkit close <n>                            # the facts; changes nothing
+pdkit close <n>                            # re-reads the PRs the record calls open (can write prs.json and the journal), then the rollup and the facts; moves no state
 pdkit retro facts --issue <n>              # the record, for a look back: any state; writes nothing
 pdkit retro record --issue <n> --values <f>  # what the retro proposed and you decided, as retro.md
 pdkit close <n> --finish                   # → merged, and cleans up worktrees
