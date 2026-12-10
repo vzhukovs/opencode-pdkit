@@ -100,7 +100,7 @@ describe('what a retro on record must hold', () => {
     const local = problemsOf({ candidates: [accepted({ draft: 'Read /home/contributor3/.pdkit/podman-desktop/issues/1/plan.md first.' })] }, { roots });
     assert.match(local[0], /the draft carries a local path/);
 
-    for (const draft of ['As on #7001, keep it short.', 'DESKTOP-5301 showed it.', 'See https://github.com/podman-desktop/podman-desktop/pull/7001.']) {
+    for (const draft of ['As on #7001, keep it short.', 'As said on podman-desktop#7001.', 'DESKTOP-5301 showed it.', 'See https://github.com/podman-desktop/podman-desktop/pull/7001.']) {
       assert.match(problemsOf({ candidates: [accepted({ draft })] }, { roots })[0] ?? '', /names an issue or a pull request by number/, draft);
     }
     // A slice is `#2` in the plugin's own prose.

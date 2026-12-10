@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { basename, dirname, join, posix, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 const LIB = fileURLToPath(new URL('../lib/', import.meta.url));
@@ -518,6 +518,63 @@ describe('skills only name commands that exist', () => {
     // not in main.
     const main = code(source.slice(source.indexOf('export async function main(')));
     assert.ok(!/^\s*case '/m.test(main), 'main dispatches a command outside the registry');
+  });
+});
+
+// The prompts and the knowledge base go to everybody who installs the plugin,
+// and AGENTS.md keeps out of them issue and pull request numbers and the
+// incident behind a rule: a rule states the situation and what it led to.
+// Three had stayed: one carried from a skill into the file beside it when the
+// skill was split, two in the comments of templates.
+//
+// The pattern is the one `pdkit retro record` refuses a draft by
+// (lib/retro-record.js), so a skill and a draft for it are held alike: `#`
+// and three digits or more, a repository's name before the `#` or not,
+// `DESKTOP-` and digits, a `/pull/` or `/issues/` link. What it does not
+// catch: a bare number, "as on 7001", which no pattern tells from a budget
+// or a count ("5000 points", "900 characters"); an incident told without its
+// number; and a person's name, which is no pattern's to find at all.
+describe('the prompts and the knowledge base name no issue or pull request', () => {
+  /**
+   * The one number the plugin's text gives any issue, as `DESKTOP-<n>` is the
+   * name it gives any branch: `issues/12345/` in section 2.2, `Closes #12345`
+   * in the body template. A placeholder, not a reference.
+   */
+  const PLACEHOLDER = /\b12345\b/g;
+
+  test('agents/, skills/, knowledge/ and templates/ hold none by number', async () => {
+    const { NUMBERED } = await import('../lib/retro-record.js');
+
+    const problems = [];
+    for (const dir of ['agents', 'skills', 'knowledge', 'templates']) {
+      for (const name of (await readdir(join(ROOT, dir), { recursive: true })).filter((each) => each.endsWith('.md')).sort()) {
+        const lines = (await readFile(join(ROOT, dir, name), 'utf8')).split('\n');
+        lines.forEach((line, index) => {
+          const read = line.replace(PLACEHOLDER, '<n>');
+          const found = NUMBERED.exec(read);
+          // The word it is in, `podman-desktop#…` whole rather than from the
+          // character before the `#`.
+          const word = found ? read.slice(read.lastIndexOf(' ', found.index) + 1).split(/\s/)[0] : '';
+          if (found) problems.push(`${dir}/${name.split(sep).join('/')}:${index + 1}: ${word}`);
+        });
+      }
+    }
+
+    assert.deepEqual(problems, [], `these name an issue or a pull request; state the situation and the rule it led to instead:\n  ${problems.join('\n  ')}`);
+  });
+
+  // Each form the pattern holds, so a change to it that drops one fails here
+  // rather than letting a number back into a skill; and the placeholder and a
+  // slice's number, which it must leave alone.
+  test('the pattern takes each form of a number, and leaves the placeholder and a slice alone', async () => {
+    const { NUMBERED } = await import('../lib/retro-record.js');
+
+    for (const line of ['as on #7001', 'said on podman-desktop#7002', 'planning DESKTOP-7003', 'see https://github.com/o/r/pull/7004', '(#123)']) {
+      assert.ok(NUMBERED.test(line), line);
+    }
+    for (const line of ['Closes #12345', '$PDKIT_HOME/issues/12345/plan.md', 'DESKTOP-<n>/<slug>', 'slice #2 waits for slice #1', '&#8212;', 'a budget of 5000']) {
+      assert.ok(!NUMBERED.test(line.replace(PLACEHOLDER, '<n>')), line);
+    }
   });
 });
 

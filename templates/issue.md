@@ -50,8 +50,7 @@
 <!-- One row per requirement, tag included: `| R1 | … | [issue] |`. The table
      used to hard-code a single row with the tag baked in, which meant the R-set
      — the thing the whole trace hangs on — could only be written down for an
-     issue that had exactly one requirement. Found while planning DESKTOP-17221,
-     which has four.
+     issue that had exactly one requirement, and most issues have several.
 
      Two sources beyond the issue itself. A rework brings `[review]` — a
      requirement stated by a reviewer rather than by the issue. The person

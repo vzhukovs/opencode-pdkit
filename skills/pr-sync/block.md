@@ -27,10 +27,12 @@
    plan, verify and preflight it from scratch under this issue.
    ```
 
-   Prior work exists when code for it was already written, as on 18833. The
-   new issue gets its own `DESKTOP-<new>/…` branch: pdkit refuses a tree that
-   belongs to another issue, so the code is carried over by cherry-pick
-   during `/pd:exec`, not by working on the old branch.
+   Prior work exists when the code it carries was already written under this
+   issue, as it is when the reviewer asks for a part of the pull request in
+   front of them to land first. The new issue gets its own
+   `DESKTOP-<new>/…` branch: pdkit refuses a tree that belongs to another
+   issue, so the code is carried over by cherry-pick during `/pd:exec`, not by
+   working on the old branch.
 
    Then this round carries on without the blocked rows. The replies for those
    rows say the work was split out, name the new issue once it exists, and

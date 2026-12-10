@@ -12,9 +12,9 @@
 
 <!-- The R-IDs this pull request carries, from the slice graph. Here and not in
      the published body: they are how this plugin tracks its own work, and a
-     reviewer holding the issue and the diff has no use for them — said in as
-     many words on podman-desktop#19317. What the trace is for is servicing the
-     pull request afterwards, which happens here. -->
+     reviewer holding the issue and the diff has no use for them — a maintainer
+     said as much in the review of one of our pull requests. What the trace is
+     for is servicing the pull request afterwards, which happens here. -->
 
 {{requirements}}
 
