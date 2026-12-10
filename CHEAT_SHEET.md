@@ -545,7 +545,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | a `/pd:plan` session ended before the approval — how do I go on? | `/pd:plan <n>`, nothing after it; `pdkit next <n>` names where it resumes: the critic's round, the findings waiting for you, the decisions to apply |
 | an approved plan has to change | `pdkit amendment new --issue <n> --values <f>` (requirement changes as `rows`, tasks in a plan's shape), then `approve` — applies them to the R-IDs and plan.md; one with tasks is reviewed in `/pd:plan` first |
 | an approved amendment did not reach the record, plan.md or tasks/ | `pdkit amendment sync <A> --issue <n>` — writes missing task files, withdraws replaced ones |
-| a phase went wrong and should be undone, not restarted | `pdkit rollback <n>` to see what comes back, then `--confirm`. Published work and the journal stay. A review round whose decisions were kept is `review-in-progress`, which the rollback refuses: `pdkit state <n> --to pr-open --reason "<why>"` first |
+| a phase went wrong and should be undone, not restarted | `pdkit rollback <n>` to see what comes back, then `--confirm`. Published work and the journal stay. A review round whose decisions were kept is ended by the rollback itself: `review-in-progress` back to `pr-open`, a move the history keeps |
 | review wants another change landed before this one | `pdkit issue draft-blocker <n> --what "<it>"`, publish it yourself, then `pdkit issue block <n> --by <issue> --reason "<why>"` |
 | review wants the slices as one pull request | `pdkit slice join --issue <n> --slices 1,2,3`, then `pdkit pr supersede <old> --by <new> --body <f>` for each one it replaces |
 | a token was issued and should not have been | `pdkit gate revoke` |

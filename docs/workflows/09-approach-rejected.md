@@ -75,7 +75,16 @@ pdkit rollback 18833 --confirm
   rollback would move. A tree is the one place work exists outside git.
 - **Refused:** a phase that moved the issue to another state. There is no edge
   back in the machine, and writing the old state over the new one would put a trip
-  in the history that the work never took. That is `pdkit reset`'s territory.
+  in the history that the work never took. The refusal says what applies instead:
+  a checkpoint taken in the state the issue is in now, and `pdkit reset` only for
+  work nothing has published — for an issue with a pull request open, reset would
+  forget it while the pull request stays open, so the way on is from where it
+  stands, as `pdkit next` names.
+- **Ended, not refused:** a review round the phase began. Keeping the round's
+  decisions moved the issue from `pr-open` to `review-in-progress`; the rollback
+  undoes the round with its decisions and moves the issue back to `pr-open`
+  itself, by the edge the machine has for it, a move the history keeps. The dry
+  run lists it with the rest.
 
 ## Sessions and models
 

@@ -509,9 +509,24 @@ and their links go into the repository they were released from.
 - **Issues already in `pr-open` need nothing.** Their next round's `pdkit pr
   decisions` moves them to `review-in-progress`, and the round's push, or its
   last step when nothing is pushed, brings them back: nothing is moved by
-  hand. A round rolled back once its decisions are kept is refused for the
-  state, as a phase that moved the issue always was; `pdkit state <n> --to
-  pr-open` first, as `/pd:pr-sync`'s rollback now says.
+  hand.
+- **`pdkit rollback` ends a review round the phase began.** A `/pd:pr-sync`
+  round takes its checkpoint in `pr-open`, and keeping its decisions moves the
+  issue to `review-in-progress`. Rolled back, the round is undone with its
+  decisions, and the rollback moves the issue back to `pr-open` itself,
+  through the state machine: a move appended to the history, with a reason
+  naming the checkpoint, not the record rewritten. The dry run lists the move
+  with the rest of what comes back. It is checked before anything moves and
+  made last, once branches, trees and artefacts are back, so a rollback that
+  stops partway leaves the issue in its round, and a second one finishes. Any
+  other change of state during the phase still refuses the rollback.
+- **A rollback refused for its state offers `pdkit reset` only for work
+  nothing has published.** For an issue in `pr-open` or `review-in-progress`,
+  or with a pull request on record still open, reset would forget the issue
+  while the pull request stays open upstream: the refusal names a checkpoint
+  taken in the state the issue is in now, or carrying on from there as `pdkit
+  next` names. The dry run says it too, where it said only that the rollback
+  was refused.
 
 ### Removed
 

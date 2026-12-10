@@ -161,8 +161,11 @@ A round ends at `pr-open` either way. One that pushes goes through
 `preflight-green`, which `pdkit publish --pr` earns before the push and leaves
 for `pr-open` after it. One that answered without a push — a reply, a reasoned
 reject, a deferral — takes the edge back, `pdkit state <n> --to pr-open` with
-its reason, in `/pd:pr-sync`'s last step. So does a round that is rolled back,
-before the rollback: a rollback refuses a state the phase moved.
+its reason, in `/pd:pr-sync`'s last step. A round that is rolled back takes it
+too, and `pdkit rollback` makes the move itself: the round's start is the one
+change of state a rollback takes back, by a move appended to the history
+rather than the record rewritten, and every other change of state during the
+phase still refuses it.
 
 Before `pdkit pr decisions` started rounds, nothing entered
 `review-in-progress` but a move typed by hand, and the machine could not tell

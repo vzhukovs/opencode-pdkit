@@ -41,6 +41,7 @@ import {
   amendRequirements,
   amendedRequirements,
   canTransition,
+  checkTransition,
   dropTasks,
   exists,
   freezeRequirements,
@@ -1053,6 +1054,33 @@ describe('a review round has a state of its own', () => {
     for (const state of ['pr-open', 'review-in-progress']) {
       assert.match(step(state, { reviewRound: ROUND, agentReview: AGENT }) ?? '', /^\/pd:pr-sync 2872 — upstream's review skill, run by maintainer1, requested changes on cccccccc/);
     }
+  });
+});
+
+// A rollback that ends a review round plans the move with everything else it
+// puts back, and has to know before it starts that the machine will take it:
+// a refusal found halfway is half a rollback. The check is transition()'s
+// own, without the writes.
+describe('a transition checked without being made', () => {
+  test('answers as transition() would, and writes nothing', async () => {
+    await adopt(530, { state: 'pr-open', reason: 'a fixture', home });
+    const before = await read(530, { home });
+    const journaled = (await readJournal({ issue: 530 }, { home })).length;
+
+    const accepted = await checkTransition(530, 'review-in-progress', { home, reason: 'review round on #1: 1 decision(s) kept' });
+    assert.deepEqual([accepted.ok, accepted.from, accepted.to, accepted.error], [true, 'pr-open', 'review-in-progress', undefined]);
+
+    const noEdge = await checkTransition(530, 'planned', { home });
+    assert.equal(noEdge.ok, false);
+    assert.match(noEdge.error ?? '', /^pr-open -> planned is not an allowed transition/);
+
+    // An entry rule, not the edge: a rework needs its reason.
+    const unreasoned = await checkTransition(530, 'triaged', { home });
+    assert.equal(unreasoned.ok, false);
+    assert.equal(unreasoned.error, (await transition(530, 'triaged', { home })).error);
+
+    assert.deepEqual(await read(530, { home }), before, 'the record is as it was');
+    assert.equal((await readJournal({ issue: 530 }, { home })).length, journaled, 'and the journal');
   });
 });
 
