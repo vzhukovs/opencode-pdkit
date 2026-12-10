@@ -107,17 +107,21 @@ and their links go into the repository they were released from.
 - **`pdkit retro facts --issue <n> [--json]`**: the record, facts only, no
   verdict, and read-only. What went back (reworks, re-cuts, escalations,
   resets, an abandonment); each amendment with what its `Raised by:` line
-  names and the phase it was proposed in; plan review rounds with their items
-  and decisions; stop reports, failed captures, unblocks; red lines, and the
-  live tasks owning code that kept none; our reviews of the branch and of each
-  pull request per round, the maintainers' posted runs of upstream's skill,
-  and what you decided in each review round; deferrals; the gate's refusals by
-  rule; the diagnosis and the amendments after it; the cost of each phase
-  with its average and peak context; the files at the top of the issue's
-  directory that no module of the plugin writes; the body's size against the
-  `pr-body-size` budgets, what its UI section showed, and the auditor's
-  findings with the decision under each. What the record cannot show is said:
-  session transcripts are not read in this version.
+  names — a stop report, our review of the branch, a review thread, upstream
+  drift, a validation or audit finding, the six the amendment template now
+  lists beside the line — and the phase it was proposed in; plan review
+  rounds with their items and decisions; stop reports, failed captures,
+  unblocks; red lines, and the live tasks owning code that kept none; our
+  reviews of the branch and of each pull request per round, the maintainers'
+  posted runs of upstream's skill, and what you decided in each review round;
+  deferrals; the gate's refusals by rule; the diagnosis and the amendments
+  after it; the cost of each phase with its average and peak context; the
+  files at the top of the issue's directory that no module of the plugin
+  writes; the body's size against the `pr-body-size` budgets, what its UI
+  section showed, and the auditor's findings with the decision written for
+  each, under it or on a line naming it in a section after the answer. What
+  the record cannot show is said: session transcripts are not read in this
+  version.
 - **`pdkit retro record --issue <n> --values <f>`** keeps what the retro
   proposed and you decided as `retro.md`, rendered from `templates/retro.md`,
   an earlier one kept as `retro.r<k>.md`, and journals `retro-recorded`. It

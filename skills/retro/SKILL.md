@@ -49,7 +49,8 @@ the ones behind the strongest signals, and only those:
   skill somebody posted;
 - our own reviews: `pdkit self-review show --issue <n> --whole`, and
   `--slice <i>` for a pull request;
-- `audit.md`, its findings and what was decided under each;
+- `audit.md`, its findings and what was decided of each, under it or in a
+  section after the answer that names it;
 - a file no module writes: open it. A session made it because it needed a step
   the plugin did not have — reproduction notes, a baseline and measurements, a
   list of frozen interfaces, reply drafts, a copy of a record taken before

@@ -1,6 +1,6 @@
 # AMENDMENT A{{index}}: DESKTOP-{{issue}}
 
-- Raised by: {{source}}     <!-- review thread, upstream drift, validation finding -->
+- Raised by: {{source}}     <!-- stop report, our review of the branch, review thread, upstream drift, validation finding, audit finding -->
 - Date: {{date}}
 - Status: {{status}}        <!-- proposed | approved | rejected -->
 

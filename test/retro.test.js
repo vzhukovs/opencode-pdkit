@@ -43,7 +43,7 @@ import { agentReviewIn, decisionOf } from '../lib/pr.js';
 import { measuredIn, run as runBodySize } from '../lib/preflight/checks/pr-body-size.js';
 import { run as runUiEvidence, shownIn } from '../lib/preflight/checks/ui-evidence.js';
 import { keep as keepRed } from '../lib/red.js';
-import { collect, format, raisedBy } from '../lib/retro.js';
+import { RAISED_BY_KINDS, collect, format, raisedBy } from '../lib/retro.js';
 import * as stops from '../lib/stops.js';
 
 const exec = promisify(execFile);
@@ -203,6 +203,10 @@ async function seed() {
       '',
       '- Runtime.',
       '',
+      '## Decisions',
+      '',
+      '- Q3: a plan change — A2 carries it',
+      '',
     ].join('\n'),
   );
   await write('audit.r1.md', '# Audit — issue 5201\n\n## Findings\n\nnone\n');
@@ -294,6 +298,21 @@ describe('what raised an amendment', () => {
     assert.deepEqual(raisedBy('slice graph refusal'), ['other']);
     assert.deepEqual(raisedBy(''), ['other']);
   });
+
+  // The comment beside the line in the template is what a session reads
+  // before it writes one, and it named three sources while amendments were
+  // raised by six: most by a stop report, others by our review of the branch
+  // and by the audit. Held both ways: each label it names is read as one kind,
+  // and each kind the facts read has its label there.
+  test('the template names every source the facts read, each as that source alone', async () => {
+    const template = await readFile(join(dirname(dirname(fileURLToPath(import.meta.url))), 'templates', 'plan-amendment.md'), 'utf8');
+    const comment = /^- Raised by: \{\{source\}\}\s*<!--\s*(.+?)\s*-->$/m.exec(template);
+    assert.ok(comment, 'the Raised by line keeps its comment');
+
+    const labels = comment[1].split(/,\s*/);
+    for (const label of labels) assert.equal(raisedBy(label).length, 1, `"${label}" is read as ${raisedBy(label).join(' and ')}`);
+    assert.deepEqual(labels.map((label) => raisedBy(label)[0]).sort(), [...RAISED_BY_KINDS].sort());
+  });
 });
 
 describe('the summaries the facts read back are parsed beside the checks that write them', () => {
@@ -332,10 +351,52 @@ describe('the summaries the facts read back are parsed beside the checks that wr
 
   test('the auditor\'s findings, with what was written under each', () => {
     assert.deepEqual(findingsListed('## Findings\n\n- [Q1] a.ts:3 — T1 — x\n  Decision: fixed in the code\n- [Q3] plan.md:1 — A1 — y — unclear\n\n## Other\n\n- not a finding\n'), [
-      { label: 'Q1', line: '- [Q1] a.ts:3 — T1 — x', under: ['Decision: fixed in the code'] },
-      { label: 'Q3', line: '- [Q3] plan.md:1 — A1 — y — unclear', under: [] },
+      { label: 'Q1', line: '- [Q1] a.ts:3 — T1 — x', under: ['Decision: fixed in the code'], apart: [] },
+      { label: 'Q3', line: '- [Q3] plan.md:1 — A1 — y — unclear', under: [], apart: [] },
     ]);
     assert.deepEqual(findingsListed('no findings section'), []);
+  });
+
+  // "Write each decision under its finding; the answer above it stays as it
+  // came back": a session that leaves the answer whole writes the decision in
+  // a section of its own after it, naming the finding, and records of real
+  // issues do. Read there too, the finding's own sections aside.
+  test('and the lines that name each in a section after the answer, by its label, and by its place where a label is shared', () => {
+    const text = [
+      '## Findings',
+      '',
+      '- [Q1] a.ts:3 — T1 — x',
+      '- [Q1] b.ts:9 — T2 — y',
+      '- [Q3] plan.md:1 — A1 — z — amend the plan',
+      '',
+      '## Could not verify',
+      '',
+      '- Q3 at runtime',
+      '',
+      '## Resolution (written by the session)',
+      '',
+      '- Q3: a plan change, A2',
+      '- Q1: fixed in the code',
+      '- Q1 b.ts:9: accepted — the helper asserts it',
+      '- Q31 is no finding of these',
+      '',
+    ].join('\n');
+    const section = 'Resolution (written by the session)';
+
+    assert.deepEqual(
+      findingsListed(text).map((finding) => [finding.line, finding.apart]),
+      [
+        ['- [Q1] a.ts:3 — T1 — x', [{ section, line: '- Q1: fixed in the code', shared: true }]],
+        [
+          '- [Q1] b.ts:9 — T2 — y',
+          [
+            { section, line: '- Q1: fixed in the code', shared: true },
+            { section, line: '- Q1 b.ts:9: accepted — the helper asserts it', shared: false },
+          ],
+        ],
+        ['- [Q3] plan.md:1 — A1 — z — amend the plan', [{ section, line: '- Q3: a plan change, A2', shared: false }]],
+      ],
+    );
   });
 });
 
@@ -462,11 +523,15 @@ describe('the facts of an issue that went sideways', () => {
     assert.equal(audit.commit, 'ffffffff');
     assert.equal(audit.count, 3);
     assert.equal(audit.kept, 1);
-    assert.deepEqual(audit.findings, [
-      { label: 'Q1', answer: null, decision: 'fixed in the code' },
-      { label: 'Q3', answer: 'amend the plan', decision: null },
-      { label: 'Q5', answer: null, decision: 'accepted' },
-    ]);
+    // Two decided under their findings, one in a section after the answer.
+    assert.deepEqual(
+      audit.findings.map(({ label, answer, decision, where }) => ({ label, answer, decision, where })),
+      [
+        { label: 'Q1', answer: null, decision: 'fixed in the code', where: 'under it' },
+        { label: 'Q3', answer: 'amend the plan', decision: 'a plan change', where: 'Decisions' },
+        { label: 'Q5', answer: null, decision: 'accepted', where: 'under it' },
+      ],
+    );
   });
 
   test('and say what the record cannot show', () => {
@@ -504,6 +569,8 @@ describe('the facts of an issue that went sideways', () => {
       /^ {2}amended after it: A1$/m,
       /^cost: .* units in 3 call\(s\) \(1 in subagents\)/m,
       /^effects to watch$/m,
+      /^ {4}Q1 → fixed in the code$/m,
+      /^ {4}Q3 \(amend the plan\) → a plan change, under "Decisions"$/m,
       /^files no module of the plugin writes, at the top of the issue directory: 3$/m,
       /^ {2}replies\/ \(2\)$/m,
       /^not shown by the record$/m,
@@ -514,6 +581,24 @@ describe('the facts of an issue that went sideways', () => {
 });
 
 describe('when the record says less', () => {
+  // A finding with nothing written for it, and one a later section names in
+  // words none of the three decisions has: the first is said to have no
+  // decision, as far as it was read; the second is shown as written, not read
+  // as a decision and not as the absence of one.
+  test('an audit finding is said to have no decision only when nothing names it', async () => {
+    const other = join(home, 'issues', '5203');
+    await mkdir(other, { recursive: true });
+    await writeFile(join(other, 'state.json'), `${JSON.stringify({ issue: 5203, state: 'audited', createdAt: '2026-11-01T09:00:00Z', history: [] })}\n`);
+    await writeFile(
+      join(other, 'audit.md'),
+      ['## Findings', '', '- [Q1] a.ts:3 — T1 — x', '- [Q3] plan.md:1 — A1 — y — amend the plan', '', '## Resolution (post-audit)', '', '- Q3 plan drift: addressed, the plan amended to match A1', ''].join('\n'),
+    );
+
+    const text = format(/** @type {any} */ (await collect({ issue: 5203, home })).facts);
+    assert.match(text, /^ {4}Q1 → no decision written under it, and no line after the answer names it$/m);
+    assert.match(text, /^ {4}Q3 \(amend the plan\) → "Resolution \(post-audit\)" names it, in none of the decisions' words: Q3 plan drift: addressed, the plan amended to match A1$/m);
+  });
+
   test('an issue with no record and no journal entry has nothing to look back over', async () => {
     const collected = await collect({ issue: 5299, home });
     assert.equal(collected.ok, false);

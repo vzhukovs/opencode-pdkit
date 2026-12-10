@@ -37,7 +37,7 @@ sessions through `lib/cost.js`. Facts only — no score, no verdict, no ranking:
 | the diagnosis: the nature, the outcome, the loops, and the amendments proposed after it | `issue.md`, `diagnosis.json`, the journal |
 | the cost of each phase, with its average and peak context | Open Code's session database, through `lib/cost.js` |
 | the files and directories at the top of the issue's directory that no module of the plugin writes | the directory, against the one list in `lib/issue-files.js` |
-| the effects recent changes promised: a body's size against the `pr-body-size` budgets, what the UI section of a body showed, the auditor's findings and the decision written under each | `preflight.json`'s runs that had the body; `audit.md` |
+| the effects recent changes promised: a body's size against the `pr-body-size` budgets, what the UI section of a body showed, the auditor's findings and the decision written for each, under it or on a line that names it in a section after the answer | `preflight.json`'s runs that had the body; `audit.md` |
 
 **What the record cannot show is said, never left out.** Session transcripts
 are not read in this version, so a tool error, a retry, or what an agent looked
