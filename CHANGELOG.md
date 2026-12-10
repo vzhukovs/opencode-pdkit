@@ -634,6 +634,29 @@ and their links go into the repository they were released from.
   recorded a head, so after `/pd:pr-sync`'s push the record held the head the
   push replaced — and a maintainer's rejection on that head was still named
   after the push that answered it.
+- **A push from `/pd:pr-sync` could drop commits somebody else pushed to the
+  pull request.** A maintainer with edits allowed can push to an open pull
+  request's branch, and so can you from another clone. `pdkit publish --pr`
+  pushed with a bare `--force-with-lease`, which leases on the remote-tracking
+  ref, and `pdkit pr diff` had just fetched the branch, moving that ref onto
+  their commits: the lease held, the push replaced them without a word, and
+  `pr diff` had called the change a rewrite. Both now measure the pull
+  request's head from the commit `pdkit publish` last pushed. `pdkit pr diff`
+  says when somebody pushed since, and lists each of their commits the local
+  branch does not have — as an ancestor, or as a commit with the same patch —
+  with its subject and author. `pdkit publish --pr` refuses before any token
+  while one is left, and prints the commands that bring them in: a rebase onto
+  the pull request's head, a cherry-pick onto a branch rewritten since, or a
+  merge. The push is leased on the head it measured,
+  `--force-with-lease=refs/heads/<b>:<head>`, so git refuses it if the branch
+  moves in between, whatever a fetch did to the tracking ref. A rebase or an
+  amend of our own still goes through: what it replaces is ours. With no push
+  of pdkit's on record — a pull request opened before pdkit kept its pushes,
+  or adopted — the head the last `pdkit pr refresh` read stands in, and
+  `pr diff` lists, with their authors, the commits the push would drop on
+  that account; with no refresh either, a push that would drop anything waits
+  for one, which `/pd:pr-sync`'s first step runs. `/pd:pr-sync` leaves how
+  such commits come in to you, and nothing drops them on purpose.
 - **The session-start summary named a different step from `pdkit next`.** It
   put its own context together — between phases a bug's diagnosis, a
   quickfix's preflight run and a review round under way; with a task running,

@@ -125,6 +125,111 @@ describe('pr diff', () => {
   });
 });
 
+// Somebody else pushed to the pull request after our last push — a maintainer
+// with edits allowed, or the contributor from another clone. A round that
+// amended its commit is one ahead and two behind, which read as "a rewrite";
+// what matters is that one of the two is not ours. pending() says which, from
+// the commit `pdkit publish` last pushed, and with none on record from the head
+// `pdkit pr refresh` read, and says which it used.
+describe('pr diff, with a commit somebody else pushed since', () => {
+  const PUSHED_AT = '2026-12-01T10:00:00.000Z';
+  const READ_AT = '2026-12-02T10:00:00.000Z';
+  let repo_;
+  let home_;
+  let pushed;
+  let theirs;
+  let amended_;
+
+  /** prs.json with the one pull request, recorded as `over` says. */
+  async function book(over) {
+    const dir = issueDir(home_, ISSUE);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'prs.json'), JSON.stringify({ prs: [{ number: PR, slice: null, branch: BRANCH, base: 'main', ...over }] }));
+  }
+
+  before(async () => {
+    repo_ = await initRepo('pdkit-pr-diff-theirs-');
+    home_ = await realpath(await mkdtemp(join(tmpdir(), 'pdkit-pr-diff-theirs-home-')));
+
+    await writeFiles(repo_, { [INDEX]: 'export const a = 1;\n' });
+    await commitAll(repo_, 'chore: base');
+
+    await git(['switch', '-c', 'scratch'], repo_);
+    await writeFiles(repo_, { [INDEX]: 'export const a = 2;\n' });
+    pushed = await commitAll(repo_, 'fix(main): quit and install race');
+    await writeFiles(repo_, { [SPEC]: 'test();\n' });
+    await git(['add', '-A'], repo_);
+    await git(['commit', '-q', '--author=maintainer1 <maintainer1@example.test>', '-m', 'test(main): the case the reviewer asked for'], repo_);
+    theirs = await git(['rev-parse', 'HEAD'], repo_);
+
+    // The round amended our commit, from where we last pushed it.
+    await git(['switch', '-c', BRANCH, pushed], repo_);
+    await writeFiles(repo_, { [INDEX]: 'export const a = 3;\n' });
+    await git(['add', '-A'], repo_);
+    await git(['commit', '-q', '--amend', '--no-edit'], repo_);
+    amended_ = await git(['rev-parse', 'HEAD'], repo_);
+    await git(['branch', '-D', 'scratch'], repo_);
+  });
+
+  after(async () => {
+    await cleanup(repo_, home_);
+  });
+
+  const ask = (head) => pending({ issue: ISSUE, number: PR, cwd: repo_, home: home_, config: {}, head, stat: true });
+
+  test('measured from our last push: their commit is dropped and not ours, our own replaced commit is', async () => {
+    await book({ pushed: { head: pushed, at: PUSHED_AT } });
+
+    const result = await ask(theirs);
+
+    assert.equal(result.ok, true, result.error);
+    assert.deepEqual(result.ours, { head: pushed, at: PUSHED_AT, source: 'pushed' });
+    assert.equal(result.local, amended_);
+    assert.equal(result.known, true);
+    assert.equal(result.buildsOnOurs, false);
+    assert.deepEqual(
+      result.dropped.map((commit) => [commit.sha, commit.subject, commit.author, commit.ours]),
+      [
+        [pushed, 'fix(main): quit and install race', 'Fixture', true],
+        [theirs, 'test(main): the case the reviewer asked for', 'maintainer1', false],
+      ],
+    );
+  });
+
+  // The same push, a refresh later: the refresh read their commit, and it is
+  // still not ours.
+  test('a refresh that read their commit after our push does not make it ours', async () => {
+    await book({ pushed: { head: pushed, at: PUSHED_AT }, refreshedAt: READ_AT, ci: { verdict: 'pass', checkedAt: READ_AT, head: theirs, jobs: [] } });
+
+    const result = await ask(theirs);
+
+    assert.deepEqual(result.ours, { head: pushed, at: PUSHED_AT, source: 'pushed' });
+    assert.deepEqual(result.dropped.filter((commit) => !commit.ours).map((commit) => commit.sha), [theirs]);
+  });
+
+  test('with no push on record, the head the last refresh read stands in, and the answer says so', async () => {
+    await book({ refreshedAt: READ_AT, ci: { verdict: 'pass', checkedAt: READ_AT, head: pushed, jobs: [] } });
+
+    const result = await ask(theirs);
+
+    assert.deepEqual(result.ours, { head: pushed, at: READ_AT, source: 'read' });
+    assert.deepEqual(result.dropped.filter((commit) => !commit.ours).map((commit) => commit.sha), [theirs]);
+  });
+
+  test('with nothing on record, nothing is taken for ours', async () => {
+    await book({});
+
+    const result = await ask(theirs);
+
+    assert.equal(result.ours, null);
+    assert.equal(result.known, false);
+    assert.deepEqual(result.dropped.map((commit) => [commit.sha, commit.ours]), [
+      [pushed, null],
+      [theirs, null],
+    ]);
+  });
+});
+
 // Seen on a live run: rebased onto upstream/main with the local main 43
 // commits behind. `outside` was measured from that main, and listed every file
 // upstream had touched since as one the pull request would carry.

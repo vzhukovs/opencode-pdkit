@@ -331,10 +331,18 @@ or into nothing at all.
    pdkit pr diff <k>
    ```
 
-   The pull request's head on GitHub against the local branch, and any file the
-   pull request would then carry outside its slice. Show it in full before
-   asking about the push — the question is about this diff, and a push
-   approved without it is approved blind. Then:
+   The pull request's head on GitHub against the local branch, the commit the
+   push is measured from — our last push — and any file the pull request
+   would then carry outside its slice. Show it in full before asking about
+   the push — the question is about this diff, and a push approved without it
+   is approved blind.
+
+   **Commits somebody else pushed.** When `pdkit pr diff` lists commits the
+   local branch does not have — pushed since our last push, or, with no push
+   of ours on record, taken as ours only because a refresh read them — read
+   `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/pushed-since.md` and follow it.
+
+   Then:
 
    ```
    pdkit publish --issue <n> --branch <b> --pr <k> [--slice <i>]   # push: per branch
@@ -346,9 +354,16 @@ or into nothing at all.
 
    `publish --pr` is the first four lines it replaced — `state --to
    preflight-green` (earned from preflight, as always), `gate open --branch`,
-   `git push --force-with-lease`, `state --to pr-open` — in that order, stopping
-   at the first refusal. It asks nothing: the person has already read the drafts
-   and the change. The separate commands still work when it stops partway.
+   the push, `state --to pr-open` — in that order, stopping at the first
+   refusal. Before any of them it measures the head the fork holds as
+   `pdkit pr diff` does, and refuses a push that would drop a commit
+   somebody else pushed. The push is
+   `git push --force-with-lease=refs/heads/<b>:<head>`, leased on that head:
+   git refuses it if the branch moves in between, whatever a fetch did to the
+   remote-tracking ref, which is all a bare `--force-with-lease` reads. It
+   asks nothing: the person has already read the drafts and the change. The
+   separate commands still work when it stops partway; a push typed by hand
+   names its lease the same way.
 
    Two tokens, because these are two different acts of consent. The push token
    is per branch and is spent on use. The reply token covers **the batch of

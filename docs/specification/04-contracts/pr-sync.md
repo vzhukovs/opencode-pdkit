@@ -114,6 +114,31 @@ until the next refresh: `pdkit next` names this command while a branch no
 longer stands where its pull request does, and stops once the push has put
 the pull request where the branch is.
 
+**The push drops nothing somebody else pushed.** A maintainer with edits
+allowed, or the author from another clone, may push to the branch after our
+push, and a force-push replaces what the local branch does not hold. The
+commit `pdkit publish` last pushed tells ours from theirs: a commit of the head
+in its history is ours, and replacing it is the point of a rebase or an
+amend; one after it is somebody else's. `pdkit pr diff` says when somebody
+pushed since, and lists each of their commits the local branch does not have —
+as an ancestor, or as a commit with the same patch, git's own test of one
+already applied — with its subject and author. `publish --pr` measures the head
+the fork holds in the same way, refuses before the token while one is left, and
+names the commands that bring them in: a rebase onto the head, a cherry-pick
+onto a branch rewritten since, or a merge — the person's choice. Upstream's
+own commits on the head — what GitHub's "Update branch" merges in — are left
+out: the base holds them. The push is then leased on the head it measured, by
+name, `--force-with-lease=refs/heads/<b>:<head>`: a bare lease reads the
+remote-tracking ref, and the fetch `pr diff` makes when it lacks the head moved
+that ref onto their commits, so the lease held and the push dropped them.
+
+With no push on record — a pull request opened before pdkit kept its pushes,
+or adopted — the head the last `pdkit pr refresh` read stands in for it, and
+what that refresh read is taken as ours; `pr diff` lists each commit the push
+would drop on that account, with its author, since nothing else tells whose
+it is. With no refresh either, a push that would drop anything is refused until
+one. No flag drops somebody else's commits on purpose.
+
 | Mechanically, `pdkit pr threads` | Left to the model |
 |---|---|
 | bot or human, by account type | what the reviewer meant |

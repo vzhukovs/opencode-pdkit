@@ -323,7 +323,11 @@ code and report, and what they find goes back to the phase that writes it.
   - preflight, both passes, with upstream's review of the commit and the body
     between them;
   - publish: `pdkit pr diff` shown, the push with `pdkit publish --pr`, then
-    the replies on a reply token;
+    the replies on a reply token. The push is measured from the commit pdkit
+    last pushed, and leased on the head it measured; commits somebody else
+    pushed since that the branch does not have are brought in first — a
+    rebase onto the head, a cherry-pick, or a merge — and `publish --pr`
+    refuses before its token until they are;
   - record, `pdkit pr render`; with nothing pushed, the round ended by
     `pdkit state <n> --to pr-open`.
 - **Dispatches** `pd-upstream-review`, on an adopted issue's first round and
@@ -332,8 +336,9 @@ code and report, and what they find goes back to the phase that writes it.
   committed, for the replies; `pd-conflict-analyst`, when a cascade's rebase
   conflicts.
 - **The person decides** each row, before any code changes; an amendment, and
-  its approval; opening a blocker upstream; the push, after the diff; the
-  replies, every draft read, asked apart from the push.
+  its approval; opening a blocker upstream; how to bring in commits somebody
+  else pushed to the pull request; the push, after the diff; the replies,
+  every draft read, asked apart from the push.
 - **Leaves it** `review-in-progress` while the round runs, and `pr-open` at its
   end — through `preflight-green` at the push, or by its last step when
   nothing was pushed; `triaged`, on a rework.

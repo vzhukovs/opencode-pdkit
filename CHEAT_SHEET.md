@@ -325,8 +325,8 @@ pdkit slice join --issue <n> --slices 1,2,3   # review wants one PR: a commit pe
 pdkit pr supersede <old> --by <new> --body <f> [--confirm]
                                            # close a replaced PR upstream, with the comment
 pdkit publish --issue <n> --branch <b> --title <t> --body <file> [--slice <i>]
-pdkit publish --issue <n> --branch <b> --pr <k>   # an open PR, after a review round
-pdkit pr diff <k> --stat                   # what a push would change on an open PR
+pdkit publish --issue <n> --branch <b> --pr <k>   # an open PR, after a review round; leased on the head it measured
+pdkit pr diff <k> --stat                   # what a push would change on an open PR, and what somebody else pushed since
 pdkit pr refresh <k>                       # read GitHub into the local record
 pdkit pr ci <k>                            # the CI verdict, measured against other open PRs
 pdkit pr threads <k>                       # every thread to its last reply, mapped to slices
@@ -396,6 +396,7 @@ differently.** The parser was written for that second attempt.
 | `--no-verify skips the hooks` | those hooks add the sign-off and check the message | fix the commit instead |
 | `unknown flag --x` | this command does not read it | the refusal lists what it does take |
 | `state --to preflight-green` refused | no green preflight is recorded for this commit | run preflight — never a different way to set the state |
+| `publish --pr`: `… pushed since the last push that <b> does not have` | a maintainer, or you from another clone, pushed to the pull request, and the push would drop it | bring it in with the command it prints — `git rebase`, `git cherry-pick` or `git merge` — then preflight again and `pdkit pr diff <k>` |
 | a write was blocked outside your task | the plan gave that file to another task | `pdkit task start` on the right task, or amend the plan |
 | `task is blocked` after three attempts | the third try was going to repeat the second | `pdkit task unblock --task T1 --reason "<what is different>"` |
 | `slice set`: `hypothesis` | more slices than the plan said | start from the plan's cut, or give `whyDeviates` with what the diff shows that the plan could not |

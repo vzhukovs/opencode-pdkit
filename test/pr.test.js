@@ -1405,6 +1405,20 @@ describe('a local branch that no longer stands where its pull request does', () 
     assert.equal(pr.recordedHead({ ...read, ci: { verdict: 'pending', checkedAt: null, jobs: [] } }), null);
   });
 
+  // What a push is measured from is ours, not whatever was read last: the
+  // refresh that opens a round reads the commits somebody else pushed since,
+  // and taking its head, as recordedHead does, would count those as ours.
+  test('a push is measured from the last push, before any later read; with none on record, from the read', () => {
+    const read = open(4001, FIRST, sha.first);
+    assert.deepEqual(pr.oursOnRecord(read), { head: sha.first, at: READ_AT, source: 'read' });
+
+    const pushed = { ...read, pushed: { head: sha.firstRebased, at: '2026-12-02T09:00:00.000Z' } };
+    const readAfter = { ...pushed, refreshedAt: '2026-12-03T09:00:00.000Z', ci: { ...read.ci, head: sha.onTop, checkedAt: '2026-12-03T09:00:00.000Z' } };
+    assert.deepEqual(pr.oursOnRecord(readAfter), { head: sha.firstRebased, at: '2026-12-02T09:00:00.000Z', source: 'pushed' });
+
+    assert.equal(pr.oursOnRecord({ ...read, ci: { verdict: 'pending', checkedAt: null, jobs: [] } }), null);
+  });
+
   test('a pull request recorded with no branch is not read, and names nothing', async () => {
     await book([{ ...open(4001, null, sha.first) }]);
     const { context, line } = await next();

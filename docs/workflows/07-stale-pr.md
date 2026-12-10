@@ -162,15 +162,30 @@ Before asking about the push, the session shows what it would change:
 ```
 #12346 DESKTOP-12345/1-short-description, slice #1
   on GitHub : abc12345678
+  last push : the same commit, by pdkit publish 2026-12-01 10:00
   local     : def12345678 (1 ahead)
 ```
 
-followed by the diff. Three things to read in it:
+followed by the diff. What to read in it:
 
 - **`N ahead`** — new commits on top of the pull request.
-- **`N ahead, M behind — a rewrite, pushed with --force-with-lease`** — commits
-  already in the pull request were rewritten. Normal here, where fixes are
-  often amended in; the reviewer will see a force-push.
+- **`N ahead, M behind — a rewrite, pushed with --force-with-lease on <head>`**
+  — commits of ours already in the pull request were rewritten. Normal here,
+  where fixes are often amended in and `/pd:resume` rebases; the reviewer will
+  see a force-push.
+- **`last push : … — somebody pushed since`**, and under it
+  `pushed since, and not in the local branch`, a line per commit with its
+  subject and its author. A maintainer, or you from another clone, pushed to
+  the branch after pdkit's last push, and the push would drop those commits,
+  so `pdkit publish --pr` refuses it. The lines after the list are the
+  commands that bring them in — a rebase onto the pull request's head, a
+  cherry-pick onto a branch rewritten since, or a merge — and which to take is
+  yours. Then preflight again, and the diff again.
+- **`on record : …, as pdkit pr refresh read it`** — no push by pdkit is on
+  record for this pull request: it was opened before pdkit kept its pushes, or
+  adopted. What that refresh read is taken as ours, and the commits the push
+  would drop on that account are listed under `taken as ours`, with their
+  authors. Read them: one that is not yours is brought in as above.
 - **`outside slice #<i> after the push: …`** — after the push the pull request
   would carry files the slice graph does not list. If you did not approve them
   at ❶, do not push.

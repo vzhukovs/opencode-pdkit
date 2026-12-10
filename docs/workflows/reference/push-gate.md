@@ -18,8 +18,25 @@ that skips or loosens a step. It checks a stacked slice's base before pushing
 rather than after, and if it stops between the push and the pull request it
 says so: the branch is public, the token has its pull-request half left, and
 the `pdkit pr create` to finish with is printed. With `--pr <k>` instead of a
-title and body it updates an open pull request: `push --force-with-lease`, then
-back to `pr-open`.
+title and body it updates an open pull request: a force-push, then back to
+`pr-open`.
+
+A force-push drops whatever the branch does not hold, and the branch of an
+open pull request is not ours alone: a maintainer may push to it, and so may
+the author from another clone. So `--pr` first reads the head the fork holds
+and measures it as `pdkit pr diff` does, from the commit `pdkit publish` last
+pushed. A commit pushed since that the local branch does not have — as an
+ancestor, or as a commit with the same patch — refuses the push before the
+token, with the commits and the git commands that bring them in: a rebase
+onto the head, a cherry-pick onto a branch rewritten since, or a merge. With
+no push of pdkit's on record, the head `pdkit pr refresh` last read stands in
+for it; with neither, a push that would drop anything is refused until a
+refresh. The push is then leased on the head it measured,
+`--force-with-lease=refs/heads/<b>:<head>`, so git refuses it if the branch
+moves in between. A bare `--force-with-lease` leases on the remote-tracking
+ref; any fetch moves that ref onto somebody else's commits, and the push then
+drops them without a word. Type the explicit form when you push by hand too;
+the gate lets either through with a token.
 
 `gate open` refuses unless the issue is in `preflight-green` and the branch belongs
 to that issue. Both are checked inside `pdkit` rather than asked of the caller.

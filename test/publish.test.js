@@ -52,15 +52,68 @@ let home;
 let repo;
 let remote;
 let stubs;
+/** Clones made to push as somebody else, removed after each test. */
+let others = [];
 
-/** @param {'ok'|'fail'} mode */
+/**
+ * gh as far as these tests need it: `pr view` answers with the head the fork
+ * holds for the branch, as GitHub would, and anything else opens #90001.
+ *
+ * @param {'ok'|'fail'} mode
+ */
 async function stubGh(mode) {
+  const view =
+    'if [ "$1" = pr ] && [ "$2" = view ]; then\n' +
+    `  printf '{"headRefOid":"%s"}\\n' "$(git --git-dir='${remote}' rev-parse 'refs/heads/${BRANCH}')"\n` +
+    '  exit 0\n' +
+    'fi\n';
   const script =
     mode === 'ok'
-      ? '#!/bin/sh\ncat > /dev/null\necho https://github.com/podman-desktop/podman-desktop/pull/90001\n'
+      ? `#!/bin/sh\n${view}cat > /dev/null\necho https://github.com/podman-desktop/podman-desktop/pull/90001\n`
       : '#!/bin/sh\ncat > /dev/null\necho "GraphQL: something went wrong" >&2\nexit 1\n';
   await writeFile(join(stubs, 'gh'), script);
   await chmod(join(stubs, 'gh'), 0o755);
+}
+
+/**
+ * Push to the pull request's branch from another clone of the fork, as a
+ * maintainer with edits allowed would, or the contributor from another
+ * machine.
+ *
+ * @param {Record<string, string>} files
+ * @param {string} message
+ * @returns {Promise<string>} the commit it pushed
+ */
+async function pushAsSomebodyElse(files, message) {
+  const clone = await mkdtemp(join(tmpdir(), 'pdkit-publish-other-'));
+  others.push(clone);
+  await git(['clone', '-q', remote, clone], tmpdir());
+  await git(['config', 'user.email', 'maintainer1@example.test'], clone);
+  await git(['config', 'user.name', 'maintainer1'], clone);
+  await git(['config', 'commit.gpgsign', 'false'], clone);
+  await git(['switch', '-q', BRANCH], clone);
+  await writeFiles(clone, files);
+  const sha = await commitAll(clone, message);
+  await git(['push', '-q', 'origin', BRANCH], clone);
+  return sha;
+}
+
+/** Change what prs.json records for #90001, as an older version or a refresh would have left it. */
+async function rewriteRecord(change) {
+  const file = join(home, 'issues', String(ISSUE), 'prs.json');
+  const book = JSON.parse(await readFile(file, 'utf8'));
+  book.prs = book.prs.map((record) => (record.number === 90001 ? change(record) : record));
+  await writeFile(file, JSON.stringify(book, null, 2));
+}
+
+/** Whether `ancestor` is in the history of what the fork holds for the branch. */
+async function forkHas(ancestor) {
+  try {
+    await git(['merge-base', '--is-ancestor', ancestor, `refs/heads/${BRANCH}`], remote);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** @returns {Promise<{code: number, stdout: string, stderr: string}>} */
@@ -120,7 +173,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await cleanup(home, stubs, remote, repo);
+  await cleanup(home, stubs, remote, repo, ...others);
+  others = [];
 });
 
 describe('pdkit publish', () => {
@@ -297,6 +351,182 @@ describe('pdkit publish', () => {
     assert.equal(pushed.stderr, '');
     assert.equal((await record())?.pushed?.head, rebased);
     assert.equal((await pdkit('next', String(ISSUE))).stdout, '/pd:pr-status\n');
+  });
+
+  /** Open #90001 from the branch as it stands, and return the commit pushed. */
+  async function opened() {
+    await stubGh('ok');
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+    const result = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 't', '--body', body());
+    assert.equal(result.code, 0, result.stderr);
+    return head();
+  }
+
+  /** A review fix committed on top of what was pushed, and preflight green on it. */
+  async function roundOnTop() {
+    await writeFiles(repo, { 'fix.ts': 'export const fixed = 2;\n' });
+    await commitAll(repo, 'fix(main): the review fix');
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+  }
+
+  /** The same commit amended, as a round may leave it, and preflight green on it. */
+  async function roundAmended(value = 2) {
+    await writeFiles(repo, { 'fix.ts': `export const fixed = ${value};\n` });
+    await git(['add', 'fix.ts'], repo);
+    await git(['commit', '--amend', '--no-edit'], repo);
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+  }
+
+  const publishPr = () => pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--pr', '90001');
+
+  // The defect: the push leased on the remote-tracking ref, and `pr diff` had
+  // just fetched the branch, moving that ref onto the commit somebody else
+  // pushed. The lease held, the push replaced their commit, and `pr diff` had
+  // called the change a rewrite.
+  test('--pr: a commit somebody else pushed since is listed by pr diff, and the push is refused before any token', POSIX, async () => {
+    await opened();
+    const theirs = await pushAsSomebodyElse({ 'fix.spec.ts': 'test();\n' }, 'test(main): the case the reviewer asked for');
+    await roundOnTop();
+
+    const diff = await pdkit('pr', 'diff', '90001', '--stat');
+    assert.equal(diff.code, 0, diff.stderr);
+    assert.match(diff.stdout, /last push : [0-9a-f]{11}, by pdkit publish \d{4}-\d\d-\d\d \d\d:\d\d — somebody pushed since\n/);
+    assert.match(diff.stdout, new RegExp(`\\n    ${theirs.slice(0, 11)}  test\\(main\\): the case the reviewer asked for — maintainer1\\n`));
+    assert.match(diff.stdout, /pushed since, and not in the local branch — pdkit publish --pr refuses the push, which would drop it:\n/);
+    assert.doesNotMatch(diff.stdout, /a rewrite/);
+
+    const before = await token();
+    const result = await publishPr();
+
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Nothing was pushed, no token was issued, and the issue has not moved/);
+    assert.match(result.stderr, new RegExp(`\\n    ${theirs.slice(0, 11)}  test\\(main\\): the case the reviewer asked for — maintainer1\\n`));
+    assert.match(result.stderr, new RegExp(`\\n    git fetch origin ${BRANCH}\\n`));
+    assert.match(result.stderr, new RegExp(`\\n    git rebase ${theirs}\\n`));
+    assert.match(result.stderr, new RegExp(`\\n    git merge ${theirs}\\n`));
+    assert.deepEqual(await token(), before, 'no token was issued');
+    assert.equal(await remoteHead(), theirs, 'nothing was pushed');
+    assert.equal((await readState(ISSUE, { home })).state, 'pr-open');
+  });
+
+  test('--pr: once their commits are rebased in, the push goes through and keeps them', POSIX, async () => {
+    await opened();
+    const theirs = await pushAsSomebodyElse({ 'fix.spec.ts': 'test();\n' }, 'test(main): the case the reviewer asked for');
+    await roundOnTop();
+    assert.equal((await publishPr()).code, 1);
+
+    await git(['fetch', '-q', 'origin', BRANCH], repo);
+    await git(['rebase', '-q', theirs], repo);
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+
+    const result = await publishPr();
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`leased on ${theirs.slice(0, 11)}, the head on origin: 1 commit was pushed since the last push, and the branch has it\\n`));
+    assert.equal(await remoteHead(), await head());
+    assert.ok(await forkHas(theirs), 'their commit is still on the pull request');
+    assert.equal((await pr.read(ISSUE, { home })).prs[0].pushed?.head, await head());
+    assert.equal((await readState(ISSUE, { home })).state, 'pr-open');
+  });
+
+  // Our own rebase leaves the pull request's head outside the branch's
+  // history too, and replacing it is the point of the push.
+  test('--pr: after our own rebase, with nobody else pushing, the push goes through', POSIX, async () => {
+    const first = await opened();
+    await git(['checkout', '-q', 'main'], repo);
+    await writeFiles(repo, { 'upstream.ts': 'export const moved = true;\n' });
+    await commitAll(repo, 'chore: upstream moved');
+    await git(['checkout', '-q', BRANCH], repo);
+    await git(['rebase', '-q', 'main'], repo);
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+
+    const result = await publishPr();
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`leased on ${first.slice(0, 11)}, the commit last pushed\\n`));
+    assert.equal(await remoteHead(), await head());
+  });
+
+  // A bare --force-with-lease leases on the remote-tracking ref; the explicit
+  // form leases on the commit named, whatever a fetch did to that ref.
+  test('--pr: the lease git is given names the branch\'s ref and the head that was measured', POSIX, async () => {
+    const first = await opened();
+    await roundAmended();
+
+    const log = join(stubs, 'git.log');
+    const real = (await exec('sh', ['-c', 'command -v git'], { encoding: 'utf8' })).stdout.trim();
+    await writeFile(join(stubs, 'git'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec '${real}' "$@"\n`);
+    await chmod(join(stubs, 'git'), 0o755);
+
+    const result = await publishPr();
+
+    assert.equal(result.code, 0, result.stderr);
+    const pushes = (await readFile(log, 'utf8')).split('\n').filter((line) => line.startsWith('push'));
+    assert.deepEqual(pushes, [`push --force-with-lease=refs/heads/${BRANCH}:${first} origin ${BRANCH}`]);
+  });
+
+  // A pull request opened before publish kept its pushes, or adopted: nothing
+  // says which of its commits are ours. The head the last `pdkit pr refresh`
+  // read stands in, and with none, a push that would drop anything waits for
+  // one.
+  test('--pr with no push on record and no refresh: a push that drops a commit waits for a refresh, then goes through', POSIX, async () => {
+    const first = await opened();
+    await rewriteRecord(({ pushed, ...record }) => record);
+    await roundAmended();
+
+    const before = await token();
+    const refused = await publishPr();
+
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /no push by pdkit publish and no pdkit pr refresh/);
+    assert.match(refused.stderr, new RegExp(`\\n    ${first.slice(0, 11)}  fix\\(main\\): the thing — Fixture\\n`));
+    assert.match(refused.stderr, /pdkit pr refresh 90001/);
+    assert.deepEqual(await token(), before, 'no token was issued');
+    assert.equal(await remoteHead(), first, 'nothing was pushed');
+
+    // What `pdkit pr refresh` records: the head GitHub reports, read now.
+    const at = new Date().toISOString();
+    await rewriteRecord((record) => ({ ...record, refreshedAt: at, ci: { ...record.ci, head: first, checkedAt: at } }));
+
+    // What the refresh read is taken as ours, and pr diff says so, with whose
+    // each commit the push drops on that account is: nothing else tells.
+    const diff = await pdkit('pr', 'diff', '90001', '--stat');
+    assert.equal(diff.code, 0, diff.stderr);
+    assert.match(diff.stdout, /on record : the same commit, as pdkit pr refresh read it \d{4}-\d\d-\d\d \d\d:\d\d; no push by pdkit publish is on record\n/);
+    assert.match(diff.stdout, new RegExp(`taken as ours because pdkit pr refresh read it, .*:\\n    ${first.slice(0, 11)}  fix\\(main\\): the thing — Fixture\\n`));
+
+    const result = await publishPr();
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`leased on ${first.slice(0, 11)}, the head on origin; no push by pdkit publish is on record, so it was measured from the head pdkit pr refresh read`));
+    assert.equal(await remoteHead(), await head());
+  });
+
+  test('--pr with no push on record: a commit pushed after the refresh it stands on is refused all the same', POSIX, async () => {
+    const first = await opened();
+    const at = new Date().toISOString();
+    await rewriteRecord(({ pushed, ...record }) => ({ ...record, refreshedAt: at, ci: { ...record.ci, head: first, checkedAt: at } }));
+    const theirs = await pushAsSomebodyElse({ 'fix.spec.ts': 'test();\n' }, 'test(main): the case the reviewer asked for');
+    await roundAmended();
+
+    const result = await publishPr();
+
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, new RegExp(`\\n    ${theirs.slice(0, 11)}  test\\(main\\): the case the reviewer asked for — maintainer1\\n`));
+    assert.doesNotMatch(result.stderr, new RegExp(`\\n    ${first.slice(0, 11)}  `), 'what the refresh read stands in for ours');
+    assert.equal(await remoteHead(), theirs);
+  });
+
+  test('--pr with nothing on record: a branch that holds the head drops nothing, and goes through', POSIX, async () => {
+    const first = await opened();
+    await rewriteRecord(({ pushed, ...record }) => record);
+    await roundOnTop();
+
+    const result = await publishPr();
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`leased on ${first.slice(0, 11)}, the head on origin: the branch holds it, so the push drops nothing\\n`));
+    assert.equal(await remoteHead(), await head());
   });
 
   test('--pr refuses a pull request that is not this branch\'s', POSIX, async () => {
