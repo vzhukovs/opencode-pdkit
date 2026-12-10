@@ -38,7 +38,7 @@ import { promisify } from 'node:util';
 import * as diagnosis from '../lib/diagnosis.js';
 import { validateReceipt } from '../lib/evidence.js';
 import { read as readJournal } from '../lib/journal.js';
-import { diagnosisContext, nextContext } from '../lib/next-context.js';
+import { nextContext } from '../lib/next-context.js';
 import { render, validateSections } from '../lib/render.js';
 import { adopt, nextSkill, nextStep, read as readState, transition } from '../lib/state.js';
 import { cleanup, commitAll, initRepo, writeFiles } from './helpers/repo-fixture.js';
@@ -332,7 +332,7 @@ describe('what runs next', () => {
     await triaged(7121, 'bug');
     const record = await readState(7121, { home });
     assert.deepEqual((await nextContext(record, { home })).diagnosis, { due: true, outcome: null });
-    assert.deepEqual(await diagnosisContext({ ...record, state: 'planned' }, { home }), {});
+    assert.equal((await nextContext({ ...record, state: 'planned' }, { home })).diagnosis, undefined);
   });
 });
 

@@ -372,7 +372,14 @@ rather than send the issue to a round on a guess. A push made without
 
 These facts live outside the record; `lib/next-context.js` gathers them —
 where a branch stands, from git — and `nextStep()` stays a function of what it
-is handed.
+is handed. Every place that prints the step reads them through it alone, so
+they name one step: `pdkit next` and `pdkit state` from the directory they run
+in, the `session-start` summary from the session's, with a task running as
+between phases. The summary used to gather some of them itself, and named the
+dashboard where `pdkit next` named a review round, or a phase where it named
+an amendment's review. A fact that will not read — a `prs.json` that is not
+JSON — fails `pdkit next`; the summary, which a session must not lose, names
+the step from the state alone and says what it did not read.
 
 ## The approval is read, not typed
 

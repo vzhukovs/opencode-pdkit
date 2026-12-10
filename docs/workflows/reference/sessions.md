@@ -31,9 +31,10 @@ pdkit next 12345              # one line: the command to run now
 
 and the summary the `session-start` hook gives a new session with its first
 prompt in the issue's worktree — the issue, state, route, the running task and
-its files if there is one, failed captures, the command to run, the phase's
-turn budget and the last few journal entries. It goes into the session's
-instructions, which the model reads with every request:
+its files if there is one, failed captures, the command to run (the line
+`pdkit next` prints, read from the same facts), the phase's turn budget and the
+last few journal entries. It goes into the session's instructions, which the
+model reads with every request:
 
 ```
 pdkit: issue 12345 — plan-approved, standard
@@ -101,23 +102,24 @@ Outside the commands — before the first one, in a conversation of your own, an
 in `package-map`, `upstream-rules` and `worktree-kit`, which name no model — the
 session runs on the model you chose.
 
-`pdkit next <n>` prints the command alone. After triage it names
-`/pd:diagnose` for a bug on a route that plans, until a diagnosis is on record,
-and `/pd:plan` once it is. From `pr-open` it points at
-`/pd:pr-status`, and going to a review round is your call — unless a
-maintainer's run of upstream's review skill requested changes on the commit the
-pull request stands on, which `pdkit pr refresh` read: then it names
-`/pd:pr-sync <k>`. So it does when a local branch no longer stands where its
-pull request does — the rebase `/pd:resume` leaves for `/pd:pr-sync` to push —
-and it names both commits. Once a round has started — its decisions kept,
-which moves the issue to `review-in-progress` — it names `/pd:pr-sync <k>` for
-the pull request they were kept on, until the round ends back at `pr-open`.
-And while upstream's review of the branch is open, it names the phase that
-changes the code — `/pd:exec`, or `/pd:quickfix` on that route — rather than
-the next one. On the quickfix route it names `/pd:preflight` after
-`/pd:quickfix`, and `/pd:pr` once a full run of preflight found nothing that
-blocks on the tree the branch stands on: `/pd:preflight` moves no state, so
-its run is what says the issue has been through it.
+`pdkit next <n>` prints the command alone, and the summary names the same one,
+with a task running or none. After triage it names `/pd:diagnose` for a bug on
+a route that plans, until a diagnosis is on record, and `/pd:plan` once it is.
+From `pr-open` it points at `/pd:pr-status`, and going to a review round is
+your call — unless a maintainer's run of upstream's review skill requested
+changes on the commit the pull request stands on, which `pdkit pr refresh`
+read: then it names `/pd:pr-sync <k>`. So it does when a local branch no
+longer stands where its pull request does — the rebase `/pd:resume` leaves
+for `/pd:pr-sync` to push — and it names both commits. Once a round has
+started — its decisions kept, which moves the issue to `review-in-progress` —
+it names `/pd:pr-sync <k>` for the pull request they were kept on, until the
+round ends back at `pr-open`. And while upstream's review of the branch is
+open, it names the phase that changes the code — `/pd:exec`, or
+`/pd:quickfix` on that route — rather than the next one. On the quickfix route
+it names `/pd:preflight` after `/pd:quickfix`, and `/pd:pr` once a full run of
+preflight found nothing that blocks on the tree the branch stands on:
+`/pd:preflight` moves no state, so its run is what says the issue has been
+through it.
 
 **The effort** is the variant, part of the same default — `#high`, `#medium`,
 `#low`, `#none` — and the command sets it with the model. `/effort`, Open

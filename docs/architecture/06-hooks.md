@@ -24,12 +24,12 @@ was actually observed:
 One hook enforces nothing and is still not a convenience. **`session-start`**
 gives a session a dozen lines on its first prompt, on a fork and after a
 compaction: the issue, its state and route, the task running and the files it
-owns, failed captures, the one command to run next, the phase's turn budget,
-and recent journal entries. They are an entry of the session's instructions
-rather than a message, so the model reads them on every request and a
-compaction does not take them away. In a tree with no task running it reads
-the issue off the `DESKTOP-<n>/…` branch, which is where every phase but exec
-starts. That summary is what makes a session per phase cheap. Context is re-read
+owns, failed captures, the one command to run next — the one `pdkit next`
+names — the phase's turn budget, and recent journal entries. They are an entry
+of the session's instructions rather than a message, so the model reads them
+on every request and a compaction does not take them away. In a tree with no
+task running it reads the issue off the `DESKTOP-<n>/…` branch, which is where
+every phase but exec starts. That summary is what makes a session per phase cheap. Context is re-read
 whole on every call, so a session costs roughly the square of its length — the
 dearest one measured ran 676 calls to 878 k tokens of context, and linear growth
 alone accounts for 90 % of its input. Splitting such a session into k sessions

@@ -26,13 +26,13 @@ and their links go into the repository they were released from.
 - **And the retro.** `/pd:retro` defaults to `claude-agent/opus#medium`, as
   `/pd:knowledge` does; a map without Anthropic needs a `pd:retro` entry. It
   writes nothing an issue in progress reads, and moves no state.
-- **Refresh each open pull request once.** `pdkit next` now compares an open
-  pull request's local branch with the head on record for it (below), and a
-  pull request pushed before this version has on record only what the last
-  `pdkit pr refresh` read, which may come before that push: the line then
-  names `/pd:pr-sync` for a branch that waits on nothing. One refreshed before
-  the head was kept has none, and the line says so. `pdkit pr refresh <k>`
-  settles both.
+- **Refresh each open pull request once.** `pdkit next` and the session
+  summary now compare an open pull request's local branch with the head on
+  record for it (below), and a pull request pushed before this version has on
+  record only what the last `pdkit pr refresh` read, which may come before
+  that push: the line then names `/pd:pr-sync` for a branch that waits on
+  nothing. One refreshed before the head was kept has none, and the line says
+  so. `pdkit pr refresh <k>` settles both.
 
 ### Added
 
@@ -509,10 +509,10 @@ and their links go into the repository they were released from.
 - **`pdkit next` in `review-in-progress` names the round's pull request**,
   `/pd:pr-sync <k>`, for the one whose decisions were kept last since the
   round began, and when; `pdkit state` names the same, and so does the
-  session summary in a tree with no task running. With none kept in the
-  round — a state moved by hand — the line keeps its `<pr>` placeholder. A
-  maintainer's posted run of upstream's review that requested changes on the
-  head is still named first, in either state.
+  session summary. With none kept in the round — a state moved by hand — the
+  line keeps its `<pr>` placeholder. A maintainer's posted run of upstream's
+  review that requested changes on the head is still named first, in either
+  state.
 - **Issues already in `pr-open` need nothing.** Their next round's `pdkit pr
   decisions` moves them to `review-in-progress`, and the round's push, or its
   last step when nothing is pushed, brings them back: nothing is moved by
@@ -609,13 +609,30 @@ and their links go into the repository they were released from.
   order, and the others after it. A maintainer's rejection on the head and a
   round under way still come first. Where the branch cannot be read — outside
   a checkout of the fork — or no head of the pull request is on record, the
-  line names `/pd:pr-status` and says which. The session-start summary does
-  not read it yet.
+  line names `/pd:pr-status` and says which. The session-start summary names
+  the same, below.
 - **`pdkit publish` keeps the commit it pushed** in `prs.json`, as where the
   pull request stands until the next `pdkit pr refresh`. Only a refresh
   recorded a head, so after `/pd:pr-sync`'s push the record held the head the
   push replaced — and a maintainer's rejection on that head was still named
   after the push that answered it.
+- **The session-start summary named a different step from `pdkit next`.** It
+  put its own context together — between phases a bug's diagnosis, a
+  quickfix's preflight run and a review round under way; with a task running,
+  nothing — and missed the rest of what `pdkit next` reads: a maintainer's
+  posted rejection, the open findings of the review of the whole branch, a
+  proposed amendment, where the plan's review resumes, and a branch
+  `/pd:resume` rebased and has not pushed. A new, forked or compacted session
+  was told `/pd:pr-status` where `pdkit next` named `/pd:pr-sync <k>`,
+  `/pd:audit` where it named `/pd:exec` for the review's findings, the phase
+  where it named an amendment's review or its approval, the critic's round
+  where it named the plan's approval or the findings waiting for your
+  decisions, and, with a task running, `/pd:pr-sync <pr>` where it named the
+  pull request. The summary now reads the same facts through the same
+  function, task or no task, and names the step `pdkit next` and `pdkit state`
+  name. A fact that will not read — a `prs.json` that is not JSON — leaves the
+  step the state alone names, as before, and a line under it says what was
+  not read.
 
 ## [0.18.0] - 2026-11-30
 
