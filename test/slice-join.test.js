@@ -34,6 +34,7 @@ import { basename, join } from 'node:path';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed } from './helpers/audit-review.js';
 import { cleanup, commitAll, git, initRepo, packageMap, seedWorkspace, writeFiles } from './helpers/repo-fixture.js';
+import { validationFinished } from './helpers/validation-record.js';
 import { issueDir } from '../lib/config.js';
 import { validateReceipt } from '../lib/evidence.js';
 import * as slice from '../lib/slice.js';
@@ -77,6 +78,7 @@ before(async () => {
   // record: the join is what this suite is about, not their coverage.
   await approvablePlan(ISSUE, { home, allocate: false, slices: 3 });
   await auditReviewed(ISSUE, { home });
+  await validationFinished(ISSUE, { home });
   for (const to of ['triaged', 'planned', 'plan-approved', 'implemented', 'validated', 'audited']) await state.transition(ISSUE, to, { home });
 
   const set = await slice.set({

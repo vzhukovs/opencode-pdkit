@@ -36,15 +36,18 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { writeReceipt } from '../lib/evidence.js';
+import { capture, writeReceipt } from '../lib/evidence.js';
 import { read as readJournal } from '../lib/journal.js';
 import { render } from '../lib/render.js';
 import { EVENTS, WHOLE_EVENTS } from '../lib/self-review.js';
 import * as slice from '../lib/slice.js';
 import { adopt, allocateRequirement, freezeRequirements, read as readState, setOwns, transition } from '../lib/state.js';
+import { attach } from '../lib/validation.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed, skillReview } from './helpers/audit-review.js';
+import { emits } from './helpers/commands.js';
 import { cleanup, commitAll, git, initRepo, packageMap, seedReviewSkill, seedWorkspace, writeFiles, writeTask } from './helpers/repo-fixture.js';
+import { validationFinished } from './helpers/validation-record.js';
 
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
@@ -474,7 +477,10 @@ describe('pdkit self-review --whole', () => {
   test('pdkit next sends a validated issue with an open review back to /pd:exec', async () => {
     const next = await inBranch('next', String(AUDITED));
     assert.equal(next.code, 0, next.stderr);
-    assert.match(next.stdout, new RegExp(`^/pd:exec ${AUDITED} — upstream's review of the branch left 2 finding\\(s\\) open on [0-9a-f]{8} \\(❌ Rejected — 2 blocker\\(s\\)\\): they are fixed there, then /pd:audit ${AUDITED} again$`, 'm'));
+    assert.match(
+      next.stdout,
+      new RegExp(`^/pd:exec ${AUDITED} — upstream's review of the branch left 2 finding\\(s\\) open on [0-9a-f]{8} \\(❌ Rejected — 2 blocker\\(s\\)\\): they are fixed there, then /pd:validate ${AUDITED} and /pd:audit ${AUDITED} again$`, 'm'),
+    );
   });
 
   test('audited is refused while the review is open, refused for another commit, and earned by a clean review of the one it stands on', async () => {
@@ -490,6 +496,15 @@ describe('pdkit self-review --whole', () => {
     assert.equal((await inBranch('self-review', 'target', '--issue', String(AUDITED), '--whole')).code, 0);
     await writeFile(report, skillReview({ commit: sha }));
     assert.equal((await inBranch('self-review', 'record', '--issue', String(AUDITED), '--whole', '--report', report)).code, 0);
+
+    // The review stands, and the validation of the tree it read is the
+    // audit's other condition: finished in the branch's tree, it names it.
+    const unvalidated = await inBranch('state', String(AUDITED), '--to', 'audited');
+    assert.equal(unvalidated.code, 1);
+    assert.match(unvalidated.stderr, /no validation on record names the tree it ran on/);
+    assert.ok((await attach({ issue: AUDITED, home, title: 'the scenario, driven', run: await capture({ command: emits('ok\n') }) })).ok);
+    const validated = await inBranch('validate', 'finish', '--issue', String(AUDITED));
+    assert.equal(validated.code, 0, validated.stderr);
 
     const earned = await inBranch('state', String(AUDITED), '--to', 'audited');
     assert.equal(earned.code, 0, earned.stderr);
@@ -722,6 +737,7 @@ describe('pdkit self-review target on a slice', () => {
     assert.equal(stored.ok, true, JSON.stringify(stored.problems));
     await slice.verifyAll({ issue: SLICED, repoRoot: sliced, home: slicedHome, config: config(), packageMap: packageMap(sliced) });
     await auditReviewed(SLICED, { home: slicedHome });
+    await validationFinished(SLICED, { home: slicedHome });
 
     for (const to of ['triaged', 'planned', 'plan-approved', 'implemented', 'validated', 'audited', 'sliced', 'slices-approved']) {
       await transition(SLICED, to, { home: slicedHome, approvedBy: 'test' });

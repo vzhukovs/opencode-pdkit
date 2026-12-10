@@ -57,6 +57,7 @@ import { adopt, transition } from '../lib/state.js';
 import { skillReport } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
+import { validationFinished } from './helpers/validation-record.js';
 
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -66,8 +67,15 @@ const ISSUE = 7301;
 const FIX = `DESKTOP-${ISSUE}/fix`;
 const READ_AT = '2026-12-01T10:00:00.000Z';
 
-/** The commits branches are placed on: the base, a pull request's head, and a commit past it. */
-const sha = { base: '', head: '', ahead: '' };
+/**
+ * The commits branches are placed on: the base, a pull request's head, a
+ * commit past it, and a commit of the head's tree with another message — a
+ * squash, which keeps what was validated.
+ */
+const sha = { base: '', head: '', ahead: '', squash: '' };
+
+/** The head's tree, which a validation in a case ran on. */
+let headTree = '';
 
 let repo;
 let linked;
@@ -83,6 +91,8 @@ before(async () => {
   await writeFiles(repo, { 'b.ts': 'export const b = 1;\n' });
   sha.ahead = await commitAll(repo, 'fix(main): b, not pushed');
   await git(['checkout', '-q', 'main'], repo);
+  headTree = await git(['rev-parse', `${sha.head}^{tree}`], repo);
+  sha.squash = await git(['commit-tree', headTree, '-p', sha.base, '-m', 'fix(main): a, squashed'], repo);
 
   // Between phases a session stands in the issue's tree, not the main
   // checkout, which is nobody's tree whatever branch it is on.
@@ -364,13 +374,64 @@ const CASES = [
       return FIX;
     },
   },
-  // An open review of the whole branch goes back to where code is written.
+  // An open review of the whole branch goes back to where code is written,
+  // and its fix moves the tree, so the validation runs again before the audit.
   {
-    name: 'validated, the review of the branch open: /pd:exec, then the audit again',
-    rule: new RegExp(`^/pd:exec ${ISSUE} — upstream's review of the branch left 1 finding\\(s\\) open on [0-9a-f]{8} .*: they are fixed there, then /pd:audit ${ISSUE} again$`),
+    name: 'validated, the review of the branch open: /pd:exec, then the validation and the audit again',
+    rule: new RegExp(`^/pd:exec ${ISSUE} — upstream's review of the branch left 1 finding\\(s\\) open on [0-9a-f]{8} .*: they are fixed there, then /pd:validate ${ISSUE} and /pd:audit ${ISSUE} again$`),
     seed: async (home) => {
       await adopted(home, 'validated');
       await branchReviewOpen(home);
+      return FIX;
+    },
+  },
+  // A validation stands for the tree it ran on.
+  {
+    name: 'validated, the validation of the tree the branch stands on: /pd:audit, saying so',
+    rule: new RegExp(`^/pd:audit ${ISSUE} — the validation on record \\(pass\\) ran on tree [0-9a-f]{8}, where ${FIX} stands$`),
+    seed: async (home) => {
+      await adopted(home, 'validated');
+      await place(FIX, sha.head);
+      await validationFinished(ISSUE, { home, head: sha.head, tree: headTree, branch: FIX });
+      return FIX;
+    },
+  },
+  {
+    name: 'validated, a squash since: the same tree at another commit, so /pd:audit',
+    rule: new RegExp(`^/pd:audit ${ISSUE} — the validation on record \\(pass\\) ran on tree [0-9a-f]{8}, and ${FIX} stands on the same tree at [0-9a-f]{8}$`),
+    seed: async (home) => {
+      await adopted(home, 'validated');
+      await place(FIX, sha.squash);
+      await validationFinished(ISSUE, { home, head: sha.head, tree: headTree, branch: FIX });
+      return FIX;
+    },
+  },
+  {
+    name: 'validated, the branch moved off the tree validated: /pd:validate, both trees',
+    rule: new RegExp(`^/pd:validate ${ISSUE} — the validation ran on tree [0-9a-f]{8} at [0-9a-f]{8}, and ${FIX} stands on tree [0-9a-f]{8} at [0-9a-f]{8}: the code moved since$`),
+    seed: async (home) => {
+      await adopted(home, 'validated');
+      await place(FIX, sha.ahead);
+      await validationFinished(ISSUE, { home, head: sha.head, tree: headTree, branch: FIX });
+      return FIX;
+    },
+  },
+  {
+    name: 'validated, the validation of this tree failed: a round of fixes in /pd:exec',
+    rule: new RegExp(`^/pd:exec ${ISSUE} — the validation of tree [0-9a-f]{8} at [0-9a-f]{8} failed V2: a failure is a finding about the change, fixed there, then /pd:validate ${ISSUE} again$`),
+    seed: async (home) => {
+      await adopted(home, 'validated');
+      await place(FIX, sha.head);
+      await validationFinished(ISSUE, { home, head: sha.head, tree: headTree, branch: FIX });
+      await validationFinished(ISSUE, { home, head: sha.head, tree: headTree, branch: FIX, failing: true });
+      return FIX;
+    },
+  },
+  {
+    name: 'validated, no validation names a tree: /pd:validate',
+    rule: new RegExp(`^/pd:validate ${ISSUE} — no validation on record names the tree it ran on, so none stands for the code on the branch$`),
+    seed: async (home) => {
+      await adopted(home, 'validated');
       return FIX;
     },
   },
@@ -521,7 +582,6 @@ const CASES = [
     ['triaged', `/pd:plan ${ISSUE}`],
     ['plan-approved', `/pd:exec ${ISSUE}`],
     ['implemented', `/pd:validate ${ISSUE}`],
-    ['validated', `/pd:audit ${ISSUE}`],
     ['audited', `/pd:slice ${ISSUE}`],
     ['quickfix', `/pd:preflight ${ISSUE}`],
     ['slices-approved', `/pd:pr ${ISSUE}`],

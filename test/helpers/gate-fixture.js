@@ -34,6 +34,7 @@ import { transition } from '../../lib/state.js';
 import { approvablePlan } from './approvable-plan.js';
 import { auditReviewed } from './audit-review.js';
 import { preflightGreen } from './preflight-evidence.js';
+import { validationFinished } from './validation-record.js';
 
 const run = promisify(execFile);
 
@@ -81,6 +82,7 @@ export async function readyIssue(issue, options) {
   await preflightGreen(issue, { home });
   await approvablePlan(issue, { home });
   await auditReviewed(issue, { home });
+  await validationFinished(issue, { home });
 
   const path = [
     'triaged',

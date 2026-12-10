@@ -19,9 +19,20 @@ pdkit validate attach --issue 12345 --title … --evidence shot.png --observed "
 pdkit validate codify --issue 12345 --spec tests/playwright/src/specs/x.spec.ts
 pdkit validate run    --issue 12345          the run PASS rests on
 pdkit e2e stability   --issue 12345          three in a row, stopping at the first red
-pdkit validate finish --issue 12345          outcome, validation.md, transition
+pdkit validate finish --issue 12345          outcome, the tree it ran on, validation.md,
+                                             transition
 pdkit validate stop   --issue 12345
 ```
+
+**A validation stands for the tree it ran on.** `finish` runs in the issue's
+tree and keeps the commit the branch stands on and that commit's tree, so a
+spec the validation wrote is committed first. Before the cut, a fix after it — an audit
+finding sent to `/pd:exec`, an amendment's tasks — makes another tree, and
+`pdkit next 12345` names `/pd:validate 12345` again before `/pd:audit`, while
+`pdkit state 12345 --to audited` refuses the move. That run starts from
+`validated`: the codified e2e and its stability again, and the steps whose
+scenario the change touched; its `finish` records the new tree and moves
+nothing. A squash keeps the tree, and nothing runs again for it.
 
 **PASS is an attached artefact, not a claim.** `attach` has no `--status`: a
 captured run produces pass or fail, a screenshot with an observation produces

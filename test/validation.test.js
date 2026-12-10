@@ -30,14 +30,18 @@
 
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { chmod, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { platform, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed } from './helpers/audit-review.js';
 import { emits, exits } from './helpers/commands.js';
+import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 import { capture } from '../lib/evidence.js';
 import { read as readJournal } from '../lib/journal.js';
 import * as state from '../lib/state.js';
@@ -876,6 +880,204 @@ describe('finishing', () => {
 
     assert.equal(result.ok, false);
     assert.match(result.error, /nothing validated/);
+  });
+});
+
+// A validation stands for the tree it ran on. A round of fixes after it — an
+// amendment's tasks, an audit finding fixed in /pd:exec — changed the code
+// while the issue stayed `validated`, and nothing asked for the application to
+// be driven again: on one issue, more than a dozen amendments and dozens of
+// tasks ran after its validation, and the code that shipped was never
+// validated. So each finish keeps the commit the branch stood on and its tree,
+// `pdkit next` reads it, and `audited` is refused on another tree.
+describe('the tree a validation stands for', () => {
+  const HEAD = 'a'.repeat(40);
+  const TREE = 'b'.repeat(40);
+  const LATER = 'c'.repeat(40);
+  const LATER_TREE = 'd'.repeat(40);
+  const BRANCH = 'DESKTOP-8807/short-description';
+
+  /** Walk an issue to `implemented`, the state /pd:validate starts from. */
+  async function atImplemented(issue) {
+    await approvablePlan(issue, { home, allocate: false });
+    for (const to of ['triaged', 'planned', 'plan-approved']) assert.ok((await transition(issue, to, { home })).ok, to);
+    await auditReviewed(issue, { home });
+    assert.ok((await transition(issue, 'implemented', { home })).ok);
+  }
+
+  test('a finish keeps the commit, its tree and the branch it ran on', async () => {
+    const issue = 8807;
+    await atImplemented(issue);
+    await validation.attach({ issue, home, title: 'the spec passes', run: await capture({ command: emits('ok\n') }) });
+
+    const result = await validation.finish({ issue, home, head: HEAD, tree: TREE, branch: BRANCH });
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.moved, true);
+
+    const latest = await validation.latestFinish(issue, { home });
+    assert.deepEqual(
+      { outcome: latest?.outcome, head: latest?.head, tree: latest?.tree, branch: latest?.branch, failed: latest?.failed, attached: latest?.attached },
+      { outcome: 'pass', head: HEAD, tree: TREE, branch: BRANCH, failed: [], attached: ['V1'] },
+    );
+    assert.equal(result.finish?.tree, TREE, 'what was recorded comes back to the caller');
+
+    const document = await readFile(join(home, 'issues', String(issue), 'validation.md'), 'utf8');
+    assert.match(document, new RegExp(`^- Ran on: tree ${TREE.slice(0, 12)} at ${HEAD.slice(0, 12)} on ${BRANCH}, `, 'm'));
+  });
+
+  test('from validated a finish records the run on the tree it ran on and moves nothing: validated to validated is no edge', async () => {
+    const issue = 8808;
+    await atImplemented(issue);
+    await validation.attach({ issue, home, title: 'the spec passes', run: await capture({ command: emits('ok\n') }) });
+    assert.ok((await validation.finish({ issue, home, head: HEAD, tree: TREE, branch: BRANCH })).ok);
+    const before = (await readJournal({ issue, event: 'validated' }, { home })).length;
+
+    await validation.attach({ issue, home, title: 'the spec passes, on the fixed tree', run: await capture({ command: emits('ok\n') }) });
+    const again = await validation.finish({ issue, home, head: LATER, tree: LATER_TREE, branch: BRANCH });
+
+    assert.equal(again.ok, true, again.error);
+    assert.equal(again.moved, false);
+    assert.equal(again.note, undefined, 'not a refused move: there was none to make');
+    assert.equal((await state.read(issue, { home })).state, 'validated');
+    assert.equal((await readJournal({ issue, event: 'validated' }, { home })).length, before, 'no transition was journaled');
+
+    const record = await validation.read(issue, { home });
+    assert.deepEqual(
+      record?.finishes.map((entry) => [entry.tree, entry.attached]),
+      [
+        [TREE, ['V1']],
+        [LATER_TREE, ['V2']],
+      ],
+    );
+    const journaled = await readJournal({ issue, event: 'validation-finished' }, { home });
+    assert.equal(journaled.length, 2);
+    assert.match(journaled.at(-1)?.detail ?? '', new RegExp(`^pass on tree ${LATER_TREE.slice(0, 8)} at ${LATER.slice(0, 8)} \\(${BRANCH}\\)`));
+  });
+
+  test('a failed run is recorded too, with the steps that failed, and the issue stays where it is', async () => {
+    const issue = 8809;
+    await atImplemented(issue);
+    await validation.attach({ issue, home, title: 'the spec passes', run: await capture({ command: emits('ok\n') }) });
+    assert.ok((await validation.finish({ issue, home, head: HEAD, tree: TREE, branch: BRANCH })).ok);
+
+    await validation.attach({ issue, home, title: 'the dialog does not reappear', run: await capture({ command: exits(1) }) });
+    const failed = await validation.finish({ issue, home, head: HEAD, tree: TREE, branch: BRANCH });
+
+    assert.equal(failed.ok, false);
+    assert.equal(failed.outcome, 'fail');
+    assert.equal((await state.read(issue, { home })).state, 'validated');
+    const latest = await validation.latestFinish(issue, { home });
+    assert.equal(latest?.outcome, 'fail');
+    assert.deepEqual(latest?.failed, ['V2']);
+  });
+
+  test('nothing to finish records no finish, and a record written before finishes were kept has none', async () => {
+    const issue = 8810;
+    assert.equal(await validation.latestFinish(issue, { home }), null);
+
+    const dir = join(home, 'issues', String(issue));
+    await mkdir(dir, { recursive: true });
+    const older = { issue, updatedAt: '2026-11-24T09:00:00.000Z', steps: [], e2e: { spec: null, digest: null, runs: [], consecutive: 0 }, app: null, launches: 1 };
+    await writeFile(join(dir, 'validation.json'), `${JSON.stringify(older)}\n`);
+    assert.equal(await validation.latestFinish(issue, { home }), null);
+
+    assert.equal((await validation.finish({ issue, home, head: HEAD, tree: TREE, branch: BRANCH })).outcome, 'empty');
+    assert.deepEqual((await validation.read(issue, { home }))?.finishes, []);
+  });
+});
+
+// Through the command, in a real repository: the commit and the tree are read
+// where the issue's work is, not typed, and the move to `audited` reads the
+// tree the issue's tree stands on the same way.
+describe('pdkit validate finish, in the issue\'s tree', () => {
+  const ISSUE_TREE = 8811;
+  const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+  let cliHome;
+  let clone;
+  let issueTree;
+
+  /** `pdkit` in a directory, with this describe's home. */
+  async function pdkitIn(cwd, ...args) {
+    try {
+      const { stdout, stderr } = await promisify(execFile)(process.execPath, [BIN, ...args], { cwd, env: { ...process.env, PDKIT_HOME: cliHome }, encoding: 'utf8' });
+      return { code: 0, stdout, stderr };
+    } catch (error) {
+      return { code: error.code ?? 1, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
+    }
+  }
+
+  before(async () => {
+    cliHome = await realpath(await mkdtemp(join(tmpdir(), 'pdkit-validation-cli-')));
+    clone = await initRepo('pdkit-validation-clone-');
+    await writeFiles(clone, { 'README.md': 'x\n' });
+    await commitAll(clone, 'chore: start');
+    issueTree = join(await realpath(await mkdtemp(join(tmpdir(), 'pdkit-validation-trees-'))), `DESKTOP-${ISSUE_TREE}`);
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE_TREE}/short-description`, issueTree, 'main'], clone);
+    await writeFiles(issueTree, { 'fix.ts': 'export const fixed = 1;\n' });
+    await commitAll(issueTree, 'fix(main): the thing');
+
+    const adopted = await state.adopt(ISSUE_TREE, { home: cliHome, state: 'implemented', reason: 'a fixture' });
+    assert.ok(adopted.ok, adopted.error);
+  });
+
+  after(async () => {
+    await git(['worktree', 'remove', '--force', issueTree], clone).catch(() => {});
+    await cleanup(cliHome, clone, dirname(issueTree));
+  });
+
+  test('records the commit and the tree it was run on, and holds the move to audited to that tree', async () => {
+    const run = await capture({ command: emits('ok\n') });
+    assert.ok((await validation.attach({ issue: ISSUE_TREE, home: cliHome, title: 'the spec passes', run })).ok);
+
+    const elsewhere = await pdkitIn(clone, 'validate', 'finish', '--issue', String(ISSUE_TREE));
+    assert.equal(elsewhere.code, 1, 'the main checkout is not the issue\'s tree');
+    assert.match(elsewhere.stderr, new RegExp(`this tree is not DESKTOP-${ISSUE_TREE}'s, so nothing was run`));
+
+    const finished = await pdkitIn(issueTree, 'validate', 'finish', '--issue', String(ISSUE_TREE));
+    assert.equal(finished.code, 0, finished.stderr);
+    const head = await git(['rev-parse', 'HEAD'], issueTree);
+    const tree = await git(['rev-parse', 'HEAD^{tree}'], issueTree);
+    assert.match(finished.stdout, new RegExp(`ran on  : tree ${tree.slice(0, 12)} at ${head.slice(0, 12)} on DESKTOP-${ISSUE_TREE}/short-description`));
+    assert.match(finished.stdout, /issue moved to validated/);
+
+    const latest = await validation.latestFinish(ISSUE_TREE, { home: cliHome });
+    assert.deepEqual([latest?.head, latest?.tree, latest?.branch], [head, tree, `DESKTOP-${ISSUE_TREE}/short-description`]);
+    assert.match((await pdkitIn(issueTree, 'next', String(ISSUE_TREE))).stdout, new RegExp(`^/pd:audit ${ISSUE_TREE} — `));
+
+    // A fix after the validation: a new tree, and the review of the commit
+    // it is on, so the review's rule is not what refuses.
+    await writeFiles(issueTree, { 'fix.ts': 'export const fixed = 2;\n' });
+    const fixed = await commitAll(issueTree, 'fix(main): the thing, fixed again');
+    await auditReviewed(ISSUE_TREE, { home: cliHome, sha: fixed });
+
+    const next = await pdkitIn(issueTree, 'next', String(ISSUE_TREE));
+    assert.match(next.stdout, new RegExp(`^/pd:validate ${ISSUE_TREE} — `));
+    const refused = await pdkitIn(issueTree, 'state', String(ISSUE_TREE), '--to', 'audited');
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, new RegExp(`the validation ran on tree ${tree.slice(0, 8)} at ${head.slice(0, 8)}, and the tree here is [0-9a-f]{8} at ${fixed.slice(0, 8)}`));
+    assert.match(refused.stderr, new RegExp(`/pd:validate ${ISSUE_TREE}`));
+
+    // Validated again on the tree it stands on now: recorded without a move,
+    // and the move to audited is the audit's again.
+    assert.ok((await validation.attach({ issue: ISSUE_TREE, home: cliHome, title: 'the spec passes, fixed', run })).ok);
+    const again = await pdkitIn(issueTree, 'validate', 'finish', '--issue', String(ISSUE_TREE));
+    assert.equal(again.code, 0, again.stderr);
+    assert.match(again.stdout, /issue stays validated: the validation now stands for tree [0-9a-f]{12}/);
+    assert.equal((await state.read(ISSUE_TREE, { home: cliHome })).state, 'validated');
+
+    const earned = await pdkitIn(issueTree, 'state', String(ISSUE_TREE), '--to', 'audited');
+    assert.equal(earned.code, 0, earned.stderr);
+  });
+
+  test('outside a repository there is no tree to record, and nothing is finished', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'pdkit-validation-outside-'));
+    try {
+      const refused = await pdkitIn(outside, 'validate', 'finish', '--issue', String(ISSUE_TREE));
+      assert.equal(refused.code, 1);
+      assert.match(refused.stderr, /a validation stands for the tree it ran on, and there is no repository here to read it from/);
+    } finally {
+      await cleanup(outside);
+    }
   });
 });
 

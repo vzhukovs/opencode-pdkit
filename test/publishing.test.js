@@ -40,6 +40,7 @@ import { read as readState, transition } from '../lib/state.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
+import { validationFinished } from './helpers/validation-record.js';
 
 const POSIX = { skip: process.platform === 'win32' ? 'the gh stub is a shell script' : false };
 
@@ -191,6 +192,7 @@ describe('opening a pull request', () => {
     await preflightGreen(ISSUE, { home });
     await approvablePlan(ISSUE, { home });
     await auditReviewed(ISSUE, { home });
+    await validationFinished(ISSUE, { home });
     for (const to of ['triaged', 'planned', 'plan-approved', 'implemented', 'validated', 'audited', 'sliced', 'slices-approved', 'preflight-green']) {
       const moved = await transition(ISSUE, to, { home });
       assert.ok(moved.ok, moved.error);

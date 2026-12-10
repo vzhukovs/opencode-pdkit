@@ -17,13 +17,17 @@ read upstream's, and the review reads no plan.
 which had the branch read on the same two axes before it ended — upstream's
 review and the auditor, on one commit. What is read again here is only what
 moved since. What the audit finds goes to the person, and what is fixed in the
-code goes back to `/pd:exec` as a round of fixes, then the audit runs again. An
+code goes back to `/pd:exec` as a round of fixes. The fix moves the tree the
+validation ran on, so `/pd:validate` runs again on it, then the audit. An
 audit that also fixed would be reading its own work.
 
 ## Preconditions
 
-`pdkit state <issue>` says `validated`. Auditing before validation means
-auditing a diff nobody has run.
+`pdkit state <issue>` says `validated`, and `pdkit next <issue>` names
+`/pd:audit`: the validation on record ran on the tree the branch stands on.
+Auditing before validation means auditing a diff nobody has run, and auditing
+after a fix nobody validated means auditing code whose evidence describes
+other code.
 
 ## 1. The facts
 
@@ -153,8 +157,8 @@ one ends one of three ways:
 - **fixed in the code** — a `revert the code` answer, a local rule the added
   lines break, code that answers no requirement, a test that does not test its
   row.
-  It is a round of fixes in `/pd:exec <n>`, in a new session; this audit runs
-  again after it;
+  It is a round of fixes in `/pd:exec <n>`, in a new session; `/pd:validate <n>`
+  runs again on the fixed tree, and this audit after it;
 - **a plan change** — an `amend the plan` answer. The amendment, as
   `/pd:exec` describes it under "When the plan is wrong", before `audited`;
 - **accepted**, with the person's reason, written under the finding in
@@ -167,9 +171,11 @@ it is fixed in `/pd:exec`, and `pdkit next <n>` says so while it stands.
 When every auditor finding is decided and the review of the commit the branch
 stands on leaves nothing open: `pdkit state <n> --to audited`, from the
 issue's tree. The move is refused until a review by upstream's skill is
-recorded on that very commit with nothing open. Undecided findings are not a
-reason to skip the transition quietly — they stay in `audit.md`, and the state
-stays where it is.
+recorded on that very commit with nothing open, and until the latest
+validation on record ran on the tree that commit holds and did not fail — a
+squash keeps the tree, a fix does not. Undecided findings are not a reason to
+skip the transition quietly — they stay in `audit.md`, and the state stays
+where it is.
 
 ## When the phase runs long
 
@@ -184,8 +190,8 @@ the review is in its record.
 
 `/pd:slice <issue>` once `audited` — the change set becomes a verified graph of
 atomic pull requests, even when the graph turns out to have one node. Before
-that, `/pd:exec <issue>` for a round of fixes; `pdkit next <issue>` prints
-whichever applies.
+that, `/pd:exec <issue>` for a round of fixes, then `/pd:validate <issue>` on
+the tree it left; `pdkit next <issue>` prints whichever applies.
 
 **In a new session.** Slicing works from the finished diff and from
 `slice suggest`, and what it needs of the audit is in `audit.md`. The

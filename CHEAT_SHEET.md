@@ -57,7 +57,8 @@ gates nothing at all: that is the `plugin` line of `doctor`.
                        then the branch on two axes — upstream's review and
                        the plan's auditor — fixed until nothing blocks
                                                        [you decide the auditor's findings]
-/pd:validate <n>     → evidence from the running application
+/pd:validate <n>     → evidence from the running application, on the tree
+                       the branch stands on — again after a fix
 /pd:audit <n>        → what moved since, read again; reports only
 /pd:slice <n>        → graph of pull requests          [you approve the graph]
 /pd:preflight <n>    → the deterministic gates
@@ -82,7 +83,9 @@ the plugin's.
 upstream's review and the plan's auditor find in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
 pull request is out. `/pd:audit` and `/pd:pr` run the review again and report:
 a finding about the code sends the issue back to `/pd:exec`, and `pdkit next`
-says so.
+says so. A validation stands for the tree it ran on: before the cut, a fix
+sends the issue to `/pd:validate` again before the audit, and
+`pdkit state <n> --to audited` refuses another tree.
 
 **The plan changes in one place too.** `/pd:plan` settles the design with you,
 writes the plan, runs its critic and applies what you decide on the findings;
@@ -176,8 +179,8 @@ the reporter still has to confirm.
 | `/pd:diagnose <n>` | triage recorded a bug on a route that plans | `triaged`, `Nature: bug` | a repro tree on the base; a loop pdkit runs and counts; the bug minimized; hypotheses **you rank**, tested one at a time; the cause and whether a test can hold it → `diagnosis.md`. Fixes nothing. Not reproduced: a comment draft for you to post. A cause outside: an answer, not a plan | `sol#high`, diagnostician `opus#high` |
 | `/pd:plan <n>` | the route is standard — or an amendment adds tasks, or a session ended mid-plan | `triaged`; `planned`; a proposed amendment | scouts, `research.md`; the design in rounds, read back for **your yes**; `plan.md`, task files → `planned`; the critic's findings in rounds, revised until clean → **you approve** → `plan-approved` | `astra#xhigh`, critic `opus#xhigh` |
 | `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, each case red before green, a receipt each; the touched packages' suites; upstream's review of the whole branch and `pd-auditor` beside it, what they find fixed — the auditor's findings **you decide** → `implemented` | `sonnet#high` |
-| `/pd:validate <n>` | the code is written | `implemented` | evidence from the running app → `validated` | `terra#medium` |
-| `/pd:audit <n>` | validation is done | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec` → `audited` once nothing blocks | `opus#high` |
+| `/pd:validate <n>` | the code is written — or it moved since the validation | `implemented`; `validated`, once the branch is on another tree — `pdkit next` names it | evidence from the running app, kept with the tree it ran on → `validated`; from `validated`, the run recorded on the new tree: the e2e and its stability again, and the steps the change touched | `terra#medium` |
+| `/pd:audit <n>` | validation is done, on the tree the branch stands on | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec`, then `/pd:validate` → `audited` once nothing blocks and the validation ran on this tree | `opus#high` |
 | `/pd:slice <n>` | the audit is clean | `audited` | a verified slice graph → `sliced` → **you approve** → `slices-approved` | `opus#high` |
 | `/pd:preflight <n>` | before every push | the slice branch cut | twenty-seven checks, in two passes, kept in `preflight.json`. It moves no state: `/pd:pr`'s publish earns `preflight-green` from the run | `flash#low` |
 | `/pd:pr <n> [slice]` | the graph is approved — on the quickfix route, once a full preflight found nothing that blocks | `slices-approved`, `quickfix`, or `pr-open` for the next slice | the branch, preflight, the body, upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then `pdkit publish`: push and pull request → `preflight-green` → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
@@ -493,7 +496,7 @@ issues/<n>/
   plan-review.md      what the critic found, and what you decided on it
   tasks/T1.md         one per task: what it owns, and when it is done
   receipts/T1.md      what the "Done when" command actually printed
-  validation.json/.md the steps and their evidence; .md is rendered
+  validation.json/.md the steps and their evidence, each finish with the tree it ran on; .md is rendered
   self-review.json    upstream's review of our own work: the branch, and each PR per commit and body
   upstream-review-*.md  each review as the skill wrote it, before it is recorded
   validation/         captures: runs, screenshots, the e2e series
@@ -536,7 +539,8 @@ scope is a note rather than a failure, because commitlint does not require it.
 | a task has failed three times | `pdkit task unblock --issue <n> --task T1 --reason "<why this try differs>"` |
 | the work predates the plugin | `pdkit issue adopt <n> --reason "<what is true>"` |
 | the reviewer rejected the **approach**, not the diff | `pdkit issue rework <n> --reason "<what was refused>"`, then `/pd:triage <n>` with the reviewer's words — the objection as a requirement, the route again — and `/pd:plan <n>` |
-| upstream's review found something in the code, in `/pd:audit` or `/pd:pr` | `/pd:exec <n>` — the fix is made there, then the audit or the pull request again; `pdkit next <n>` names it |
+| upstream's review found something in the code, in `/pd:audit` or `/pd:pr` | `/pd:exec <n>` — the fix is made there, then the pull request again, or before the cut the validation and the audit again; `pdkit next <n>` names each |
+| `pdkit state <n> --to audited` says the validation ran on another tree | `/pd:validate <n>` — the code moved since it was validated: the e2e and its stability again, and the steps the change touched, then `pdkit validate finish` from the issue's tree |
 | a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
 | a review round answered without a push, and `pdkit next <n>` still names it | `pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"` — the pull request waits on its reviewer again |
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>`, from `quickfix`; once its pull request is open, `pdkit issue rework <n> --reason "<why>"` |

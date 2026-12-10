@@ -17,8 +17,9 @@ upstream's review and the auditor, on one commit, the person deciding what the
 auditor found — and fixed what they found. What is read again here is what
 moved since: a fix, a test the validation codified. What the audit finds goes
 to the person, and a finding fixed in the code goes back to `/pd:exec` as a
-round of fixes; then the audit runs again. An audit that also fixed would be
-reading its own work.
+round of fixes; the fix moves the tree the validation ran on, so
+`/pd:validate` runs again on it, then the audit. An audit that also fixed would
+be reading its own work.
 
 The machine goes first here too. `pdkit audit <n> [--base main] [--json]`
 collects facts and reaches no verdict:
@@ -114,6 +115,14 @@ verdict with none listed. A `nit:` or a `question:` stays in the record and
 does not hold it. The review of each pull request in `/pd:pr` reads the commit
 and the body being published, and after this review it confirms rather than
 discovers.
+
+It is refused too unless the latest validation on record ran on that commit's
+tree, which the command resolves in the issue's tree, and did not fail
+([section 1](../01-domain-model.md#a-validation-stands-for-the-tree-it-ran-on)).
+A squash keeps the tree; a fix makes another, and `/pd:validate` runs again on
+it — `pdkit next` names it before `/pd:audit`. A validation whose record names
+no tree stands for none. The refusal comes after the review's: an open finding
+is fixed in `/pd:exec`, which moves the tree again.
 
 ---
 

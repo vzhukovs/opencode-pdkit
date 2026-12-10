@@ -39,8 +39,9 @@ on the whole branch, with `pd-auditor` beside it holding the same commit to
 the plan, and fixing what they find — what the auditor found, once you have
 decided it. `/pd:audit` and `/pd:pr` read again what moved and report: a
 finding in the code sends the work back to `/pd:exec` for a round of fixes, and
-`pdkit next 12345` says so. `/pd:pr` fixes only what it writes — the title,
-the body, the commit messages.
+`pdkit next 12345` says so. Before the cut, `/pd:validate` runs again on the
+fixed code before the audit: a validation stands for the tree it ran on.
+`/pd:pr` fixes only what it writes — the title, the body, the commit messages.
 
 **Starting with what you already know.** The first line is the command;
 everything after it in the same message is kept verbatim as prior context:

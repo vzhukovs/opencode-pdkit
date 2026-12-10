@@ -404,8 +404,10 @@ stays in `audit.md` rather than being skipped quietly.
 ## A round of fixes
 
 When `pdkit next` sent the issue back here from `validated`, `slices-approved`
-or `preflight-green` because a later phase found something in the code, read
-`${CLAUDE_PLUGIN_ROOT}/skills/exec/round-of-fixes.md` and follow it.
+or `preflight-green` because a later phase found something in the code — the
+audit, a validation of the branch's tree that failed, the review of a pull
+request — read `${CLAUDE_PLUGIN_ROOT}/skills/exec/round-of-fixes.md` and
+follow it.
 
 ## When the phase runs long
 
@@ -415,8 +417,9 @@ per task, read `${CLAUDE_PLUGIN_ROOT}/skills/exec/long-phase.md` and follow it.
 ## Next
 
 `/pd:validate <issue>` — evidence for what was built, before anything judges it
-against the plan. After a round of fixes, `/pd:audit <issue>` before the cut,
-`/pd:pr <issue> <slice>` after it.
+against the plan. After a round of fixes before the cut, `/pd:validate <issue>`
+again — the fix moved the tree the validation ran on — then
+`/pd:audit <issue>`; after the cut, `/pd:pr <issue> <slice>`.
 
 **In a new session.** Validation looks at the running application and reports
 what it saw; the reasoning that produced the code is the one thing it should

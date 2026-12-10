@@ -113,8 +113,8 @@ edge itself; the section it links to says why.
 | `planned` | `triaged` | no phase; only a move typed by hand — the person: `pdkit state <n> --to triaged --reason "…"`. Neither command that goes back takes it: `pdkit issue rework` and `pdkit issue escalate` each refuse a plan and name this move ([rework](#the-rework-edge)) | — |
 | `planned` | `answered` | no phase; only a move typed by hand — the person: `pdkit state <n> --to answered --reason "…"` | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `plan-approved` | `implemented` | `/pd:exec`, once upstream's review of the branch leaves nothing open | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)) |
-| `implemented` | `validated` | `pdkit validate finish`, `/pd:validate`'s last step; a failed step moves nothing | — |
-| `validated` | `audited` | `/pd:audit`, once every auditor finding is decided | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)) |
+| `implemented` | `validated` | `pdkit validate finish`, `/pd:validate`'s last step, from the issue's tree, which records the commit and the tree it ran on; a failed step moves nothing | — |
+| `validated` | `audited` | `/pd:audit`, once every auditor finding is decided | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)); the latest validation ran on this commit's tree and did not fail ([validation](#a-validation-stands-for-the-tree-it-ran-on)) |
 | `audited` | `sliced` | `/pd:slice`, once the graph is set and verified | — |
 | `sliced` | `slices-approved` | the person: `pdkit state <n> --to slices-approved`, the approval `/pd:slice` stops for | — |
 | `slices-approved` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
@@ -349,6 +349,22 @@ branch stands — run outside a checkout of the fork — the line still names
 `/pd:pr` and says the branch was not read: sending the issue back to a
 preflight would leave the same question unanswered after it.
 
+And a round of fixes moves no state. Before the cut it runs with the issue
+`validated` — an audit finding, an amendment's tasks — and a line read from
+the state alone named `/pd:audit` after it, while the validation on record
+described the code before the fix. So `validated` reads the latest finish of
+the validation against where its branch stands, after an open review of the
+branch, whose fix moves the tree again: `/pd:audit` while the branch is on the
+tree the validation ran on, naming it; `/pd:validate` once the branch is on
+another tree, naming both, or while no validation on record names a tree; and
+`/pd:exec` once a validation of the tree the branch is on failed, since a
+failure is a finding about the change, then `/pd:validate` again. Trees are
+compared, as for a quickfix's preflight: a squash keeps the code the
+application was built from. Where git cannot say where the branch stands, the
+line still names `/pd:audit` and says the branch was not read: the move to
+`audited` reads the tree in the issue's tree, and refuses another
+([below](#a-validation-stands-for-the-tree-it-ran-on)).
+
 And one phase pushes nothing. `/pd:resume` rebases each open pull request's
 branch onto upstream and checks it again, and the rebased branch reaches its
 pull request in `/pd:pr-sync`'s publish step, once `pdkit pr diff` has shown
@@ -423,6 +439,48 @@ change, or accepted with a reason — and the decision is written under the
 finding in `audit.md`, which names the commit the answer read. A gate cannot
 read whether a reason is good, and one that read only whether a line was
 written under each finding would be routed around by writing the line.
+
+## A validation stands for the tree it ran on
+
+`/pd:validate` drives the built application, and its evidence describes the
+code the application was built from. Before the cut, every change after it is
+made with the issue still `validated`: a round of fixes for what the audit
+found, an amendment's tasks. Nothing tied the validation to the code it
+validated, and nothing asked for the application to be driven again — on one
+issue more than a dozen amendments and dozens of tasks ran after its
+validation, and the code that shipped was never validated.
+
+So `pdkit validate finish` keeps each finish in `validation.json`: its outcome,
+the commit the issue's tree stands on, that commit's tree and the branch —
+read by the command where the issue's work is, never typed — the steps that
+failed, and those attached since the finish before. The tree is what the
+validation stands for: a squash or a reworded message makes a new commit of
+the same code, and a fix makes another tree. A failed finish is kept too,
+since from `validated` it is a finding the audit cannot go on with.
+
+From `validated`, `finish` records the run on the new tree and moves nothing:
+`validated -> validated` is no edge, and the new finish is the whole of what
+changed. `/pd:validate` runs from there when `pdkit next` names it — the
+branch moved off the validated tree, or no finish names one — and what it runs
+again is the skill's to say: the codified e2e and its stability, and every
+step whose scenario the change touched. Which earlier steps still describe the
+code is a judgment, and the record keeps the facts it rests on, the steps each
+finish attached.
+
+The move to `audited` is refused unless the latest finish ran on the tree the
+issue's tree stands on — `pdkit state` resolves it, as it resolves the commit
+the review's rule reads — and did not fail; a caller that passes none, a
+fixture walking the machine, is held to the finish on record. A validation
+whose record names no tree — one finished before finishes kept theirs, or
+never finished, as an issue moved to `validated` by hand — stands for none,
+the way an `audit.md` that names no commit stands for none. The rule comes
+after the review's: an open finding is fixed in `/pd:exec`, which moves the
+tree again, and a validation run before that fix would be run twice.
+
+What the rule claims is narrow: the latest validation was finished on this
+tree. That the build the application ran from was made from it, and that the
+steps carried over from an earlier tree still describe the code, are not
+things a record can show.
 
 ## The hard rule
 

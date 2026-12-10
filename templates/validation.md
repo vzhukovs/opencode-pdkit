@@ -4,11 +4,15 @@
 - Steps: {{stepCount}} ({{withEvidence}} with an artefact)
 - e2e: {{e2e}}
 - Validated: {{validatedAt}}
+- Ran on: {{ranOn}}
   <!-- Rendered from validation.json. The Evidence column is written by
        `pdkit validate attach` and `pdkit validate run` from what was actually
        captured; there is no parameter that sets a step to PASS. What the
        outcome promises is an attached artefact, not that what appeared on
-       screen was correct — that judgment stays with a human. -->
+       screen was correct — that judgment stays with a human. The tree is the
+       one the issue's branch stood on when `pdkit validate finish` ran, read
+       by the command: a squash keeps it, and a fix after the validation makes
+       another, which the validation runs again on before the audit. -->
 
 ## Steps
 
@@ -37,3 +41,10 @@
      it survived. A checklist is verified once, by one person, today; a test is
      verified by CI on every pull request that follows. -->
 {{e2eDetail}}
+
+## Finished
+<!-- Each `pdkit validate finish`, its outcome, the tree it ran on, and the
+     steps attached for it. A run on a new tree keeps the steps of the trees
+     before it: which of them still describe the code is the validation's to
+     judge, and what each run attached is what it showed of its own tree. -->
+{{finishes}}

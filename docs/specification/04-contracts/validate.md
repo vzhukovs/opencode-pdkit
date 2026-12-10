@@ -31,15 +31,39 @@ codified test counts as proof.
    the script names no path. Otherwise it refuses: a command that runs the whole
    suite under the name of one spec is worse than no command.
 5. `pdkit e2e stability` — `validation.e2e_stability_runs` green runs in a row.
-6. `pdkit validate finish` computes the outcome and moves the state.
+6. `pdkit validate finish`, from the issue's tree, computes the outcome, keeps
+   it with the commit the tree stands on, that commit's tree and the branch,
+   and moves the state. A spec the validation wrote into the branch is
+   committed before it, or the commit after it moves the branch off the tree
+   recorded.
 
 Three outcomes, and the third is not leniency:
 
 | Outcome | When | What follows |
 |---|---|---|
 | `pass` | every step has an artefact, no non-zero exits | the normal path |
-| `fail` | a capture with a non-zero exit | not `validated`; fix it |
+| `fail` | a capture with a non-zero exit | not `validated`; fix it. From `validated`, a round of fixes in `/pd:exec`, which `pdkit next` names |
 | `unverified` | steps without artefacts: no Playwright, the app will not build, the scenario is unreachable | the transition is **allowed**, but the gap must reach the reviewer |
+
+**A validation stands for the tree it ran on.** Each finish is kept in
+`validation.json`, its outcome beside the commit, the tree and the branch the
+command read where the issue's work is, the steps that failed and those
+attached since the finish before. Before the cut, a round of fixes runs with
+the issue `validated` — an audit finding fixed in `/pd:exec`, an amendment's
+tasks — and once the validation of an issue predated more than a dozen
+amendments and dozens of tasks, so the code that shipped had never been
+validated. Now `pdkit next` names `/pd:validate` once the branch is on another
+tree than the latest finish ran on, and the move to `audited` is refused there
+([section 1](../01-domain-model.md#a-validation-stands-for-the-tree-it-ran-on)).
+Trees, not commits: a squash keeps the code the application was built from.
+
+Run again from `validated`, `finish` records the run on the new tree and moves
+nothing — `validated -> validated` is no edge. What runs again is the skill's
+judgment, and it asks for the codified e2e and its stability, and every step
+whose scenario the change touched; a step that failed before the fix is set
+aside for the one that shows it passing. The steps of earlier runs stay in the
+record, and `validation.md` lists each finish with the steps it attached, so a
+reader can tell what this tree showed from what an earlier one did.
 
 **A fourth thing can happen to a step, and it is not a fourth outcome.** A step
 whose run failed because of the environment — the application launched for

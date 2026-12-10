@@ -33,6 +33,11 @@ and their links go into the repository they were released from.
   that push: the line then names `/pd:pr-sync` for a branch that waits on
   nothing. One refreshed before the head was kept has none, and the line says
   so. `pdkit pr refresh <k>` settles both.
+- **An issue in `validated` is validated again before its audit.** A
+  validation finished before this version kept no tree, and stands for none
+  (below): `pdkit next` names `/pd:validate <n>`, and
+  `pdkit state <n> --to audited` refuses until `pdkit validate finish` has run
+  again from the issue's tree. Issues past `validated` need nothing.
 
 ### Added
 
@@ -633,6 +638,33 @@ and their links go into the repository they were released from.
   name. A fact that will not read — a `prs.json` that is not JSON — leaves the
   step the state alone names, as before, and a line under it says what was
   not read.
+- **A validation stood for code that had changed since.** Before the cut, a
+  round of fixes runs with the issue `validated` — an audit finding fixed in
+  `/pd:exec`, an amendment's tasks — and nothing tied the validation to the
+  code it validated, nor asked for the application to be driven again: on one
+  issue more than a dozen amendments and dozens of tasks ran after its
+  validation, and the code that shipped was never validated. Now:
+  - `pdkit validate finish` runs in the issue's tree, as `launch` and `run` do,
+    and keeps each finish in `validation.json`: the outcome, the commit the
+    branch stands on, its tree and the branch, the steps that failed, and the
+    steps attached since the finish before. A failed finish is kept too.
+    `validation.md` names the tree on a `Ran on` line and lists each finish.
+    Outside a repository it refuses: there is no tree to stand for.
+  - In `validated`, `pdkit next`, `pdkit state` and the session summary read
+    the latest finish against where the branch stands: `/pd:audit` while the
+    branch is on the tree it ran on; `/pd:validate` once it is on another, with
+    both trees, or while no finish names one; `/pd:exec` once a validation of
+    this tree failed, then `/pd:validate` again. Trees, not commits: a squash
+    keeps the validation standing. An open review of the branch still names
+    `/pd:exec` first, and its line now names the validation before the audit
+    again.
+  - `/pd:validate` runs from `validated` for that: the codified e2e and its
+    stability again, and every step whose scenario the change touched; a step
+    that failed before the fix is set aside for the one that passes now. Its
+    `finish` records the run on the new tree and moves nothing.
+  - `pdkit state <n> --to audited` is refused unless the latest finish ran on
+    the tree the issue's tree stands on and did not fail, after upstream's
+    review's own refusal.
 
 ## [0.18.0] - 2026-11-30
 

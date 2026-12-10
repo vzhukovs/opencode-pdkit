@@ -39,6 +39,7 @@ import { transition } from '../lib/state.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
+import { validationFinished } from './helpers/validation-record.js';
 
 let home;
 
@@ -50,6 +51,7 @@ async function readyIssue(issue, { route = 'standard' } = {}) {
   if (route !== 'quickfix') {
     await approvablePlan(issue, { home });
     await auditReviewed(issue, { home });
+    await validationFinished(issue, { home });
   }
 
   const path =

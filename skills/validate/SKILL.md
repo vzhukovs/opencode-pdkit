@@ -18,6 +18,11 @@ of a step comes from what is attached to it, and `pdkit validate attach` has no
 `pdkit state <issue>` says `implemented`. Validating a change that is still
 being written means validating something nobody will ship.
 
+Or it says `validated`, and `pdkit next <issue>` names `/pd:validate`: the
+branch moved off the tree the validation ran on — a round of fixes, an
+amendment's tasks — or no validation on record names a tree. That run is the
+section on validating again, below.
+
 ## 1. What is waiting
 
 ```
@@ -93,16 +98,32 @@ which is the opposite of what a small pull request is for.
 
 ## 5. Close it out
 
+If this validation wrote anything into the branch — a spec it codified that no
+task wrote — commit it first, with a conventional subject and one
+`Signed-off-by`. Then, from the issue's tree:
+
 ```
 pdkit validate finish --issue <n>
 ```
 
-Writes `validation.md` and moves the issue. Three outcomes:
+Records the commit the branch stands on and its tree, writes `validation.md`,
+and moves the issue. The tree is what the validation stands for: a squash keeps
+it, and any change after it makes another, which `pdkit next` sends back here
+before the audit, as `pdkit state <n> --to audited` refuses it. A spec
+committed after `finish` is such a change. Three outcomes:
 
 - **pass** — every step has an artefact.
 - **fail** — a captured run came back red. The issue does not move; that is a
-  finding about the change, not about the process.
+  finding about the change, not about the process. From `validated`,
+  `pdkit next` names a round of fixes in `/pd:exec`.
 - **unverified** — steps nobody could demonstrate. The issue **does** move.
+
+## Validating again, after the code moved
+
+When `pdkit state <n>` says `validated` and `pdkit next <n>` names
+`/pd:validate` — the branch is on another tree than the validation on record
+ran on, or no validation on record names a tree — read
+`${CLAUDE_PLUGIN_ROOT}/skills/validate/again.md` and follow it.
 
 ## When a step measured the environment rather than the change
 
@@ -176,7 +197,9 @@ for one; `validate launch` brings the application back in the next session.
 
 ## Next
 
-`/pd:audit <issue>` — the diff against the plan, in fresh context.
+`/pd:audit <issue>` — the diff against the plan, in fresh context. After a
+validation that failed from `validated`, `/pd:exec <issue>` for a round of
+fixes, then this phase again.
 
 Fresh context means **a new session**, not only a fresh auditor. The auditor is
 a subagent and starts clean whatever happens here; the session that hands it the

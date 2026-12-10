@@ -55,6 +55,7 @@ import { transition } from '../lib/state.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
+import { validationFinished } from './helpers/validation-record.js';
 
 const CONFIG = {
   repo: { upstream: 'podman-desktop/podman-desktop', fork: 'contributor1/podman-desktop', base_branch: 'main' },
@@ -87,6 +88,7 @@ before(async () => {
   await preflightGreen(6001, { home });
   await approvablePlan(6001, { home });
   await auditReviewed(6001, { home });
+  await validationFinished(6001, { home });
 
   for (const to of [
     'triaged',

@@ -60,6 +60,7 @@ import * as selfReview from '../lib/self-review.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed, skillReport } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
+import { VALIDATED_TREE, validationFinished } from './helpers/validation-record.js';
 
 let home;
 
@@ -125,8 +126,8 @@ describe('transition table integrity', () => {
 // are reported. What each one refuses is covered where the rule is exercised;
 // this only holds the shape a tenth rule has to take.
 describe('the conditions for entering a state', () => {
-  test('are nine rules, each saying when it applies and what it refuses', () => {
-    assert.equal(ENTRY_RULES.length, 9);
+  test('are ten rules, each saying when it applies and what it refuses', () => {
+    assert.equal(ENTRY_RULES.length, 10);
     for (const rule of ENTRY_RULES) {
       assert.equal(typeof rule.applies, 'function');
       assert.equal(typeof rule.refuse, 'function');
@@ -655,10 +656,14 @@ describe('implemented and audited have to be earned', () => {
     }
   }
 
-  /** Walk to `validated`, the state the audit runs in, on a clean review of SHA. */
+  /**
+   * Walk to `validated`, the state the audit runs in, on a clean review of SHA
+   * and a validation of its tree: the move to `audited` reads both.
+   */
   async function atValidated(issue) {
     await atApproved(issue);
     await review(issue);
+    await validationFinished(issue, { home, head: SHA });
     for (const to of ['implemented', 'validated']) {
       const result = await transition(issue, to, { home, head: SHA });
       assert.ok(result.ok, `${to}: ${result.error}`);
@@ -746,6 +751,174 @@ describe('implemented and audited have to be earned', () => {
   });
 });
 
+// The validation stands for the tree it ran on. A round of fixes after it —
+// an amendment's tasks, an audit finding fixed in /pd:exec — runs with the
+// issue still `validated`, so the move out of it is what has to read the
+// tree: `audited` is refused unless the latest finish of the validation ran on
+// the tree the branch stands on, and did not fail. Trees, not commits: a
+// squash or a reworded message keeps what the application was built from.
+describe('audited stands on the tree the validation ran on', () => {
+  const HEAD = 'a'.repeat(40);
+  const SQUASHED = 'b'.repeat(40);
+  const FIXED = 'c'.repeat(40);
+  const TREE = VALIDATED_TREE;
+  const FIXED_TREE = 'd'.repeat(40);
+
+  /** Walk to `validated` on a clean review of `head`, with no validation recorded. */
+  async function unvalidated(issue, head = HEAD) {
+    await approvablePlan(issue, { home });
+    await selfReview.record({ issue, whole: true, sha: head, report: skillReport(), home });
+    for (const to of ['triaged', 'planned', 'plan-approved', 'implemented', 'validated']) {
+      const result = await transition(issue, to, { home });
+      assert.ok(result.ok, `${to}: ${result.error}`);
+    }
+  }
+
+  test('with no validation on record, it is refused, and the validation is what comes first', async () => {
+    await unvalidated(760);
+
+    const result = await transition(760, 'audited', { home, head: HEAD, tree: TREE });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /issue 760: no validation on record names the tree it ran on/);
+    assert.match(result.error, /\/pd:validate 760/);
+  });
+
+  test('a validation that names no tree stands for none', async () => {
+    await unvalidated(761);
+    await validationFinished(761, { home, head: HEAD, tree: null });
+
+    const result = await transition(761, 'audited', { home, head: HEAD, tree: TREE });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /issue 761: no validation on record names the tree it ran on/);
+  });
+
+  test('on a tree the validation did not run on, it is refused, saying both trees', async () => {
+    await unvalidated(762, FIXED);
+    await validationFinished(762, { home, head: HEAD, tree: TREE });
+
+    const result = await transition(762, 'audited', { home, head: FIXED, tree: FIXED_TREE });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /issue 762: the validation ran on tree ffffffff at aaaaaaaa, and the tree here is dddddddd at cccccccc/);
+    assert.match(result.error, /\/pd:validate 762/);
+    assert.equal((await read(762, { home })).state, 'validated');
+  });
+
+  test('accepted once the validation has run again on the tree the branch stands on', async () => {
+    await unvalidated(763, FIXED);
+    await validationFinished(763, { home, head: HEAD, tree: TREE });
+    assert.equal((await transition(763, 'audited', { home, head: FIXED, tree: FIXED_TREE })).ok, false);
+
+    await validationFinished(763, { home, head: FIXED, tree: FIXED_TREE });
+    const result = await transition(763, 'audited', { home, head: FIXED, tree: FIXED_TREE });
+    assert.equal(result.ok, true, result.error);
+  });
+
+  test('a squash keeps it standing: another commit, the same tree', async () => {
+    await unvalidated(764, SQUASHED);
+    await validationFinished(764, { home, head: HEAD, tree: TREE });
+
+    const result = await transition(764, 'audited', { home, head: SQUASHED, tree: TREE });
+    assert.equal(result.ok, true, result.error);
+  });
+
+  test('a validation of this tree that failed is refused, and the fix is /pd:exec\'s', async () => {
+    await unvalidated(765);
+    await validationFinished(765, { home, head: HEAD, tree: TREE });
+    await validationFinished(765, { home, head: HEAD, tree: TREE, failing: true });
+
+    const result = await transition(765, 'audited', { home, head: HEAD, tree: TREE });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /issue 765: the validation of tree ffffffff at aaaaaaaa failed V2/);
+    assert.match(result.error, /\/pd:exec 765/);
+  });
+
+  test('the review comes first: an open finding is fixed before the tree is validated again', async () => {
+    await unvalidated(766);
+    await selfReview.record({ issue: 766, whole: true, sha: FIXED, report: skillReport({ findings: ['`packages/main/src/a.ts:1` — issue: a leak'] }), home });
+
+    const result = await transition(766, 'audited', { home, head: FIXED, tree: FIXED_TREE });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /1 finding\(s\) open/);
+  });
+});
+
+// `pdkit next` in `validated`, from what lib/next-context.js reads of the
+// validation: the audit while the latest finish stands for the tree the branch
+// is on, the validation again once the tree moved, and a round of fixes once a
+// validation of this tree failed. After an open review of the branch, which
+// goes to /pd:exec first: its fix moves the tree again.
+describe('what runs next in validated', () => {
+  const ISSUE = 12345;
+  const record = { issue: ISSUE, state: 'validated', route: 'standard', history: [] };
+  const HEAD = '1a2b3c4d'.repeat(5);
+  const TREE = '5e6f7a8b'.repeat(5);
+  const TIP = '9c0d1e2f'.repeat(5);
+  const TIP_TREE = '3a4b5c6d'.repeat(5);
+  const BRANCH = `DESKTOP-${ISSUE}/short-description`;
+  const finish = (over = {}) => ({ at: '2026-12-11T10:00:00.000Z', outcome: 'pass', head: HEAD, tree: TREE, branch: BRANCH, failed: [], attached: ['V1'], tip: HEAD, tipTree: TREE, moved: false, ...over });
+
+  test('the validation stands for the tree the branch is on: /pd:audit, saying so', () => {
+    const context = { validation: finish() };
+    assert.equal(nextSkill(record, context), 'audit');
+    assert.equal(nextStep(record, context), `/pd:audit ${ISSUE} — the validation on record (pass) ran on tree 5e6f7a8b, where ${BRANCH} stands`);
+  });
+
+  test('a squash keeps it standing, at another commit', () => {
+    const context = { validation: finish({ tip: TIP }) };
+    assert.equal(nextSkill(record, context), 'audit');
+    assert.equal(nextStep(record, context), `/pd:audit ${ISSUE} — the validation on record (pass) ran on tree 5e6f7a8b, and ${BRANCH} stands on the same tree at 9c0d1e2f`);
+  });
+
+  test('the tree moved since: /pd:validate, naming the tree validated and where the branch stands', () => {
+    const context = { validation: finish({ tip: TIP, tipTree: TIP_TREE, moved: true }) };
+    assert.equal(nextSkill(record, context), 'validate');
+    assert.equal(
+      nextStep(record, context),
+      `/pd:validate ${ISSUE} — the validation ran on tree 5e6f7a8b at 1a2b3c4d, and ${BRANCH} stands on tree 3a4b5c6d at 9c0d1e2f: the code moved since`,
+    );
+  });
+
+  test('no validation on record, or one that names no tree: /pd:validate', () => {
+    for (const validation of [null, finish({ tree: null, head: null, tip: null, tipTree: null })]) {
+      assert.equal(nextSkill(record, { validation }), 'validate');
+      assert.equal(nextStep(record, { validation }), `/pd:validate ${ISSUE} — no validation on record names the tree it ran on, so none stands for the code on ${validation?.branch ?? 'the branch'}`);
+    }
+  });
+
+  test('a validation of this tree that failed: a round of fixes in /pd:exec, then the validation again', () => {
+    const context = { validation: finish({ outcome: 'fail', failed: ['V3', 'V5'] }) };
+    assert.equal(nextSkill(record, context), 'exec');
+    assert.equal(
+      nextStep(record, context),
+      `/pd:exec ${ISSUE} — the validation of tree 5e6f7a8b at 1a2b3c4d failed V3, V5: a failure is a finding about the change, fixed there, then /pd:validate ${ISSUE} again`,
+    );
+  });
+
+  test('a failure on a tree the branch has left is not this tree\'s: the validation again', () => {
+    const context = { validation: finish({ outcome: 'fail', failed: ['V3'], tip: TIP, tipTree: TIP_TREE, moved: true }) };
+    assert.equal(nextSkill(record, context), 'validate');
+  });
+
+  test('where the branch stands was not read: /pd:audit, saying it was not', () => {
+    const context = { validation: finish({ tip: null, tipTree: null }) };
+    assert.equal(nextSkill(record, context), 'audit');
+    assert.equal(nextStep(record, context), `/pd:audit ${ISSUE} — the validation on record (pass) ran on tree 5e6f7a8b at 1a2b3c4d; where ${BRANCH} stands now was not read here`);
+  });
+
+  test('an open review of the branch comes first, and its fix is validated again before the audit', () => {
+    const context = { wholeReview: { open: 1, verdictText: '❌ Rejected — 1 blocker(s)', sha: TIP }, validation: finish({ tip: TIP, tipTree: TIP_TREE, moved: true }) };
+    assert.equal(nextSkill(record, context), 'exec');
+    assert.equal(
+      nextStep(record, context),
+      `/pd:exec ${ISSUE} — upstream's review of the branch left 1 finding(s) open on 9c0d1e2f (❌ Rejected — 1 blocker(s)): they are fixed there, then /pd:validate ${ISSUE} and /pd:audit ${ISSUE} again`,
+    );
+  });
+
+  test('from the state alone, with nothing read, the line is the bare audit', () => {
+    assert.equal(nextStep(record), `/pd:audit ${ISSUE}`);
+  });
+});
+
 // The hole under the hard rule. Section 1 says a push token is issued from
 // `preflight-green` and nowhere else, and the gate did check it — but nothing
 // checked that the state was true. `slices-approved -> preflight-green` is a
@@ -757,6 +930,7 @@ describe('preflight-green has to be earned', () => {
   async function atSlicesApproved(issue) {
     await approvablePlan(issue, { home });
     await auditReviewed(issue, { home });
+    await validationFinished(issue, { home });
     for (const to of ['triaged', 'planned', 'plan-approved', 'implemented', 'validated', 'audited', 'sliced', 'slices-approved']) {
       const result = await transition(issue, to, { home });
       assert.ok(result.ok, `${to}: ${result.error}`);
@@ -908,6 +1082,7 @@ describe('the review rejected the approach', () => {
     await freezeRequirements(issue, { home });
     await approvablePlan(issue, { home });
     await auditReviewed(issue, { home });
+    await validationFinished(issue, { home });
     for (const to of ['plan-approved', 'implemented', 'validated', 'audited', 'sliced', 'slices-approved', 'preflight-green', 'pr-open']) {
       await transition(issue, to, { home });
     }
@@ -978,6 +1153,7 @@ describe('after a rework, triage runs again', () => {
     await freezeRequirements(issue, { home });
     await approvablePlan(issue, { home });
     await auditReviewed(issue, { home });
+    await validationFinished(issue, { home });
     for (const to of ['plan-approved', 'implemented', 'validated', 'audited', 'sliced', 'slices-approved', 'preflight-green', 'pr-open']) {
       await transition(issue, to, { home });
     }

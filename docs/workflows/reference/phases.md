@@ -132,7 +132,9 @@ code and report, and what they find goes back to the phase that writes it.
 
 - **Runs from** `plan-approved`. Later, a round of fixes from `validated`,
   `slices-approved` or `preflight-green`, when a later phase found something
-  in the code; and an amendment's tasks, by ID, in any state up to review.
+  in the code — from `validated`, the audit, or a validation of the branch's
+  tree that failed; and an amendment's tasks, by ID, in any state up to
+  review.
 - **Steps**
   - once: the issue's tree, `pdkit worktree create`, and the session moved
     into it; a checkpoint; `pdkit task sync`; `pdkit rules path`;
@@ -161,7 +163,9 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:validate`
 
-- **Runs from** `implemented`.
+- **Runs from** `implemented`; or `validated`, when the branch moved off the
+  tree the validation ran on — a round of fixes, an amendment's tasks — or no
+  validation on record names a tree, and `pdkit next` names it.
 - **Steps**
   - what is waiting, `pdkit validate steps`;
   - the application, `pdkit validate launch`, with a CDP endpoint for
@@ -169,18 +173,24 @@ code and report, and what they find goes back to the phase that writes it.
   - drive it, and attach what is seen, `pdkit validate attach`, a step at a
     time;
   - codify it: `pdkit validate codify`, `pdkit validate run`, and
-    `pdkit e2e stability`;
-  - close it out, `pdkit validate finish`.
+    `pdkit e2e stability`; a spec this phase wrote, committed;
+  - close it out, `pdkit validate finish`, from the issue's tree: the outcome,
+    and the commit and the tree it ran on;
+  - from `validated`, what runs again: the codified e2e and its stability,
+    every step whose scenario the change touched, a step that failed before
+    set aside for the one that passes now.
 - **Dispatches** `pd-validator`, which drives the application, collects the
   evidence and drafts the e2e test.
 - **The person decides** nothing here: the outcome follows what is attached.
   A step that shows the plan wrong ends in an amendment, theirs to approve.
 - **Leaves it** `validated`, on a pass or with steps unverified; `implemented`,
-  on a fail.
+  on a fail. From `validated`, where it was, the run recorded on the new tree;
+  on a fail, for a round of fixes in `/pd:exec`.
 
 ### `/pd:audit`
 
-- **Runs from** `validated`.
+- **Runs from** `validated`, once the validation on record ran on the tree the
+  branch stands on.
 - **Steps**
   - the facts, `pdkit audit`, which the auditor runs;
   - the plan's reading, `pdkit audit show`: the answer from `/pd:exec` stands
@@ -196,9 +206,10 @@ code and report, and what they find goes back to the phase that writes it.
 - **The person decides** each auditor finding not decided yet: fixed in the
   code, which is a round of fixes in `/pd:exec`; a plan change, which is an
   amendment; or accepted with a reason.
-- **Leaves it** `audited`, once every finding is decided and upstream's review
-  of the commit leaves nothing open; otherwise `validated`, for the round of
-  fixes.
+- **Leaves it** `audited`, once every finding is decided, upstream's review
+  of the commit leaves nothing open, and the validation on record ran on its
+  tree; otherwise `validated`, for the round of fixes, then the validation
+  again on the fixed tree.
 
 ### `/pd:slice`
 
@@ -447,9 +458,11 @@ Each is a scenario of its own, with the commands and the sessions.
   adds or replaces tasks, approved by command, its tasks run in `/pd:exec`. No
   state moves — [7 · A pull request that has gone stale](../07-stale-pr.md),
   [15 · A task that has failed three times](../15-task-failed-three-times.md).
-- **A round of fixes.** `/pd:audit` or `/pd:pr` found something in the code: it
-  is fixed in `/pd:exec` (in `/pd:quickfix` on its route), and the phase that
-  found it runs again. No state moves — [1 · A bug fix](../01-bug-fix.md).
+- **A round of fixes.** `/pd:audit`, `/pd:validate` or `/pd:pr` found
+  something in the code: it is fixed in `/pd:exec` (in `/pd:quickfix` on its
+  route), and the phase that found it runs again. No state moves. Before the
+  cut the fix moves the tree the validation ran on, so `/pd:validate` runs
+  again on it before the audit — [1 · A bug fix](../01-bug-fix.md).
 - **Resuming.** Back after a break: `/pd:resume`, then `/pd:pr-sync` —
   [8 · Coming back after a break](../08-coming-back.md); a phase gone wrong
   rolled back to its checkpoint —
