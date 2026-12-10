@@ -100,10 +100,11 @@ What you type, session by session — `/clear` starts the next one:
 pdkit defer new --issue 18248 --pr 18561 …    no model: a terminal
 pdkit close 18248 --finish
 
-  or, with the knowledge harvest:
+  or, looking back first:
 
 /clear
 /pd:close 18248
+/pd:retro 18248                                 before its --finish, if you take it
 ```
 
 | Step | Session | Default model | Subagents |
@@ -113,8 +114,10 @@ pdkit close 18248 --finish
 | `pdkit close 18248 --finish` | **terminal** | — | — |
 | `pdkit defer list` / `resolve` / `drop` | **terminal** | — | — |
 
-`/pd:close 18248` does the same as the closing line, with the knowledge harvest
-— **new** · issue tree, `flash#low`. It leaves the tree before removing it.
+`/pd:close 18248` does the same as the closing line — **new** · issue tree,
+`flash#low`. It leaves the tree before removing it, and before `--finish` it
+suggests `/pd:retro 18248`: the look back over the record for what the plugin
+could do better, on `opus#medium`, which moves no state.
 
 ---
 

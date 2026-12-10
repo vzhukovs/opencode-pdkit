@@ -228,7 +228,7 @@ OpenAI and DeepSeek:
 | `openai/gpt-6.1-terra#medium` | `pd:validate` | `pd-validator` |
 | `claude-agent/opus#xhigh` | — | `pd-plan-critic` |
 | `claude-agent/opus#high` | `pd:pr-sync`, `pd:review-pr`, `pd:audit`, `pd:slice`, `pd:resume` | `pd-conflict-analyst`, `pd-diagnostician`, `pd-slicer`, `pd-upstream-review` |
-| `claude-agent/opus#medium` | `pd:knowledge` | — |
+| `claude-agent/opus#medium` | `pd:knowledge`, `pd:retro` | — |
 | `claude-agent/sonnet#high` | `pd:exec`, `pd:quickfix` | `pd-implementer`, `pd-scout`, `pd-thread-resolver` |
 | `claude-agent/sonnet#medium` | `pd:pr` | — |
 | `deepseek/deepseek-flash#low` | `pd:preflight`, `pd:doctor`, `pd:sync`, `pd:pr-status`, `pd:close`, `pd:reset` | — |
@@ -281,7 +281,7 @@ model against the ones Open Code can use before it switches to it, and refuses t
 start on one it cannot use, saying which model and where it came from; the
 session stays on its model. An agent on such a model fails when it is called.
 `opencode models` lists what your providers offer, and the `models` line of
-`pdkit doctor` lists all 32 agents and commands with the model each one runs on,
+`pdkit doctor` lists all 33 agents and commands with the model each one runs on,
 where that came from, and whether Open Code can use it — and every key it
 dropped. To try another model on one phase or one agent, and go back:
 [Trying another model](docs/configuration/05-models.md#trying-another-model).
@@ -317,7 +317,8 @@ All orchestrating skills are manual only — nothing starts on its own.
 | `/pd:resume <issue>` | come back after a break: drift analysis, rebase, conflicts by whether the plan still holds, amend |
 | `/pd:review-pr <pr>` | review someone else's PR with upstream's own review skill |
 | `/pd:quickfix <issue>` | small fix without the planning ceremony, held to upstream's review like any other |
-| `/pd:close <issue>` | harvest knowledge, clean up worktrees |
+| `/pd:close <issue>` | once every pull request has landed: the facts, then the worktrees cleaned up; it suggests `/pd:retro` before the finish |
+| `/pd:retro <issue>` | look back over one issue's record, in any state — merged, abandoned, reworked, gone sideways in flight — and propose changes to the plugin: a check, a rule for the plan's critic or the auditor, a skill's text, a home for a file a session had to improvise. Each with its evidence; you decide them in one round, and the accepted drafts are yours to commit to the plugin's repository |
 | `/pd:reset <issue>` | start one issue over: forget its plan, research and artefacts. No other issue, and nothing upstream |
 | `/pd:knowledge` | revise the shipped knowledge base |
 
@@ -513,13 +514,14 @@ lib/               its implementation: state machine, slicing, gates, preflight,
                    validation, reviews of other people's pull requests
 lib/hooks/         the hook rules; events.js is the one list of hook events,
                    with the module each one runs
-skills/            24 skills — the workflow surface, each a /pd: command
+skills/            25 skills — the workflow surface, each a /pd: command
 agents/            11 agents — scouts, a diagnostician, implementers, auditors,
                    upstream's review
 knowledge/         upstream constitution, the plugin's rules on top of upstream's
                    review, package map, known traps
 templates/         issue, plan, task, receipt, validation, slices, PR body, amendment,
-                   deferral, blocker, findings, archaeology, diagnosis, review report
+                   deferral, blocker, findings, archaeology, diagnosis, review report,
+                   retro
 defaults/          the shipped configuration, which your config.yaml overrides
 scripts/           CI checks against a real Open Code: the plugin loads, the
                    receipt gate holds. Not shipped

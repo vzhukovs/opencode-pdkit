@@ -253,6 +253,31 @@ describe('the report', () => {
     assert.equal(issue.totals.compactions, 1);
   });
 
+  // The issue's average hides which phase ran long; /pd:retro reads the
+  // context phase by phase.
+  test('each phase carries the average and the peak context of its own calls', () => {
+    const split = build({
+      scan: scanOf({
+        calls: [
+          call({ at: at(0.5), usage: { input: 100, cacheRead: 0, cacheWrite: 0, output: 0 } }),
+          call({ at: at(1.5), usage: { input: 0, cacheRead: 3000, cacheWrite: 0, output: 0 } }),
+          call({ at: at(1.6), usage: { input: 0, cacheRead: 1000, cacheWrite: 0, output: 0 } }),
+        ],
+      }),
+      entries: [entry(0, 100, 'worktree-create'), entry(1, 100, 'triaged')],
+      records: { 100: { route: 'standard', state: 'planned', unavailable: {} } },
+      issue: 100,
+    });
+
+    assert.deepEqual(
+      split.issues[0].phases.map(({ phase, avgContext, peakContext }) => [phase, avgContext, peakContext]),
+      [
+        ['triage', 100, 100],
+        ['plan', 2000, 3000],
+      ],
+    );
+  });
+
   test('a compaction is counted, measured and printed apart, and never summed into the totals', () => {
     // Four Opus calls of 1000 cache-read: 4·100·5. The compaction, (1250 + 500)·5, is not in it.
     assert.equal(issue.totals.units, 2000);

@@ -107,7 +107,7 @@ own review skill reads it on a Claude model.
 | `claude-agent/opus#high` | `pd:resume`, `pd-conflict-analyst` | whether what the plan decided still holds on upstream's code — the semantic conflict merges cleanly: the build is green, and the code no longer does what the plan intended. A conflict in code is not resolved here but by `pd-implementer` under the task that owns the file |
 | `claude-agent/opus#high` | `pd:slice`, `pd-slicer` | the cut into pull requests. `pdkit slice verify` accepts each slice; which change belongs with which is the model's |
 | `claude-agent/opus#high` | `pd:audit` | it dispatches `pd-auditor` and `pd-upstream-review`, and reports; the verdicts are the agents', and every fix is `/pd:exec`'s |
-| `claude-agent/opus#medium` | `pd:knowledge` | every later issue reads the knowledge base, and nobody re-derives what it states as settled |
+| `claude-agent/opus#medium` | `pd:knowledge`, `pd:retro` | every later issue reads the knowledge base, and nobody re-derives what it states as settled; a retro judges what one issue's record taught, and what it proposes becomes a rule every later run lives under |
 | `claude-agent/sonnet#high` | `pd:exec`, `pd-implementer`, `pd:quickfix` | the code, and every fix of it. Receipts accept a task, upstream's review and the auditor the branch, and preflight the push |
 | `claude-agent/sonnet#high` | `pd-scout` | the map of the code a plan is built on. Findings, not a verdict |
 | `claude-agent/sonnet#medium` | `pd:pr` | the pull request's title and body, the push and the pull request, after upstream's review, a green preflight and your confirmation. It changes no code |
@@ -268,15 +268,15 @@ own.
 
 The `models` line of `pdkit doctor` asks the running Open Code about the
 directory it runs in: the config documents it read, the agents as registered,
-and the models it can use there. The line counts the thirty-two — eleven
-agents, twenty-one commands with a model — by where each model came from, says
+and the models it can use there. The line counts the thirty-three — eleven
+agents, twenty-two commands with a model — by where each model came from, says
 how many are missing from the catalog, and names every key it dropped or that
 does nothing; a table under it has a row each. For the map above, with a variant
 DeepSeek does not have:
 
 ```
 optional:
-  ! models                 32 agents and commands: 28 by their frontmatter, 4 by options.models in ~/.config/opencode/opencode.json; 2 not in Open Code's catalog for ~/podman-desktop, as the table says — an agent on such a model fails when it is called, a command refuses to run; pd:package-map, pd:upstream-rules, pd:worktree-kit set no model and run on the session's
+  ! models                 33 agents and commands: 29 by their frontmatter, 4 by options.models in ~/.config/opencode/opencode.json; 2 not in Open Code's catalog for ~/podman-desktop, as the table says — an agent on such a model fails when it is called, a command refuses to run; pd:package-map, pd:upstream-rules, pd:worktree-kit set no model and run on the session's
       pd-archaeologist        openai/gpt-6.1-sol#high         frontmatter     in the catalog
       pd-auditor              openai/gpt-6.1-sol#high         frontmatter     in the catalog
       …

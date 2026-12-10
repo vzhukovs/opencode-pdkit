@@ -23,6 +23,9 @@ and their links go into the repository they were released from.
   `pd:diagnose` and a `pd-diagnostician` entry as well: a command refuses to
   start on a model Open Code cannot use, and an agent fails when it is called.
   Issues in progress need nothing (below).
+- **And the retro.** `/pd:retro` defaults to `claude-agent/opus#medium`, as
+  `/pd:knowledge` does; a map without Anthropic needs a `pd:retro` entry. It
+  writes nothing an issue in progress reads, and moves no state.
 
 ### Added
 
@@ -75,8 +78,70 @@ and their links go into the repository they were released from.
   added lines is the diagnosis's instrumentation, and never correct in a
   branch. A check of its own rather than a row of `debug-leftovers`, which
   warns by design. Preflight now runs twenty-seven checks.
+- **`/pd:retro <n>`: a look back over one issue's record, in any state.**
+  After the retro skill of mattpocock/skills, on `claude-agent/opus#medium`.
+  It reads the facts, then the artefacts behind the strongest signals — an
+  amendment's reason, a stop report, a maintainer's comment, a file a session
+  improvised — and proposes changes to the plugin, never to podman-desktop's
+  code, each classified: a deterministic check for a mechanical mistake (built
+  rather than written as a rule); a rule for `pd-plan-critic` or `pd-auditor`,
+  or a `knowledge/` entry under its file's bar, for a judgment call, and a rule
+  upstream ought to have as a draft for you to take there; a skill or agent
+  text change; a home for a file a session improvised; tool economy;
+  information access. Most severe first, each with its evidence and the file
+  it changes. You decide them in one round; an accepted draft is a commit to
+  the plugin's own repository, never an edit of the installed copy. It is not
+  a transition.
+  - Why: the look back ran only in `/pd:close`, only for an issue that merged,
+    only for `knowledge/`, and only from `pdkit close`'s facts — so an issue
+    that was reworked, reset, abandoned or amended again and again, the one
+    with the most to teach, was never looked at. The strongest sign of a
+    missing step lay on disk and nobody read it: files sessions made beside
+    the plugin's own because nothing had a home for them — reproduction notes,
+    a baseline and its measurements across the issues of one refactoring
+    series, a list of frozen interfaces, a file of earlier lessons, a script
+    of planning values, notes on an e2e environment, reply drafts. Reading one
+    of them by hand is how the diagnosis phase came about. And the recent
+    changes each promised effects to measure on the next pull requests, with
+    nothing to measure them.
+- **`pdkit retro facts --issue <n> [--json]`**: the record, facts only, no
+  verdict, and read-only. What went back (reworks, re-cuts, escalations,
+  resets, an abandonment); each amendment with what its `Raised by:` line
+  names and the phase it was proposed in; plan review rounds with their items
+  and decisions; stop reports, failed captures, unblocks; red lines, and the
+  live tasks owning code that kept none; our reviews of the branch and of each
+  pull request per round, the maintainers' posted runs of upstream's skill,
+  and what you decided in each review round; deferrals; the gate's refusals by
+  rule; the diagnosis and the amendments after it; the cost of each phase
+  with its average and peak context; the files at the top of the issue's
+  directory that no module of the plugin writes; the body's size against the
+  `pr-body-size` budgets, what its UI section showed, and the auditor's
+  findings with the decision under each. What the record cannot show is said:
+  session transcripts are not read in this version.
+- **`pdkit retro record --issue <n> --values <f>`** keeps what the retro
+  proposed and you decided as `retro.md`, rendered from `templates/retro.md`,
+  an earlier one kept as `retro.r<k>.md`, and journals `retro-recorded`. It
+  refuses a candidate without a class, evidence, a file and a change, or your
+  decision, an accepted one without its draft, and a draft that names a local
+  path or an issue or pull request by number.
+- **The names the plugin writes in an issue directory have one list**,
+  `lib/issue-files.js`, each with its writer, held to the writers by a test in
+  both directions; the state record and the slice graph are answered by their
+  owners, which alone may name them.
 
 ### Changed
+
+- **`/pd:close` proposes no lessons; it suggests `/pd:retro` before
+  `--finish`.** It keeps its facts, the rollup check and `--finish`; the
+  harvest is the retro's, from the whole record — one place for lessons, not
+  two. `pdkit close` adds one line under its facts saying so, except on the
+  way to `--finish`.
+- **`/pd:reset` offers `/pd:retro` before `--confirm`**: the archive is read by
+  nothing, and a cycle that went wrong is the one with the most to teach.
+- **`pdkit next` on a terminal state** — merged, resolved, abandoned — adds a
+  line under the one it always printed, naming `/pd:retro <n>` as optional.
+- **`pdkit cost --json` gives each phase its average and peak context.** The
+  printed report is unchanged.
 
 - **`/pd:plan` reads `diagnosis.md` as fact.** The confirmed cause is what the
   fix addresses, the first task's tests start from the minimized scenario, and

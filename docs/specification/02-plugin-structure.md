@@ -18,7 +18,7 @@ opencode-pdkit/                      # repository root = plugin root = the npm p
 ├── bin/pdkit                        # +x, #!/usr/bin/env node
 ├── bin/pdkit.cmd                    # bin/pdkit for PowerShell and cmd.exe, which run no shebang
 ├── lib/                             # ESM, zero-dependency, stdlib only
-├── skills/                          # 21 orchestrating + 3 phrase-triggered
+├── skills/                          # 22 orchestrating + 3 phrase-triggered
 ├── agents/                          # 11, prefixed pd- (agent names are not namespaced)
 ├── templates/                       # the shape of every artefact
 ├── knowledge/                       # the constitution, shipped with the plugin
@@ -80,6 +80,9 @@ a handful of modules that reach nothing beyond one another — the `LEAVES` of
 | `self-review.js` | what upstream's review skill said of our own work: of each pull request, tied to the commit, the title and the body it read, and of the whole branch before the cut, with no body yet. What is open is derived — every `issue:`, and a Rejected verdict with none listed; a nit or a question stays in the record. Each nit keeps whether its line is one the change wrote, read from git when the review is recorded, and one under a rule on such a line is a nit a round of fixes takes with the open findings. How many commits in a row were reviewed without a clean review is derived from the journal (a round starts at `self-review target`; the branch counts its own), and past `review.self_review_rounds` a new round waits for a person's `self-review continue`; owns `self-review.json` |
 | `next-context.js` | the facts from outside the state record that change what `pdkit next` names: a plan revision's, an open review of the whole branch, a maintainer's posted run of the skill that requested changes on the head |
 | `knowledge.js` | revision of `knowledge/`: dead links, drift from the package map, entry shape |
+| `issue-files.js` | the one list of what the plugin writes at the top of an issue directory, each name with its writer — a module, or the skill whose session writes it; where the owner already answers for its name, the row asks the owner. Lists what a directory holds that no row writes. `test/issue-files.test.js` holds it to the writers |
+| `retro.js` | the facts of one issue's record for a look back over it, in any state: what went back, what raised each amendment and in which phase, the review rounds and the decisions on them, the refusals, the cost of each phase with its context, the files no module writes, and what the record cannot show; each read through its owner; no verdict |
+| `retro-record.js` | the retro on record: `retro.md`, rendered from what `/pd:retro` proposed and the person decided, an earlier one kept as `retro.r<k>.md`; refuses a candidate without its class, evidence, change or decision, and a draft naming a local path or an issue by number; owns `retro.md` |
 | `drift.js` | composition: a slice's branch point, upstream commits after it, overlap with lines the plan cites |
 | `gh.js` | `gh` wrappers (REST + GraphQL), read-only by default |
 | `git.js` | the one way git is run: `options.exec` for tests, one function per result shape the callers rely on |
@@ -214,7 +217,8 @@ $PDKIT_HOME/                     # default: ~/.pdkit/podman-desktop
 │   ├── slices.json / .md        # the PR graph; .md is rendered from .json
 │   ├── verify/S1.md …           # raw slice-verification output, receipt format
 │   ├── prs.json, prs/2871.md    # open pull requests; .md is rendered
-│   └── amendments/A1.md         # plan amendments arising from review
+│   ├── amendments/A1.md         # plan amendments arising from review
+│   └── retro.md                 # what /pd:retro proposed and the person decided; earlier ones in retro.r<k>.md
 ├── archive/12345/2026-08-20-1114/   # what `pdkit reset` moved out of the way
 ├── checkpoints/12345/C1/        # the start of a phase that changes things: issue/ (a copy of
 │                                #   issues/<n>/) and meta.json (branches, trees); `pdkit checkpoint`
@@ -226,6 +230,11 @@ $PDKIT_HOME/                     # default: ~/.pdkit/podman-desktop
 ├── review-skill/b26268a08876/   # upstream's review skill as upstream/main had it, one directory per tree
 └── reviews/2903.md              # reviews of other people's PRs, tied to no issue
 ```
+
+The tree shows the main artefacts. The whole list of what the plugin writes at
+the top of an issue directory, each name with its writer, is `WRITTEN` in
+`lib/issue-files.js`; what a session made there besides is what
+`pdkit retro facts` lists as written by no module of the plugin.
 
 `archive/` sits beside `issues/` rather than inside it, and the reason is
 mechanical rather than tidiness: two commands find an issue by reading the names

@@ -59,6 +59,7 @@ the previous and next section, and, where they exist, to the matching part of
 | [`/pd:pr-sync`](04-contracts/pr-sync.md) | feedback from review |
 | [`/pd:resume`](04-contracts/resume.md) | coming back after a break |
 | [`/pd:close`](04-contracts/close.md) | the end of the cycle |
+| [`/pd:retro`](04-contracts/retro.md) | a look back over one issue's record, for the plugin |
 | [`/pd:reset`](04-contracts/reset.md) | starting one issue over |
 | [`/pd:review-pr`](04-contracts/review-pr.md) | reviewing somebody else's pull request |
 | [`/pd:knowledge`](04-contracts/knowledge.md) | revising what everything else leans on |
@@ -95,6 +96,7 @@ last: they say where the rest is weaker than it sounds.
 | why publishing goes slice by slice, and why preflight runs twice | [`/pd:pr`](04-contracts/pr.md) |
 | how a red CI is told apart: ours, inconclusive, flake | [`/pd:pr-status`](04-contracts/pr-status.md) |
 | what `pdkit reset` keeps and what it removes | [`/pd:reset`](04-contracts/reset.md) |
+| how an issue's record is read back for what the plugin could do better | [`/pd:retro`](04-contracts/retro.md) |
 | which model an agent runs on, and why there is no `routing:` block | [5 · Agents and model routing](05-agents.md) |
 | why `git push` is denied, and what lets it through | [6 · Hooks](06-hooks.md), [6 · Two kinds of token](06-hooks.md#two-kinds-of-token) |
 | why a task cannot be completed without a receipt | [6 · Receipts, and why the ceiling holds](06-hooks.md#receipts-and-why-the-ceiling-holds) |

@@ -65,6 +65,9 @@ gates nothing at all: that is the `plugin` line of `doctor`.
                                                        [you confirm the push]
 /pd:pr-sync <pr>     → review threads, when they arrive: a decision per item
                        [you decide each item, then the push and the replies]
+/pd:retro <n>        → a look back over the record, any state, before the close
+                       or a reset: changes to the plugin, with their evidence
+                                                       [you decide each one]
 /pd:close <n>        → once every pull request merged
 ```
 
@@ -72,7 +75,8 @@ These decisions are yours and are never inferred: what the issue asks for and
 its route; the order a bug's hypotheses are tested in, and a waiver of its
 diagnosis; how it is built, the critic's findings and the plan; what the
 auditor found; the slice graph; each push; each item of a review round, and the
-replies. Everything between them is the plugin's.
+replies; each change a retro proposes to the plugin. Everything between them is
+the plugin's.
 
 **Code changes in one place.** `/pd:exec` writes the code and fixes what
 upstream's review and the plan's auditor find in it — `/pd:quickfix` on its route, `/pd:pr-sync` once a
@@ -172,7 +176,8 @@ the reporter still has to confirm.
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
 | `/pd:pr-sync <pr>` | a reviewer answered, or a maintainer's run of upstream's review requested changes | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered | `opus#high` |
 | `/pd:resume <n>` | back after a break | — | drift, rebase; each conflict by whether the plan still holds: resolved, made again by its task, or stopped for an amendment | `opus#high` |
-| `/pd:close <n>` | every PR of the issue merged | all of them merged | knowledge harvest, worktree cleanup → `merged` | `flash#low` |
+| `/pd:close <n>` | every PR of the issue merged | all of them merged | the facts, `/pd:retro` suggested, worktree cleanup → `merged` | `flash#low` |
+| `/pd:retro <n>` | an issue went sideways, finished, or is about to be reset | any state with a record | `pdkit retro facts`; the artefacts behind the strongest signals; candidate changes to the plugin, each classified and with its evidence, **you decide** in one round; `retro.md`. No state moves; nothing in podman-desktop changes | `opus#medium` |
 | `/pd:quickfix <n>` | you chose that route at triage | `triaged`, route `quickfix` | the fix, without a plan, and upstream's review of it until nothing blocks → `quickfix` | `sonnet#high` |
 | `/pd:review-pr <pr>` | reviewing someone else's PR | — | upstream's review skill on it, in the comment format, with its verdict. Outside the lifecycle | `opus#high` |
 | `/pd:reset <n>` | the cycle went wrong early | — | forgets one issue → `new`. Touches no other, and nothing upstream | `flash#low` |
@@ -320,6 +325,8 @@ pdkit pr render <k>                        # prs/<k>.md, every decision kept und
 
 ```bash
 pdkit close <n>                            # the facts; changes nothing
+pdkit retro facts --issue <n>              # the record, for a look back: any state; writes nothing
+pdkit retro record --issue <n> --values <f>  # what the retro proposed and you decided, as retro.md
 pdkit close <n> --finish                   # → merged, and cleans up worktrees
 pdkit worktree remove --issue <n>
 ```

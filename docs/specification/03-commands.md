@@ -32,7 +32,8 @@ as a command a person types, and the model is never offered it.
 | `/pd:resume <issue>` | issue | drift analysis, rebase, conflicts classified by what the plan decided, a change in code made again by its task, amendment | — | opus#high + opus conflict analyst, sonnet implementers, sol auditor when the rebase touched what the plan stands on | human: an amendment, the auditor's findings |
 | `/pd:review-pr <pr#>` | PR | `reviews/<pr>.md`: upstream's review skill on it, in the comment format | — | opus#high + opus upstream review | — |
 | `/pd:quickfix <issue>` | issue | fix, and upstream's review of it until nothing blocks | `quickfix` | sonnet#high + opus upstream review | — |
-| `/pd:close <issue>` | issue | knowledge harvest, worktree cleanup | `merged` | flash#low | — |
+| `/pd:close <issue>` | issue | the facts at the close, the rollup, worktree cleanup; the look back is `/pd:retro`'s, suggested before the finish | `merged` | flash#low | — |
+| `/pd:retro <issue>` | an issue with a record, in any state | the facts of its record (`pdkit retro facts`); candidate changes to the plugin, each classified, with its evidence and the change; `retro.md` with what the person decided and the accepted drafts, for the plugin's own repository. Nothing in podman-desktop | — | opus#medium | human: each candidate, in one round |
 | `/pd:reset <issue>` | issue | what would go and what would stay; with `--confirm`, one issue forgotten | record removed, so `new` | flash#low | human: `--confirm` |
 | `/pd:knowledge` | — | revision of `knowledge/` | — | opus#medium | — |
 

@@ -6,8 +6,10 @@
 amendment ended up — its status read from the amendment file, which is what
 `amendment approve` rewrites, and who decided it read from the journal, which is
 the half the file does not keep — which drift and regression events the journal
-recorded, which checks went red on the way. Which of that is knowledge worth adding to `knowledge/` is
-the human's call; `close` writes nothing there itself.
+recorded, which checks went red on the way. It proposes no lessons. What the
+issue taught the plugin is [`/pd:retro`](retro.md)'s, which reads the whole
+record; `close` suggests it before `--finish`, while the record is whole. One
+place for lessons, not two.
 
 Two mechanical steps: cleaning up the issue's working trees (`worktree remove`,
 refusing on an unmerged branch), and **the transition to `merged` only on the
@@ -23,4 +25,4 @@ not the gate but the journal: `pdkit defer list` still answers after the issue i
 
 ---
 
-← [`/pd:resume`](resume.md) · [Contents](../README.md) · [`/pd:reset`](reset.md) →
+← [`/pd:resume`](resume.md) · [Contents](../README.md) · [`/pd:retro`](retro.md) →

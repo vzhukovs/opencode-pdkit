@@ -30,8 +30,10 @@ automated away:
 8. Plan amendments — each one's review in `/pd:plan` when it adds or replaces
    tasks, decided the way the plan's findings are, and its approval, by
    command. Approving one without that review is yours to say, with the reason.
-9. Anything added to `knowledge/`, whether proposed by `/pd:close` after one issue
-   or by `/pd:knowledge` over the whole base.
+9. Any change to the plugin a record suggests — a check, a rule, a skill's text,
+   an entry in `knowledge/` — each candidate `/pd:retro` proposes from one
+   issue's record, decided in one round; and what `/pd:knowledge` proposes over
+   the whole base.
 
 Three more are decisions the plugin refuses to make rather than waits on: publishing
 a review of someone else's pull request, commenting in the upstream tracker, and

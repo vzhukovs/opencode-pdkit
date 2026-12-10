@@ -38,7 +38,10 @@ of them surprises people:
   to a reviewer is not undone by us starting again locally.
 
 Artefacts are archived rather than deleted — `$PDKIT_HOME/archive/<issue>/<time>/`,
-which nothing reads and one `mv` restores. `--purge` deletes instead.
+which nothing reads and one `mv` restores. `--purge` deletes instead. Because
+nothing reads the archive, `/pd:reset` offers `/pd:retro <issue>` first: a
+cycle that went wrong is the one with the most to teach the plugin, and its
+record is whole only until it moves.
 
 Worktrees are not removed unless you ask:
 
@@ -67,6 +70,7 @@ What you type, session by session — `/clear` starts the next one:
 
 ```
 pdkit reset 12345                   what would go; writes nothing
+/pd:retro 12345                     optional: the look back, while the record is whole
 pdkit reset 12345 --confirm
 
 /clear
@@ -76,6 +80,7 @@ pdkit reset 12345 --confirm
 | Step | Session | Default model | Subagents |
 |---|---|---|---|
 | `pdkit reset 12345`, then `--confirm` | **terminal**, or **new** · main checkout running `/pd:reset 12345` on `flash#low` | — | — |
+| `/pd:retro 12345`, before `--confirm` | **new** · main checkout | `opus#medium` | — |
 | `/pd:triage 12345` | **new** · main checkout | `sol#high` | `pd-scout` · `sonnet#high` |
 
 Not from inside the issue's tree when `--worktrees` is passed: the tree is what

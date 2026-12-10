@@ -1,6 +1,6 @@
 ---
 name: close
-description: "Close out a merged issue: harvest what was learned, clean up worktrees."
+description: "Close out a merged issue: check every pull request landed, then clean up worktrees. What it taught is /pd:retro's, before the finish."
 argument-hint: "<issue-number>"
 disable-model-invocation: true
 model: deepseek/deepseek-flash#low
@@ -31,42 +31,13 @@ model: deepseek/deepseek-flash#low
 
    `pdkit close --finish` refuses while anything is open, and it is right to.
 
-3. **Harvest.** Read the facts and decide what belongs in `${CLAUDE_PLUGIN_ROOT}/knowledge/`:
-
-   - a trap that cost time and would cost it again (the `RunOptions` class of
-     thing);
-   - a review expectation nobody had written down;
-   - a package boundary that turned out to be different from what the plan
-     assumed.
-
-   Not a narrative of the work, and not "we learned to test more carefully". If
-   a finding would not change what a future run does, it is not knowledge, it is
-   a diary entry.
-
-   **Where our review and the maintainers' disagreed** is the richest source
-   there is. Upstream's review skill read each pull request here before it was
-   published (`pdkit self-review show --issue <n> [--slice <i>]`), and a
-   maintainer ran the same skill on it after (`pdkit pr show <k>`: its latest
-   run is under `review.agent`; `pdkit journal --issue <n> --event
-   agent-review` lists every one, and `prs/<k>.md` what each said). A blocker
-   a maintainer's run raised that ours did not see is either a rule the plan
-   or the implementer did not hold, or a gap in what our run read: say which,
-   and propose the lesson — for `pitfalls.md` or `review-expectations.md`,
-   never as a rule of upstream's. A rule upstream ought to have is a draft for
-   the person to take upstream, not an entry here.
-
-   Propose the additions and let the user approve them. `${CLAUDE_PLUGIN_ROOT}/knowledge/` ships with
-   the plugin and is read by every later issue; growing it quietly is how it
-   stops being read.
-
-   An approved entry is a commit to the plugin's own repository, not an edit
-   under `${CLAUDE_PLUGIN_ROOT}`: that directory is the installed copy, the
-   next update replaces it, and an edit made there is lost with it.
-
-   This is the per-issue half, done while the details are still live. The pass
-   over the whole base — entries that have gone stale, paths that moved, a
-   layer chain that drifted — is `/pd:knowledge`, and it is periodic rather than
-   part of finishing anything.
+3. **The look back is `/pd:retro <n>`, before step 4.** What the issue taught
+   the plugin — a check, a rule, a step a session had to improvise, an entry
+   for `${CLAUDE_PLUGIN_ROOT}/knowledge/` — is proposed there, from the whole
+   record and the cost of each phase, and decided by the person in one round.
+   Suggest it now, while the record is whole: it moves no state, and step 4
+   waits for it if the person takes it. Do not propose lessons here — one
+   place for them, not two.
 
 4. **`pdkit close <issue> --finish`** — moves the issue to `merged` and removes
    its worktrees. Removal refuses on a tree holding an unmerged branch, because
@@ -123,6 +94,6 @@ when the pull request merges.
 
 Nothing, for this issue: `merged` is terminal, and so is `resolved`. The next
 issue starts with `/pd:triage` **in a new session**. Nothing of this one needs to
-be in it — what it taught that is worth keeping went into `${CLAUDE_PLUGIN_ROOT}/knowledge/`, which
-every later issue reads, and the rest would only be re-read on every turn of
-work it has no bearing on.
+be in it — what it taught that is worth keeping went, through `/pd:retro`, to
+the plugin's own repository, which every later issue reads from, and the rest
+would only be re-read on every turn of work it has no bearing on.

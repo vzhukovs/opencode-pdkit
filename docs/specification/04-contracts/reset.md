@@ -29,6 +29,10 @@ pull request is forgotten, not closed. That last one is the item worth reading
 twice, and the design self-heals around it — dedup is the first step of triage,
 so the next cycle rediscovers from GitHub what this one forgot.
 
+The archive is read by nothing, so `/pd:reset` offers [`/pd:retro`](retro.md)
+before `--confirm`: a cycle that went wrong is the one with the most to teach,
+and its record is whole only until it moves.
+
 Working trees are a fifth case and sit outside `$PDKIT_HOME`. A branch carrying
 unpushed commits is *work*, not a record of work, so removal is `--worktrees`
 rather than the default, and still goes through the check that refuses a tree
@@ -50,4 +54,4 @@ one.
 
 - [§16 — Starting one issue over](../../workflows/16-starting-over.md)
 
-← [`/pd:close`](close.md) · [Contents](../README.md) · [`/pd:review-pr`](review-pr.md) →
+← [`/pd:retro`](retro.md) · [Contents](../README.md) · [`/pd:review-pr`](review-pr.md) →

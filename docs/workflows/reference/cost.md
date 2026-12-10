@@ -33,7 +33,9 @@ session's and its subagents' apart — the four token counters, cost units,
 average and peak context, sessions, compactions, the Opus share, agent runs, a
 split by phase at the state transitions, the tokens and units of each model,
 and the cost per task, slice, requirement, changed line, merged pull request and
-agent run. A denominator that is not known says so and why.
+agent run. A denominator that is not known says so and why. With `--json`, each
+phase carries its own average and peak context too, which `pdkit retro facts`
+prints: the issue's average hides which phase ran long.
 
 A bug's diagnosis has no state of its own, and is a phase all the same,
 `diagnose`: from `diagnosis-started`, which `pdkit diagnosis start` journals,

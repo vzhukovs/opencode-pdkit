@@ -118,8 +118,8 @@ Code's global config, `options.models`, keyed by agent or by command
 (`pd:plan`). For an agent, Open Code's own `agents.<id>.model` wins over both;
 for a command, the map does. A value that is not `provider/model#variant`, or a
 key that names nothing in the plugin, is dropped with a line in the log, and
-the default stays. `pdkit doctor` lists all thirty-two — eleven agents,
-twenty-one commands with a model — with the model each runs on, where it came
+the default stays. `pdkit doctor` lists all thirty-three — eleven agents,
+twenty-two commands with a model — with the model each runs on, where it came
 from, and whether this Open Code can use it. How to write the map is in
 [`configuration/05-models.md`](../configuration/05-models.md).
 

@@ -179,8 +179,8 @@ describe('close --json: amendments', () => {
 });
 
 describe('close: the human output', () => {
-  // The harvest is the reason `close` exists, and until now the half of it that
-  // said what happened to the plan was reachable only through --json.
+  // What happened to the plan is half of what `close` reports, and until now
+  // it was reachable only through --json.
   test('says what happened to the plan', async () => {
     await propose();
     await pdkit('amendment', 'approve', 'A1', '--issue', String(ISSUE), '--by', 'a maintainer');
@@ -190,6 +190,14 @@ describe('close: the human output', () => {
 
   test('stays quiet about amendments an issue never had', async () => {
     assert.doesNotMatch(await pdkit('close', String(ISSUE)), /amendment/);
+  });
+
+  // The look back moved to /pd:retro, and is best taken before --finish takes
+  // the trees: said after the facts, as one line more, and not once --finish
+  // is asked for.
+  test('names /pd:retro before --finish, and not on the way to it', async () => {
+    assert.match(await pdkit('close', String(ISSUE)), /^ {2}before --finish: \/pd:retro 18835 looks back over this record while it is whole\n$/m);
+    assert.doesNotMatch((await refused('close', String(ISSUE), '--finish')).stdout, /\/pd:retro/);
   });
 });
 

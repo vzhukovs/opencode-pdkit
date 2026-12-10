@@ -179,6 +179,7 @@ restart, not a limit.
 | `/pd:pr-sync` | new · issue tree, one per review round | `opus#high` | `pd-implementer` · `sonnet#high` for every fix; `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` · `opus#high` before every push, and on the first round of an adopted issue | 60 |
 | `/pd:resume` | new · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high`; `pd-implementer` · `sonnet#high` for a change a conflict in code left on upstream's side, and for what is red after the rebase; `pd-auditor` · `sol#high` when the rebase touched what the plan stands on | — |
 | `/pd:close` | new · issue tree; it leaves the tree before removing it | `flash#low` | — | — |
+| `/pd:retro` | new · main checkout, so the cost of each phase is measured; any state, before `close --finish` or `reset --confirm` | `opus#medium` | — | — |
 | `/pd:reset` | new · main checkout | `flash#low` | — | — |
 | `/pd:review-pr` | new · main checkout, one per pull request | `opus#high` | `pd-upstream-review` · `opus#high` | — |
 | `/pd:knowledge` | new · anywhere in the fork | `opus#medium` | — | — |
@@ -199,7 +200,8 @@ decided, or in a terminal afterwards — the artefact waits on disk either way:
 | slice graph approval | the `/pd:slice` session, or a terminal: `pdkit state --to slices-approved` |
 | push confirmation | the `/pd:pr` or `/pd:pr-sync` session, in the turn that shows the push |
 | plan amendments from review | the `/pd:pr-sync` session that raised them |
-| additions to `knowledge/` | the `/pd:close` or `/pd:knowledge` session that proposed them |
+| changes to the plugin an issue's record suggests | the `/pd:retro` session, in its one round; kept by `pdkit retro record` |
+| additions to `knowledge/` over the whole base | the `/pd:knowledge` session that proposed them |
 
 ---
 

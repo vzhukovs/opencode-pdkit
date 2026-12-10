@@ -277,7 +277,7 @@ describe('on a supported Open Code', () => {
     await plugin.setup(ctx);
 
     const skills = (await readdir(join(ROOT, 'skills'), { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-    assert.equal(skills.length, 24);
+    assert.equal(skills.length, 25);
     assert.deepEqual(
       edits(callbacks('command.transform')).map(({ method, args }) => `${String(method)} ${args[0].name}`),
       skills.map((name) => `add pd:${name}`),

@@ -2126,14 +2126,14 @@ describe('the models the agents and commands run on', () => {
 
     assert.equal(result.status, 'ok');
     assert.equal(result.level, 'optional');
-    assert.equal(result.detail, `32 agents and commands: 32 by their frontmatter; every model is in Open Code's catalog for ${DIR}; ${SESSION_ONLY}`);
+    assert.equal(result.detail, `33 agents and commands: 33 by their frontmatter; every model is in Open Code's catalog for ${DIR}; ${SESSION_ONLY}`);
     assert.deepEqual(asked, ['/api/config', '/api/agent', '/api/model']);
     assert.deepEqual(
       result.table.map((entry) => entry.id),
       [...agents.map((agent) => agent.id), ...skills.filter((skill) => skill.model !== null).map((skill) => `pd:${skill.name}`)],
     );
     assert.equal(result.table.filter((entry) => entry.id.startsWith('pd-')).length, 11);
-    assert.equal(result.table.filter((entry) => entry.id.startsWith('pd:')).length, 21);
+    assert.equal(result.table.filter((entry) => entry.id.startsWith('pd:')).length, 22);
     for (const entry of result.table) assert.deepEqual([entry.source, entry.catalog], ['frontmatter', 'in the catalog'], entry.id);
     // What the registrars give each, the doctor names.
     const commands = registrar.commandModels(skills, {}).models;
@@ -2145,7 +2145,7 @@ describe('the models the agents and commands run on', () => {
     const { result } = await run(answers({ listed: catalog(MOCK) }));
 
     assert.equal(result.status, 'warn');
-    assert.match(result.detail, /; 32 not in Open Code's catalog for \/fork, as the table says — an agent on such a model fails when it is called, a command refuses to run;/);
+    assert.match(result.detail, /; 33 not in Open Code's catalog for \/fork, as the table says — an agent on such a model fails when it is called, a command refuses to run;/);
     assert.equal(row(result, 'pd-implementer').catalog, 'there is no model claude-agent/sonnet for this directory');
     assert.equal(row(result, 'pd:plan').catalog, 'there is no model openai/gpt-6-astra for this directory');
     assert.equal(row(result, 'pd:doctor').catalog, 'there is no model deepseek/deepseek-flash for this directory');
@@ -2158,7 +2158,7 @@ describe('the models the agents and commands run on', () => {
     assert.equal(result.status, 'warn');
     assert.deepEqual(row(result, 'pd-scout'), { id: 'pd-scout', model: 'mock/alpha#ultra', source: 'options.models', catalog: 'mock/alpha has no variant ultra, only low, high' });
     assert.deepEqual(row(result, 'pd:plan'), { id: 'pd:plan', model: 'mock/beta#max', source: 'options.models', catalog: 'mock/beta has no variant max, only low, high' });
-    assert.match(result.detail, new RegExp(`^32 agents and commands: 30 by their frontmatter, 2 by options\\.models in ${GLOBAL}; 2 not in Open Code's catalog for /fork, as the table says — `));
+    assert.match(result.detail, new RegExp(`^33 agents and commands: 31 by their frontmatter, 2 by options\\.models in ${GLOBAL}; 2 not in Open Code's catalog for /fork, as the table says — `));
   });
 
   test('agents.<id>.model of Open Code wins for an agent: the row says so, and a map entry it beats is named', async () => {
@@ -2168,7 +2168,7 @@ describe('the models the agents and commands run on', () => {
     const alone = (await run(answers({ project: { agents: config }, ran: registered({}, over) }))).result;
     assert.equal(alone.status, 'ok');
     assert.deepEqual(row(alone, 'pd-upstream-review'), { id: 'pd-upstream-review', model: 'mock/beta#low', source: 'agents.<id>.model', catalog: 'in the catalog' });
-    assert.match(alone.detail, new RegExp(`^32 agents and commands: 31 by their frontmatter, 1 by agents\\.<id>\\.model in ${PROJECT};`));
+    assert.match(alone.detail, new RegExp(`^33 agents and commands: 32 by their frontmatter, 1 by agents\\.<id>\\.model in ${PROJECT};`));
 
     const models = { 'pd-upstream-review': 'mock/alpha#high' };
     const beaten = (await run(answers({ models, config, ran: registered(models, over) }))).result;
@@ -2213,7 +2213,7 @@ describe('the models the agents and commands run on', () => {
 
     assert.equal(result.status, 'warn');
     assert.deepEqual(row(result, 'pd-scout'), { id: 'pd-scout', model: 'mock/beta', source: 'unknown', catalog: 'in the catalog' });
-    assert.match(result.detail, /^32 agents and commands: 31 by their frontmatter, 1 by something after the plugin;/);
+    assert.match(result.detail, /^33 agents and commands: 32 by their frontmatter, 1 by something after the plugin;/);
     assert.match(
       result.detail,
       /; Open Code runs pd-scout on mock\/beta, not claude-agent\/sonnet#high from agents\/pd-scout\.md, and no config document sets agents\.pd-scout\.model — an agent file pd-scout\.md in an Open Code config directory, or another plugin, changed it$/,
@@ -2232,7 +2232,7 @@ describe('the models the agents and commands run on', () => {
     const { result } = await run(answers({ models: { 'pd:package-map': 'mock/alpha' } }));
 
     assert.equal(result.status, 'ok');
-    assert.equal(result.table.length, 33);
+    assert.equal(result.table.length, 34);
     assert.deepEqual(row(result, 'pd:package-map'), { id: 'pd:package-map', model: 'mock/alpha', source: 'options.models', catalog: 'in the catalog' });
     assert.match(result.detail, /; pd:upstream-rules, pd:worktree-kit set no model and run on the session's$/);
   });
@@ -2243,7 +2243,7 @@ describe('the models the agents and commands run on', () => {
 
     assert.equal(result.status, 'warn');
     assert.deepEqual(row(result, 'pd-scout'), { id: 'pd-scout', model: 'mock/beta#high', source: 'options.models', catalog: 'in the catalog' });
-    assert.match(result.detail, new RegExp(`^32 agents and commands: 31 by their frontmatter, 1 by options\\.models in ${PROJECT};`));
+    assert.match(result.detail, new RegExp(`^33 agents and commands: 32 by their frontmatter, 1 by options\\.models in ${PROJECT};`));
     assert.match(result.detail, new RegExp(`; the options of /src/opencode-pdkit in ${GLOBAL} are not read: ${PROJECT} names the same target later, and Open Code loads it with the options there$`));
   });
 
@@ -2287,7 +2287,7 @@ describe('the models the agents and commands run on', () => {
     const at = lines.findIndex((line) => line.startsWith('  ! models'));
     const rows = lines.slice(at + 1, at + 1 + result.table.length);
 
-    assert.equal(rows.length, 32);
+    assert.equal(rows.length, 33);
     for (const line of rows) assert.match(line, /^ {6}pd[-:]\S+ +\S+ +\S+ +\S/);
     assert.match(rows[0], /^ {6}pd-archaeologist +openai\/gpt-6\.1-sol#high +frontmatter +in the catalog$/);
     // Each column starts at one place in every row.
@@ -2703,11 +2703,11 @@ describe('the commands and skills under the plugin’s names', () => {
       id: 'commands',
       level: 'optional',
       status: 'ok',
-      detail: '24 commands and 3 skills of opencode-pdkit are registered for /fork, each as the plugin made it',
+      detail: '25 commands and 3 skills of opencode-pdkit are registered for /fork, each as the plugin made it',
     });
     assert.deepEqual(asked, ['/api/command', '/api/skill']);
     // What it compared with is what the registrar adds: the same function builds both.
-    assert.equal(skills.length, 24);
+    assert.equal(skills.length, 25);
     assert.deepEqual(
       skills.filter((skill) => !skill.personOnly).map((skill) => skill.name),
       ['package-map', 'upstream-rules', 'worktree-kit'],
@@ -2720,7 +2720,7 @@ describe('the commands and skills under the plugin’s names', () => {
 
     assert.equal(result.status, 'warn');
     assert.equal(result.level, 'optional');
-    assert.ok(result.detail.startsWith('24 commands and 3 skills of opencode-pdkit: '), result.detail);
+    assert.ok(result.detail.startsWith('25 commands and 3 skills of opencode-pdkit: '), result.detail);
     for (const line of [
       '/pd:close is not the plugin\'s: Open Code shows it with no description',
       '/pd:sync is not the plugin\'s: Open Code shows it as "the project\'s sync"',
@@ -2764,7 +2764,7 @@ describe('the commands and skills under the plugin’s names', () => {
     assert.equal(result.status, 'warn');
     assert.equal(
       result.detail,
-      '24 commands and 3 skills of opencode-pdkit: not registered for /fork: /pd:sync, pd:worktree-kit (skill) — see plugin; ' +
+      '25 commands and 3 skills of opencode-pdkit: not registered for /fork: /pd:sync, pd:worktree-kit (skill) — see plugin; ' +
         'what the plugin could not register, it names on the Open Code server\'s stderr ("opencode-pdkit: cannot …")',
     );
     // Waited for, each: 5 s of questions every 250 ms.
@@ -2785,7 +2785,7 @@ describe('the commands and skills under the plugin’s names', () => {
 
     const running = (await run({ ...answers(), '/api/command': [none] })).result;
     assert.equal(running.status, 'warn');
-    assert.match(running.detail, /^24 commands and 3 skills of opencode-pdkit: not registered for \/fork: \/pd:audit, .*, \/pd:worktree-kit — see plugin; /);
+    assert.match(running.detail, /^25 commands and 3 skills of opencode-pdkit: not registered for \/fork: \/pd:audit, .*, \/pd:worktree-kit — see plugin; /);
 
     const unknown = await run({ ...answers(), '/api/command': [none] }, { plugin: undefined });
     assert.deepEqual(unknown.result, {
@@ -2805,7 +2805,7 @@ describe('the commands and skills under the plugin’s names', () => {
     assert.equal(result.status, 'warn');
     assert.equal(
       result.detail,
-      `24 commands and 3 skills of opencode-pdkit: all 24 refuse: Open Code shows them as "${refusal}" — opencode-pdkit runs below its minimum Open Code, with the gate alone, and adds no skills`,
+      `25 commands and 3 skills of opencode-pdkit: all 25 refuse: Open Code shows them as "${refusal}" — opencode-pdkit runs below its minimum Open Code, with the gate alone, and adds no skills`,
     );
     assert.deepEqual(asked, ['/api/command']);
 

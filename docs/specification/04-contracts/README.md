@@ -20,6 +20,7 @@ the contracts of the key ones.
 | [`/pd:pr-sync`](pr-sync.md) | feedback from review |
 | [`/pd:resume`](resume.md) | coming back after a break |
 | [`/pd:close`](close.md) | the end of the cycle |
+| [`/pd:retro`](retro.md) | a look back over one issue's record, for the plugin |
 | [`/pd:reset`](reset.md) | starting one issue over |
 | [`/pd:review-pr`](review-pr.md) | reviewing somebody else's pull request |
 | [`/pd:knowledge`](knowledge.md) | revising what everything else leans on |

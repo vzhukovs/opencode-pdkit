@@ -111,6 +111,7 @@ const DEFAULTS = Object.freeze({
   quickfix: 'claude-agent/sonnet#high',
   reset: 'deepseek/deepseek-flash#low',
   resume: 'claude-agent/opus#high',
+  retro: 'claude-agent/opus#medium',
   'review-pr': 'claude-agent/opus#high',
   slice: 'claude-agent/opus#high',
   sync: 'deepseek/deepseek-flash#low',
@@ -238,21 +239,21 @@ after(async () => {
 });
 
 describe('every skill is a command', () => {
-  test('/pd:<name> for each of the 24 skills, and nothing else', async () => {
+  test('/pd:<name> for each of the 25 skills, and nothing else', async () => {
     const { commands, lines } = await register();
     const names = await skillNames(ROOT);
-    assert.equal(names.length, 24);
+    assert.equal(names.length, 25);
     assert.deepEqual([...commands.keys()].sort(), names.map((name) => `${PREFIX}${name}`));
     assert.deepEqual(lines, []);
   });
 
-  test('21 of them are a person\'s to invoke, and the other three are the phrase-triggered skills', async () => {
+  test('22 of them are a person\'s to invoke, and the other three are the phrase-triggered skills', async () => {
     const { skills } = await readSkills(ABSOLUTE);
     assert.deepEqual(
       skills.filter((one) => !one.personOnly).map((one) => one.name),
       PHRASE,
     );
-    assert.equal(skills.filter((one) => one.personOnly).length, 21);
+    assert.equal(skills.filter((one) => one.personOnly).length, 22);
   });
 
   test('below the minimum Open Code, the refusing commands carry the same names', async () => {
@@ -296,7 +297,7 @@ describe('the description: argument hint first', () => {
       assert.equal(await skillArgument(name), data['argument-hint'] ?? null, name);
       if (data['argument-hint']) hinted += 1;
     }
-    assert.equal(hinted, 17);
+    assert.equal(hinted, 18);
   });
 
   test('without a hint it is the description alone', () => {
@@ -850,7 +851,7 @@ describe('allowed-tools: what a command runs without asking, until the next mess
   for (const failing of ['session.prompt', 'permission.evaluate']) {
     test(`a hook that cannot be registered is logged, and every command is: ${failing}`, async () => {
       const { commands, hooks, lines } = await register({ fail: [failing] });
-      assert.equal(commands.size, 24);
+      assert.equal(commands.size, 25);
       assert.deepEqual(lines, [
         `cannot register its allowed tools (${failing} is unavailable); /pd:editor, /pd:open run their commands as the person's rules say, asking where they ask`,
       ]);
@@ -878,7 +879,7 @@ describe('a transform never throws', () => {
   test('a command the editor refuses is logged, and the others are registered', async () => {
     const { commands, lines } = await register({ refuse: ['command pd:exec'] });
     assert.equal(commands.has('pd:exec'), false);
-    assert.equal(commands.size, 23);
+    assert.equal(commands.size, 24);
     assert.deepEqual(lines, ['cannot add the command pd:exec: Missing key at ["name"]']);
   });
 

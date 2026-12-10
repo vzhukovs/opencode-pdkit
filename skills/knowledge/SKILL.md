@@ -9,8 +9,8 @@ model: claude-agent/opus#medium
 re-derives what it states as settled, which is exactly why being quietly wrong
 there is expensive.
 
-Periodic, not per-issue. `/pd:close` proposes what one finished issue taught,
-while the details are still live; this is the pass over everything.
+Periodic, not per-issue. `/pd:retro` proposes what one issue's record taught,
+while it is whole; this is the pass over everything.
 
 ## 1. What a grep can already answer
 

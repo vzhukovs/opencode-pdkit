@@ -21,8 +21,9 @@ Left to the model: an entry that was wrong from the start; a lesson worth
 rephrasing; a finding that will change nothing in a future run and is therefore
 not knowledge.
 
-The boundary with `/pd:close`: `close` proposes additions from **one** issue,
-right after the merge, while the details are alive. `/pd:knowledge` is a periodic
+The boundary with [`/pd:retro`](retro.md): `retro` proposes changes from **one**
+issue's record, whatever state it ended in, while the record is whole — an
+entry here among them, under the file's own bar. `/pd:knowledge` is a periodic
 revision of **everything**, and its input is facts rather than recent memory.
 
 `pdkit knowledge export --json` prints the base for an external memory store. The

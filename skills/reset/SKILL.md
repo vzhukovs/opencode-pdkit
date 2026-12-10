@@ -31,12 +31,19 @@ This forgets one issue so the next full cycle starts from nothing.
    - **deferrals survive**, for the same reason: a promise made to a reviewer
      is not undone by us deciding to start again locally.
 
-3. **`pdkit reset <issue> --confirm`.** The artefacts are archived rather than
+3. **Before the record goes: offer `/pd:retro <issue>`.** A run that went
+   wrong is the one with the most to teach the plugin, and its record is about
+   to move to the archive, where nothing reads it. The look back reads it whole
+   — what went wrong at triage or in the plan, what a session had to improvise
+   — and proposes changes to the plugin for the person to decide. It moves no
+   state; the reset waits for it if they take it.
+
+4. **`pdkit reset <issue> --confirm`.** The artefacts are archived rather than
    deleted, under `$PDKIT_HOME/archive/<issue>/<timestamp>/`; nothing reads
    them, and `mv` puts them back. `--purge` deletes instead, for the case where
    the point is that the plan must not be recoverable.
 
-4. **Triage, from nothing.** The record is gone, so the machine reads the issue
+5. **Triage, from nothing.** The record is gone, so the machine reads the issue
    as `new` again, whose only exit is `triaged` — the next cycle cannot start
    anywhere but the beginning, which is the whole point.
 

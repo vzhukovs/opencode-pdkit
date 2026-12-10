@@ -29,6 +29,11 @@ list is not silently re-extended — and the cost is that an unedited copy freez
 Nothing here writes to `knowledge/`. Additions are proposed and you approve them: a
 base that grows on its own is a base people stop reading.
 
+What one issue taught is `/pd:retro <n>`'s, from that issue's record: an entry
+here is one of the changes it may propose, beside a check, a rule for the
+plan's critic or the auditor, or a skill's text. This pass is over the whole
+base.
+
 ---
 
 **The design** — [`/pd:knowledge`](../../specification/04-contracts/knowledge.md)
