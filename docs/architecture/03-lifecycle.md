@@ -10,7 +10,9 @@ it has no state of its own, and a new bug does not enter `planned` until it has
 an outcome. While a pull request is open, the state says whose turn it is:
 `pr-open` waits on the reviewer, and `review-in-progress` is a round of ours on
 the review, from the decisions `pdkit pr decisions` keeps until the round
-ends back at `pr-open`.
+ends back at `pr-open`. What each phase does on the way — its steps, the
+subagents it dispatches, what you decide in it — is
+[The phases, in order](../workflows/reference/phases.md).
 
 Two branches off it are worth knowing about, because both are ordinary outcomes
 that the first version of the machine could not express.
@@ -49,12 +51,14 @@ indistinguishable from one nobody ever worked on.
 **In depth** — [`specification/`](../specification/README.md):
 
 - [§1 — The state machine](../specification/01-domain-model.md#the-state-machine)
+- [§1 — Every edge, and what takes it](../specification/01-domain-model.md#every-edge-and-what-takes-it)
 - [§1 — The `answered` branch](../specification/01-domain-model.md#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)
 - [§1 — The `rework` edge](../specification/01-domain-model.md#the-rework-edge)
 - [§1 — There is no edge into `new`](../specification/01-domain-model.md#there-is-no-edge-into-new-and-starting-over-does-not-add-one)
 
 **In practice** — [`workflows/`](../workflows/README.md):
 
+- [The phases, in order](../workflows/reference/phases.md)
 - [§6 — An issue that ends in an answer](../workflows/06-ends-in-an-answer.md)
 - [§9 — The reviewer rejected the approach, not the diff](../workflows/09-approach-rejected.md)
 - [§16 — Starting one issue over](../workflows/16-starting-over.md)

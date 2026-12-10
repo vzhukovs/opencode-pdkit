@@ -29,7 +29,7 @@ the previous and next section, and, where they exist, to the matching part of
 | § | Section | What it answers |
 |---|---|---|
 | 0 | [What is taken from the references, and what is rejected](00-references.md) | what came from spec-kit, ccpm, flow-next and wshobson/agents, what did not, and the one structural divergence: state outside the repository |
-| 1 | [Domain model](01-domain-model.md) | what an issue is, the state machine and its edges (`answered`, `rework`, `re-cut`, none into `new`), how the next command is named, the hard rule behind the push gate |
+| 1 | [Domain model](01-domain-model.md) | what an issue is, the state machine, every edge and what takes it, its branches (`answered`, `rework`, `re-cut`, none into `new`), how the next command is named, the hard rule behind the push gate |
 | 2 | [Plugin structure](02-plugin-structure.md) | the plugin tree and what `lib/` holds; 2.1 what planning got wrong; 2.2 state under `$PDKIT_HOME` and the five invariants; 2.3 the journal |
 | 3 | [Commands](03-commands.md) | every `/pd:*` command with its input, output, state, model and gate; the phrase-triggered skills |
 | 4 | [Contracts of the key commands](04-contracts/README.md) | what each command does step by step, what the machine decides and what is left to the model — one file per command, [listed below](#section-4-contracts-of-the-key-commands) |
@@ -81,6 +81,7 @@ last: they say where the rest is weaker than it sounds.
 |---|---|
 | why state lives outside the repository | [0 · References](00-references.md), [2.2 · State](02-plugin-structure.md#22-state-outside-the-repository) |
 | which states an issue moves through, and who may advance it | [1 · The state machine](01-domain-model.md#the-state-machine) |
+| which command or step takes each edge of the machine | [1 · Every edge, and what takes it](01-domain-model.md#every-edge-and-what-takes-it) |
 | what `answered` is, and why it is not terminal | [1 · The `answered` branch](01-domain-model.md#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff) |
 | what happens when a reviewer rejects the approach | [1 · The `rework` edge](01-domain-model.md#the-rework-edge) |
 | how an approved slice graph is cut again | [1 · The `re-cut` edge](01-domain-model.md#the-re-cut-edge), [`/pd:slice`](04-contracts/slice.md#pdslice-issue--the-part-no-reference-has) |

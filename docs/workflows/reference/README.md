@@ -7,6 +7,7 @@ rules for sessions. Each page stands on its own.
 
 | Page | What it answers |
 |---|---|
+| [The phases, in order](phases.md) | what each phase does, in the order the work runs: the state it starts from, its steps, the subagents it dispatches, what you decide in it, the state it leaves |
 | [What preflight actually runs](preflight.md) | the three results, why `working-tree` comes first, the two passes |
 | [The push gate](push-gate.md) | the consent token, `pdkit publish`, what is refused with and without one |
 | [The ownership hook](ownership.md) | writes outside a task's `Owns` set, and the two deliberate allowances |
@@ -21,4 +22,4 @@ rules for sessions. Each page stands on its own.
 
 ---
 
-← [16 · Starting one issue over](../16-starting-over.md) · [Contents](../README.md) · [What preflight actually runs](preflight.md) →
+← [16 · Starting one issue over](../16-starting-over.md) · [Contents](../README.md) · [The phases, in order](phases.md) →

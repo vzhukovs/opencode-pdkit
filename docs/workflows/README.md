@@ -128,6 +128,7 @@ default model and subagents:
 
 | Page | What it answers |
 |---|---|
+| [The phases, in order](reference/phases.md) | what each phase does, in the order the work runs: the state it starts from, its steps, the subagents it dispatches, what you decide in it, the state it leaves |
 | [What preflight actually runs](reference/preflight.md) | the three results, why `working-tree` comes first, the two passes |
 | [The push gate](reference/push-gate.md) | the consent token, `pdkit publish`, what is refused with and without one |
 | [The ownership hook](reference/ownership.md) | writes outside a task's `Owns` set, and the two deliberate allowances |
@@ -146,6 +147,7 @@ default model and subagents:
 |---|---|
 | choose the next issue | [0 · Picking what to work on](00-picking-what-to-work-on.md) |
 | take an issue from triage to a pull request | [1 · A bug fix](01-bug-fix.md) |
+| know what a phase does, what it calls and what follows it | [The phases, in order](reference/phases.md) |
 | know which model a command runs on | [Which session, which model](reference/sessions.md#which-session-which-model) |
 | run a phase on another model, another provider's included | [configuration · The map](../configuration/05-models.md#the-map) |
 | try another model on one phase or one agent, and go back | [configuration · Trying another model](../configuration/05-models.md#trying-another-model) |

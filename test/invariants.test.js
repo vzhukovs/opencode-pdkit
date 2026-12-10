@@ -443,6 +443,160 @@ describe('the handoff between skills', () => {
   });
 });
 
+// Section 1 draws the machine for a person reading it in a terminal, and
+// nothing held the drawing to the code: it came to draw an edge the machine
+// did not have, to leave out edges it had, and to show a phase that moves no
+// state as if it led to one. So the edges are also a table under the drawing,
+// a row per edge with what takes it, and the table is what is held: a row for
+// every edge of TRANSITIONS and for no other, so an edge added to the machine
+// without its row fails here by name, and so does a row left behind by an
+// edge removed. The drawing is held only to naming every state, which is cheap
+// and catches a state left out of it.
+describe('section 1 names every edge of the machine', () => {
+  const SECTION = join(ROOT, 'docs', 'specification', '01-domain-model.md');
+  const DRAWING = '## The state machine';
+  const TABLE = '### Every edge, and what takes it';
+
+  /**
+   * The lines under a heading, up to the next heading of any level; null when
+   * the heading is not there. Fenced blocks are read through, so a line in one
+   * that starts with `#` does not end the section.
+   *
+   * @param {string} text
+   * @param {string} heading
+   * @returns {string[]|null}
+   */
+  function under(text, heading) {
+    const lines = text.split('\n');
+    const start = lines.indexOf(heading);
+    if (start === -1) return null;
+    const found = [];
+    let fenced = false;
+    for (const line of lines.slice(start + 1)) {
+      if (line.startsWith('```')) fenced = !fenced;
+      if (!fenced && /^#{1,6} /.test(line)) break;
+      found.push(line);
+    }
+    return found;
+  }
+
+  test('the table has a row for every edge of TRANSITIONS, and none for an edge it does not have', async () => {
+    const { TRANSITIONS } = await import('../lib/state.js');
+    const lines = under(await readFile(SECTION, 'utf8'), TABLE);
+    assert.ok(lines, `docs/specification/01-domain-model.md has no heading "${TABLE}", which the table of edges stands under`);
+
+    // The header row, the row of dashes under it, then a row per edge, its
+    // first two cells the state it leaves and the state it enters. A `\|`
+    // inside a cell is the cell's own text.
+    const rows = lines.filter((line) => line.startsWith('|'));
+    assert.match(rows[1] ?? '', /^\|(?:\s*:?-+:?\s*\|)+\s*$/, `no table under "${TABLE}"`);
+    const listed = rows.slice(2).map((row) => {
+      const [from, to] = row
+        .split(/(?<!\\)\|/)
+        .slice(1, 3)
+        .map((cell) => cell.replace(/`/g, '').trim());
+      return `${from} -> ${to}`;
+    });
+
+    const edges = Object.entries(TRANSITIONS).flatMap(([from, targets]) => targets.map((to) => `${from} -> ${to}`));
+    const found = {
+      missing: edges.filter((edge) => !listed.includes(edge)),
+      extra: listed.filter((edge) => !edges.includes(edge)),
+      twice: listed.filter((edge, index) => listed.indexOf(edge) !== index),
+    };
+
+    assert.deepEqual(
+      found,
+      { missing: [], extra: [], twice: [] },
+      `the table of edges in section 1 and TRANSITIONS in lib/state/machine.js disagree:\n` +
+        `  missing from the table: ${found.missing.join(', ') || 'none'}\n` +
+        `  in the table, not in the machine: ${found.extra.join(', ') || 'none'}\n` +
+        `  listed twice: ${found.twice.join(', ') || 'none'}`,
+    );
+  });
+
+  test('the drawing names every state', async () => {
+    const { TRANSITIONS } = await import('../lib/state.js');
+    const lines = under(await readFile(SECTION, 'utf8'), DRAWING);
+    assert.ok(lines, `docs/specification/01-domain-model.md has no heading "${DRAWING}"`);
+
+    // The first fenced block under the heading. A state counts where the
+    // drawing places it, as a node: first on a line, or where an arrow points
+    // at it. Anywhere else it is a word of a label or of the legend, and `new`
+    // is an ordinary one. It is read whole, so `sliced` is not found in
+    // `slices-approved`.
+    const open = lines.findIndex((line) => line.startsWith('```'));
+    const close = lines.findIndex((line, index) => index > open && line.startsWith('```'));
+    assert.ok(open !== -1 && close !== -1, `no drawing under "${DRAWING}"`);
+    const drawing = lines.slice(open + 1, close).join('\n');
+
+    const absent = Object.keys(TRANSITIONS).filter((state) => !new RegExp(`(?:^[ \\t]*|► )${state}(?![\\w-])`, 'm').test(drawing));
+    assert.deepEqual(absent, [], `the drawing of the machine in section 1 leaves out: ${absent.join(', ')}`);
+  });
+});
+
+// The phases page says, for each phase, which subagents it dispatches: a
+// heading `/pd:<name>` and under it a bullet that opens with **Dispatches**.
+// Held one way: every agent that bullet names is one of the plugin's agents,
+// and the phase's skill — its SKILL.md or a file beside it — names it too.
+// A name in a skill does not prove a dispatch, since a skill can name an agent
+// to say that it does not run; but a page naming an agent its skill never
+// names is wrong whatever the skill does, and that is the drift when a skill
+// stops dispatching one and the page goes on saying it does.
+describe('the phases page names no agent its phase does not', () => {
+  const PAGE = join(ROOT, 'docs', 'workflows', 'reference', 'phases.md');
+
+  test('every agent a phase dispatches there is an agent, and its skill names it', async () => {
+    const agents = new Set((await readdir(join(ROOT, 'agents'))).filter((name) => name.endsWith('.md')).map((name) => name.slice(0, -'.md'.length)));
+
+    const phases = [];
+    let current = null;
+    for (const line of (await readFile(PAGE, 'utf8')).split('\n')) {
+      if (/^#{1,3} /.test(line)) {
+        const phase = /^### `\/pd:([a-z][a-z0-9-]*)`$/.exec(line);
+        current = phase ? { skill: phase[1], lines: [] } : null;
+        if (current) phases.push(current);
+      } else current?.lines.push(line);
+    }
+    // Nothing read would pass as nothing named.
+    assert.ok(phases.length > 0, 'docs/workflows/reference/phases.md has no heading `/pd:<name>`');
+
+    const problems = [];
+    let named = 0;
+    for (const { skill, lines } of phases) {
+      const start = lines.findIndex((line) => line.startsWith('- **Dispatches**'));
+      if (start === -1) {
+        problems.push(`/pd:${skill}: no "- **Dispatches**" bullet`);
+        continue;
+      }
+      // The bullet and the lines it wraps onto, indented under it.
+      const rest = lines.slice(start + 1);
+      const end = rest.findIndex((line) => !line.startsWith('  '));
+      const bullet = [lines[start], ...rest.slice(0, end === -1 ? rest.length : end)].join(' ');
+
+      let texts;
+      try {
+        texts = [await readFile(join(ROOT, 'skills', skill, 'SKILL.md'), 'utf8')];
+      } catch {
+        problems.push(`/pd:${skill}: no skills/${skill}/SKILL.md`);
+        continue;
+      }
+      for (const file of (await besideSkill(skill)).filter((each) => each.endsWith('.md'))) {
+        texts.push(await readFile(join(ROOT, 'skills', skill, file), 'utf8'));
+      }
+
+      for (const [agent] of bullet.matchAll(/\bpd-[a-z]+(?:-[a-z]+)*/g)) {
+        named += 1;
+        if (!agents.has(agent)) problems.push(`/pd:${skill}: ${agent} is not an agent of the plugin`);
+        else if (!texts.some((text) => text.includes(agent))) problems.push(`/pd:${skill}: ${agent}, which skills/${skill}/ names nowhere`);
+      }
+    }
+    assert.ok(named > 0, 'no agent was read under any **Dispatches** bullet of docs/workflows/reference/phases.md');
+
+    assert.deepEqual(problems, [], `docs/workflows/reference/phases.md says a phase dispatches what its skill does not name:\n  ${problems.join('\n  ')}`);
+  });
+});
+
 // Other files cite a skill's step by its number: `/pd:pr step 9` in --help,
 // `step 7 of /pd:pr` where the gate's consent is explained, `/pd:pr-sync —
 // step 7` atop the file a branch of the skill moved to. A number stays right

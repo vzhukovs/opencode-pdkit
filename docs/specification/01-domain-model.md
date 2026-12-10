@@ -16,57 +16,128 @@ An issue has:
 
 ## The state machine
 
-Transitions are permitted by `pdkit`, never by an agent.
+Transitions are permitted by `pdkit`, never by an agent. Each arrow is labeled
+with what takes it.
 
 ```
 new
- └─ triage ──────────────► triaged
-                            ├─ (trivial) ──────► quickfix ──┐
-                            │  (a new bug: [diagnose] first) │
-                            └─ plan ──► planned              │
-                                         │                   │
-                          critic's rounds│                   │
-                                         ▼                   │
-                                   plan-approved  ◄── human  │
-                                         │                   │
-                                      exec                   │
-                                         ▼                   │
-                                   implemented               │
-                                         │                   │
-                                   validate                  │
-                                         ▼                   │
-                                    validated                │
-                                         │                   │
-                                     audit                   │
-                                         ▼                   │
-                                     audited                 │
-                                         │                   │
-                                     slice                   │
-                                         ▼                   │
-                                sliced ─► slices-approved ◄── human
-                                         │                   │
-                                  preflight ◄────────────────┘
-                                         ▼
-                                 preflight-green
-                                         │
-                                    pr (GATE)  ◄── human, in the same turn
-                                         ▼
-                                   pr-open ──► review-in-progress ⇄ pr-sync
-                                         ▼
-                                     merged | abandoned
+ ▼ /pd:triage
+triaged ──────────── /pd:quickfix ────────────────► quickfix
+ │ ▲                                                 │    │
+ │ └───────────── pdkit issue escalate ──────────────┘    │ [preflight]
+ │ [diagnose]                                             │
+ ▼ /pd:plan                                               │
+planned                                                   │
+ ▼ the person approves the plan                           │
+plan-approved                                             │
+ ▼ /pd:exec                                               │
+implemented                                               │
+ ▼ /pd:validate                                           │
+validated                                                 │
+ ▼ /pd:audit                                              │
+audited                                                   │
+ ▼ /pd:slice                                              │
+sliced                                                    │
+ ▼ the person approves the graph                          │
+slices-approved                                           │
+ ▼ /pd:pr: pdkit publish                                  │
+preflight-green ◄────────── /pd:pr: pdkit publish ────────┘
+ │  ▲  ▲
+ │  │  └─ pdkit publish --pr, the push of a round ───────────┐
+ │  └─ pdkit publish: the next slice, or --pr ────────┐      │
+ ▼ pdkit publish: the pull request opened or updated  │      │
+pr-open ──────────────────────────────────────────────┘      │
+ │ │ ▲                                                       │
+ │ │ └─ /pd:pr-sync, nothing pushed; pdkit rollback ─┐       │
+ │ └─ pdkit pr decisions ───────────► review-in-progress ────┘
+ ▼ pdkit close --finish                   │ pdkit close --finish
+merged ◄──────────────────────────────────┘
 
-     slices-approved ─┐
-     preflight-green ─┤
-     pr-open ─────────┼─► sliced   (re-cut: `slice join`, with --reason)
+     back to triaged
+     pr-open ───────────┐
+     review-in-progress ┴─► triaged   a rework: pdkit issue rework
+     planned ─────────────► triaged   by hand only
+     triaged ─────────────► triaged   /pd:triage again: the route chosen
+                                      again after a rework or an escalation
+
+     back to sliced: a re-cut, pdkit state --to sliced with its reason
+     slices-approved ───┐
+     preflight-green ───┤
+     pr-open ───────────┼─► sliced
      review-in-progress ┘
 
-     triaged ─┐
-     planned ─┴─► answered ──► resolved | planned | abandoned
-                (the answer is published; we are waiting on the reporter)
+     an answer instead of a diff, waiting on the reporter
+     triaged ──┐
+     planned ──┴─► answered ─┬► resolved   pdkit close --finish --confirmed
+                             ├► planned    /pd:plan, for product work
+                             └► abandoned  by hand: nobody answered
 
-     [diagnose]   a bug's diagnosis, in `triaged`: no state of its own, and
-                  what a new bug needs before `planned`
+     dropped: pdkit state --to abandoned, with its reason
+     triaged ───────────┐
+     pr-open ───────────┼─► abandoned
+     review-in-progress ┘
+
+     [diagnose]   /pd:diagnose, a bug's diagnosis: no state of its own,
+                  and what a new bug needs before planned
+     [preflight]  /pd:preflight on the quickfix route: no state of its own;
+                  pdkit next reads its run, and names /pd:pr once it stands
 ```
+
+The drawing illustrates the machine. The table under it is what is held to
+the code: a test reads it and compares its rows with `TRANSITIONS` in
+`lib/state/machine.js`, both ways. What each phase does between two moves —
+its steps in order, the subagents it dispatches, what the person decides in it
+— is [The phases, in order](../workflows/reference/phases.md).
+
+### Every edge, and what takes it
+
+What takes an edge is the command, the skill or the step that makes the move.
+An entry rule is a condition `lib/state/entry.js` holds the move to beyond the
+edge itself; the section it links to says why.
+
+| From | To | What takes it | Entry rule |
+|---|---|---|---|
+| `new` | `triaged` | `/pd:triage`, its record step: `pdkit state <n> --to triaged --route <route> --reason "…"` | — |
+| `triaged` | `triaged` | `/pd:triage`'s record step, on an issue a rework or an escalation brought back: the route chosen again | no route on record; `--route` and `--reason` ([rework](#the-rework-edge)) |
+| `triaged` | `quickfix` | `/pd:quickfix`, its first step | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)) |
+| `triaged` | `planned` | `/pd:plan`, once the plan is written and checked | on `redo`, the last attempt looked up; a new bug, a diagnosis on record ([diagnosis](#a-bugs-diagnosis--a-phase-with-no-state)) |
+| `triaged` | `answered` | `pdkit state <n> --to answered --reason "…"`, in `/pd:triage`'s section on an answer, which `/pd:diagnose` goes on to for a cause outside the repository | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
+| `triaged` | `abandoned` | `/pd:triage`'s record step, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | — |
+| `quickfix` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
+| `quickfix` | `triaged` | `pdkit issue escalate`, from `/pd:quickfix` when the fix outgrows the thresholds | — |
+| `planned` | `plan-approved` | the person: `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`, which `/pd:plan` puts in front of them and does not run | a plan that passes its checks, the set frozen ([approval](#the-approval-is-read-not-typed)) |
+| `planned` | `triaged` | no phase; only a move typed by hand — the person: `pdkit state <n> --to triaged` | — |
+| `planned` | `answered` | no phase; only a move typed by hand — the person: `pdkit state <n> --to answered --reason "…"` | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
+| `plan-approved` | `implemented` | `/pd:exec`, once upstream's review of the branch leaves nothing open | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)) |
+| `implemented` | `validated` | `pdkit validate finish`, `/pd:validate`'s last step; a failed step moves nothing | — |
+| `validated` | `audited` | `/pd:audit`, once every auditor finding is decided | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)) |
+| `audited` | `sliced` | `/pd:slice`, once the graph is set and verified | — |
+| `sliced` | `slices-approved` | the person: `pdkit state <n> --to slices-approved`, the approval `/pd:slice` stops for | — |
+| `slices-approved` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
+| `slices-approved` | `sliced` | a re-cut: `/pd:slice` cuts the graph again — `pdkit slice join`, or a split — then `pdkit state <n> --to sliced --reason "…"` | a reason ([re-cut](#the-re-cut-edge)) |
+| `preflight-green` | `pr-open` | `pdkit publish`, once the pull request is open, or with `--pr` once the push is done; `pdkit pr create`, finishing a publish that stopped after its push | — |
+| `preflight-green` | `sliced` | a re-cut, as from `slices-approved` | a reason ([re-cut](#the-re-cut-edge)) |
+| `pr-open` | `preflight-green` | `pdkit publish`: the next slice's, in `/pd:pr`; or with `--pr`, a push with no review round under way — a rebase from `/pd:resume`, say | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
+| `pr-open` | `review-in-progress` | `pdkit pr decisions`, in `/pd:pr-sync` once every row of the round is decided | — |
+| `pr-open` | `sliced` | a re-cut, as from `slices-approved` | a reason ([re-cut](#the-re-cut-edge)) |
+| `pr-open` | `triaged` | `pdkit issue rework`, from `/pd:pr-sync` when the reviewer rejected the approach | a reason ([rework](#the-rework-edge)) |
+| `pr-open` | `merged` | `pdkit close --finish`, in `/pd:close`, once every pull request has merged | — |
+| `pr-open` | `abandoned` | no phase; only a move typed by hand — the person: `pdkit state <n> --to abandoned --reason "…"` | — |
+| `review-in-progress` | `preflight-green` | `pdkit publish --pr`, the push of `/pd:pr-sync` | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
+| `review-in-progress` | `pr-open` | `/pd:pr-sync`'s last step, when the round pushed nothing: `pdkit state <n> --to pr-open --reason "…"`; and `pdkit rollback` of the round, which makes the move itself | — |
+| `review-in-progress` | `sliced` | a re-cut, as from `slices-approved` | a reason ([re-cut](#the-re-cut-edge)) |
+| `review-in-progress` | `triaged` | `pdkit issue rework`, as from `pr-open` | a reason ([rework](#the-rework-edge)) |
+| `review-in-progress` | `merged` | `pdkit close --finish`, as from `pr-open` | — |
+| `review-in-progress` | `abandoned` | no phase; only a move typed by hand, as from `pr-open` | — |
+| `answered` | `resolved` | `pdkit close --finish --confirmed "…"`, in `/pd:close`, once the reporter or a maintainer confirmed | — |
+| `answered` | `planned` | `/pd:plan`, once the plan for the product work the answer implied is written; or the person: `pdkit state <n> --to planned` | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)) |
+| `answered` | `abandoned` | no phase; only a move typed by hand — the person, when nobody answers: `pdkit state <n> --to abandoned --reason "…"` | — |
+
+Two commands write or remove a record without taking an edge, and neither is
+a row. `pdkit issue adopt` writes the state it finds work already in, from
+`new` only, and marks the record adopted ([below](#the-hard-rule));
+`pdkit reset` removes the record, and the issue reads `new` again
+([below](#there-is-no-edge-into-new-and-starting-over-does-not-add-one)).
 
 ## The `answered` branch — an issue whose deliverable is not a diff
 

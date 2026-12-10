@@ -48,4 +48,4 @@ Green on pass 2 is what the gate is issued from. Pass 1 alone is not enough, and
 
 **The design** — [7 · Preflight](../../specification/07-preflight.md), [architecture · The slicer](../../architecture/04-slicer.md)
 
-← [16 · Starting one issue over](../16-starting-over.md) · [Reference](README.md) · [The push gate](push-gate.md) →
+← [The phases, in order](phases.md) · [Reference](README.md) · [The push gate](push-gate.md) →

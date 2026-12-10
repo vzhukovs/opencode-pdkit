@@ -1,0 +1,456 @@
+# The phases, in order
+
+[Workflows](../README.md) › [Reference](README.md)
+
+What each phase does, in the order the work runs: the state it starts from,
+its steps, the subagents it dispatches, what the person decides in it, and the
+state it leaves the issue in. A phase is a `/pd:*` command, run in a session of
+its own, and it follows its `skills/<name>/SKILL.md`. The steps below are named
+by what they do: the skills number theirs, and the numbers move.
+
+What this page does not repeat:
+
+| For | Read |
+|---|---|
+| every edge of the machine, and the command or step that takes it | [1 · Every edge, and what takes it](../../specification/01-domain-model.md#every-edge-and-what-takes-it) |
+| how `pdkit next` picks the step to run next | [1 · The machine names the next command, not only the next state](../../specification/01-domain-model.md#the-machine-names-the-next-command-not-only-the-next-state) |
+| what guards a push or a reply | [The push gate](push-gate.md), [6 · Hooks](../../specification/06-hooks.md) |
+| the model each command and each subagent runs on, and where its session opens | [Which session, which model](sessions.md#which-session-which-model), [5 · Agents](../../specification/05-agents.md) |
+| why each decision is the person's | [Decision points that stay yours](decision-points.md) |
+
+## The order
+
+```
+/pd:triage ─► /pd:diagnose, a bug only ─► /pd:plan ─► /pd:exec ─► /pd:validate
+  ─► /pd:audit ─► /pd:slice ─► /pd:pr, a session per slice
+  ─► /pd:pr-status, and /pd:pr-sync for each review round ─► /pd:close
+
+the quickfix route:  /pd:triage ─► /pd:quickfix ─► /pd:preflight ─► /pd:pr ─► …
+at any point:        /pd:resume after a break;
+                     /pd:retro before /pd:close, or before a reset
+```
+
+Code is written in `/pd:exec` — in `/pd:quickfix` on its route, and in
+`/pd:pr-sync` once a pull request is out. The phases between them read the
+code and report, and what they find goes back to the phase that writes it.
+
+## The phases
+
+### `/pd:triage`
+
+- **Runs from** `new`; or `triaged`, when a rework or an escalation brought the
+  issue back with its route cleared. With no issue number, it shortlists the
+  backlog and writes nothing.
+- **Steps**
+  - the prior context: every line after the invocation, kept verbatim;
+  - a record already there: continuing, a rework, or starting over, asked as
+    one question;
+  - read and dedup, `pdkit issue fetch`: an open pull request stops it;
+  - locate: the scouts' maps, merged into `research.md`;
+  - classify: the nature, the size, and what upstream wants settled before any
+    code;
+  - the requirements drafted, each with its source tag;
+  - the route to recommend: on `redo`, the earlier attempt looked up first,
+    `pdkit issue history`; a cause outside the repository, an answer rather
+    than a diff;
+  - what is open, settled in rounds of questions;
+  - everything read back, and a yes waited for;
+  - record: the requirement IDs (none on `quickfix`), `issue.md`, the move.
+- **Dispatches** `pd-scout`, two or three in parallel to locate, and one more
+  for a fact a question turns on; `pd-archaeologist`, on the `redo` route,
+  after `pdkit issue history`.
+- **The person decides** what the issue asks for, its scope, whether upstream
+  is asked first, and the route, in rounds; then the read-back. On a record
+  already there, which of the three situations it is.
+- **Leaves it** `triaged`, with its route; from there, `abandoned` for an issue
+  not to be worked on, and `answered` for an answer instead of a diff.
+
+### `/pd:diagnose`
+
+- **Runs from** `triaged`: a bug on the standard, multi-slice or redo route,
+  with no diagnosis on record — or one whose diagnosis found the cause outside
+  the repository, for the answer.
+- **Steps**
+  - what is known, and the symptom in the reporter's words, quoted exactly;
+  - the repro tree, `pdkit diagnosis start`: `repro-DESKTOP-<n>`, on the base,
+    thrown away later;
+  - the loop: one command red on that symptom, run and counted by
+    `pdkit diagnosis run`;
+  - the bug reproduced, then minimized, one element taken away at a time;
+  - three to five hypotheses, ranked with the person in one round before any
+    is tested;
+  - one variable at a time, until a change turns the loop green and taking it
+    back turns it red;
+  - whether a test can hold it, at which seam;
+  - record, `pdkit diagnosis record`: reproduced, not reproduced, or a cause
+    outside the repository.
+- **Dispatches** `pd-diagnostician`, for the loop, the reproduction, the
+  minimizing and the hypotheses; and again with the person's order, to test
+  them and give the seam verdict.
+- **The person decides** the order the hypotheses are tested in, any added or
+  ruled out; an answer instead of a plan, when the cause is outside; a waiver,
+  `pdkit diagnosis waive`, with their reason.
+- **Leaves it** `triaged`, with an outcome on record, which the move to
+  `planned` waits for; on a cause outside and the person's yes, `answered`,
+  through triage's section on an answer, in the same session.
+
+### `/pd:plan`
+
+- **Runs from** `triaged`, or `answered` back for product work; `planned`,
+  where its review resumes at the step `pdkit next` names; and a proposed
+  amendment that adds or replaces tasks, in whichever state its tasks run in.
+- **Steps**
+  - reconnaissance: what earlier attempts settled, the traps, upstream's rules
+    (`pdkit rules path`), triage's map and decisions, the diagnosis; then the
+    scouts, one per gap, each also asked for the local rules and the modes of
+    the environment;
+  - the design, settled in rounds — the seams, the slices, the words — and
+    read back;
+  - the plan: `plan.md` and a file per task, `pdkit task sync`,
+    `pdkit plan check`, every `Done when` run on the base with
+    `pdkit plan probe`; then the move;
+  - the critic's round: `pdkit plan snapshot`, the check, a full round or a
+    delta, one critic or several, the report in `plan-review.md`,
+    `pdkit plan reviewed`;
+  - the findings, settled in rounds, each fact looked up first;
+  - the revision: what was accepted, applied and nothing else;
+    `pdkit plan revised` says whether another round or the approval is next;
+  - the approval, put in front of the person and not run.
+- **Dispatches** `pd-scout`, one per gap in parallel at reconnaissance, and
+  one for a fact a question or a finding turns on; `pd-plan-critic`, each
+  round — one, or one per group of areas and one more across the whole plan,
+  all in one message — and one over an amendment's tasks.
+- **The person decides** the design, in rounds, and its read-back; each
+  finding of the critic; the approval, a command they type; for an amendment,
+  its findings and its approval, `pdkit amendment approve`.
+- **Leaves it** `planned`; the approval moves it to `plan-approved`. The review
+  of an amendment moves no state.
+
+### `/pd:exec`
+
+- **Runs from** `plan-approved`. Later, a round of fixes from `validated`,
+  `slices-approved` or `preflight-green`, when a later phase found something
+  in the code; and an amendment's tasks, by ID, in any state up to review.
+- **Steps**
+  - once: the issue's tree, `pdkit worktree create`, and the session moved
+    into it; a checkpoint; `pdkit task sync`; `pdkit rules path`;
+  - the queue, `pdkit task list`, shown to the person: the plan's order;
+  - each task: `pdkit task start`, its implementer, the receipt
+    (`pdkit receipt write`; a red one to a fresh implementer), the
+    `maintainer-rules` grep, a commit, the red lines kept with
+    `pdkit task red`, `pdkit task stop`;
+  - a task stopped on the plan: `pdkit task stop --finding`, and the amendment
+    written in a new session;
+  - every task done: the suites on the whole branch, then
+    `pdkit self-review target --whole` and the branch read on two axes, one
+    commit, both answers recorded;
+  - the auditor's findings decided; what goes to the code fixed, a task at a
+    time; upstream's review again on each new commit, until nothing is open;
+  - the move.
+- **Dispatches** `pd-implementer`, one per task, a fresh one for a red
+  receipt, and one per finding to fix; `pd-upstream-review` and `pd-auditor`,
+  together, for the review of the branch.
+- **The person decides** each finding of the auditor: fixed in the code, a plan
+  change, or accepted with a reason; a blocked task's next attempt,
+  `pdkit task unblock`, with their reason; past the round limit, whether to
+  go on.
+- **Leaves it** `implemented`. After a round of fixes, where it was: the state
+  does not move.
+
+### `/pd:validate`
+
+- **Runs from** `implemented`.
+- **Steps**
+  - what is waiting, `pdkit validate steps`;
+  - the application, `pdkit validate launch`, with a CDP endpoint for
+    Playwright;
+  - drive it, and attach what is seen, `pdkit validate attach`, a step at a
+    time;
+  - codify it: `pdkit validate codify`, `pdkit validate run`, and
+    `pdkit e2e stability`;
+  - close it out, `pdkit validate finish`.
+- **Dispatches** `pd-validator`, which drives the application, collects the
+  evidence and drafts the e2e test.
+- **The person decides** nothing here: the outcome follows what is attached.
+  A step that shows the plan wrong ends in an amendment, theirs to approve.
+- **Leaves it** `validated`, on a pass or with steps unverified; `implemented`,
+  on a fail.
+
+### `/pd:audit`
+
+- **Runs from** `validated`.
+- **Steps**
+  - the facts, `pdkit audit`, which the auditor runs;
+  - the plan's reading, `pdkit audit show`: the answer from `/pd:exec` stands
+    while it names the commit the branch is on; otherwise the branch is read
+    again and `pdkit audit record` keeps the answer;
+  - upstream's review of the commit, `pdkit self-review show --whole`: the same
+    rule, and otherwise a new round;
+  - the report, `audit.md`, findings first. Nothing is changed here;
+  - each auditor finding decided; the move.
+- **Dispatches** `pd-auditor` and `pd-upstream-review`, each only when the
+  branch moved since `/pd:exec` read it, or no reading of the commit is on
+  record.
+- **The person decides** each auditor finding not decided yet: fixed in the
+  code, which is a round of fixes in `/pd:exec`; a plan change, which is an
+  amendment; or accepted with a reason.
+- **Leaves it** `audited`, once every finding is decided and upstream's review
+  of the commit leaves nothing open; otherwise `validated`, for the round of
+  fixes.
+
+### `/pd:slice`
+
+- **Runs from** `audited`. A re-cut — joining slices, or splitting a pull
+  request already open — runs from `slices-approved`, `preflight-green`,
+  `pr-open` or `review-in-progress`.
+- **Steps**
+  - a checkpoint;
+  - the facts, `pdkit slice suggest`: each changed file's package, layer, task
+    and requirements, and the plan's hypothesis as the starting cut;
+  - the cut, stored by `pdkit slice set`, which refuses a graph that cannot
+    work;
+  - the criterion, `pdkit slice verify --all`: each slice built alone on main;
+  - the document, `pdkit slice render`;
+  - the move, the graph shown, and a stop.
+- **Dispatches** `pd-slicer`, for the facts, the cut, its verification and the
+  document, in its own context.
+- **The person decides** the approval, `pdkit state <n> --to slices-approved`.
+- **Leaves it** `sliced`.
+
+### `/pd:preflight`
+
+- **Runs from** `quickfix`, after `/pd:quickfix`; or any state with a branch to
+  check. Under a graph, `/pd:pr` runs preflight itself, on the slice's branch
+  it cuts; before that, there is no branch for this command to check.
+- **Steps**
+  - the full set, `pdkit preflight <n>`: the repository's own test, lint and
+    typecheck among them, unless an earlier run passed them on the same tree;
+  - once a body exists, the checks that read it: `--body-only --body <file>`,
+    or `--body-from-pr <k>`;
+  - the report, as it came, with each failure's remedy. A lint failure
+    `lint:fix` resolves, and a missing SPDX header, are fixed without asking.
+- **Dispatches** nothing.
+- **The person decides** every other failure, shown with its output.
+- **Leaves it** where it was: no run moves the issue. Each is kept in
+  `preflight.json`, what `pdkit publish` earns `preflight-green` from and what
+  `pdkit next` reads on the quickfix route.
+
+### `/pd:pr`
+
+- **Runs from** `slices-approved`, a session per slice in merge order;
+  `pr-open`, for the next slice; `quickfix`, once a full preflight found
+  nothing that blocks.
+- **Steps**
+  - the branch, `pdkit branch create`, or under a graph
+    `pdkit slice materialize`;
+  - the squash, `git reset --soft <base> && git commit` — none for a slice cut
+    into commits;
+  - preflight, its first pass;
+  - the body, `pdkit render prBody`, and the checks that read it;
+  - upstream's review of the pull request, `pdkit self-review target` and
+    `record`: the title, the body and the commit messages fixed here, and a
+    finding in the code a stop, back to `/pd:exec` — to `/pd:quickfix` on that
+    route;
+  - preflight, its second pass;
+  - the push command, the branch and the whole body shown, and a stop;
+  - an explicit yes, in the same turn;
+  - publish, `pdkit publish`: `preflight-green` earned, the token, the push,
+    the pull request. A publish that stopped partway is finished from
+    `preflight-green`. Then the next slice.
+- **Dispatches** `pd-upstream-review`, for each round of the review of the pull
+  request.
+- **The person decides** the push, per branch, in the same turn; the words of
+  the body, theirs to change; past the round limit, whether to go on.
+- **Leaves it** `pr-open`, through `preflight-green` once per slice.
+
+### `/pd:pr-status`
+
+- **Runs from** `pr-open`, where the pull request waits on its reviewer; it
+  reads every registered pull request, whatever its issue's state.
+- **Steps**
+  - `pdkit pr list`: CI, review, idleness, a posted verdict of upstream's
+    review skill, the answers owed;
+  - `pdkit pr refresh` for each pull request about to be acted on;
+  - `pdkit pr ci` for a red job, its log read before the cause is named;
+  - the report: a line per pull request, and for one that needs something,
+    what blocks it, whose turn it is, and the next command.
+- **Dispatches** nothing.
+- **The person decides** nothing here: it is read-only.
+- **Leaves it** where it was. Nothing moves, no token opens, nothing reaches
+  GitHub.
+
+### `/pd:pr-sync`
+
+- **Runs from** `pr-open`, when a reviewer answered or a maintainer's posted run
+  of upstream's review requested changes; `review-in-progress`, a round under
+  way.
+- **Steps**
+  - a checkpoint;
+  - read: `pdkit pr refresh`, `pdkit pr threads`, each thread to its last
+    reply, the reviews and the comments; the `maintainer-rules` grep for what
+    nobody has said yet; on an adopted issue's first round, upstream's review
+    of the pull request;
+  - the bots collapsed, every finding of a review bot answered all the same;
+  - each item classified: accept, discuss, defer (`pdkit defer new`), reject. A
+    rejected approach is a rework, `pdkit issue rework`; work to land first, a
+    blocker; pull requests to join, a re-cut in `/pd:slice`;
+  - decided with the person, a question per row, then kept with
+    `pdkit pr decisions`, which starts the round;
+  - a row decided `block`: `pdkit issue draft-blocker`, then
+    `pdkit issue block` once the person has opened it;
+  - an amendment, for a row that changes what the plan decided;
+  - the fixes, a task at a time; then the replies drafted;
+  - the cascade, when a fix touched a slice others are stacked on;
+  - preflight, both passes, with upstream's review of the commit and the body
+    between them;
+  - publish: `pdkit pr diff` shown, the push with `pdkit publish --pr`, then
+    the replies on a reply token;
+  - record, `pdkit pr render`; with nothing pushed, the round ended by
+    `pdkit state <n> --to pr-open`.
+- **Dispatches** `pd-upstream-review`, on an adopted issue's first round and
+  between the two passes of preflight; `pd-implementer`, one per group of rows
+  under a task and a concern; `pd-thread-resolver`, once every fix is
+  committed, for the replies; `pd-conflict-analyst`, when a cascade's rebase
+  conflicts.
+- **The person decides** each row, before any code changes; an amendment, and
+  its approval; opening a blocker upstream; the push, after the diff; the
+  replies, every draft read, asked apart from the push.
+- **Leaves it** `review-in-progress` while the round runs, and `pr-open` at its
+  end — through `preflight-green` at the push, or by its last step when
+  nothing was pushed; `triaged`, on a rework.
+
+### `/pd:quickfix`
+
+- **Runs from** `triaged`, on the quickfix route; or `quickfix`, when a review
+  found something in the code and `pdkit next` sent the issue back.
+- **Steps**
+  - the branch, `pdkit branch create`, then the move;
+  - upstream's rules read whole, and the implementer's rules besides: this
+    session writes the fix, and no implementer runs on this route;
+  - the tests listed before the fix, under `## Tests` in `issue.md`;
+  - the fix, and exactly those cases;
+  - the `maintainer-rules` grep;
+  - a commit, squashed;
+  - upstream's review of the branch, `pdkit self-review target --whole` and
+    `record`, a new round after each fix, until nothing is open;
+  - the hand-over to `/pd:preflight`. A fix that outgrows the thresholds, at
+    any step, is escalated with `pdkit issue escalate`.
+- **Dispatches** `pd-upstream-review`, for each round of the review of the
+  branch.
+- **The person decides** past the round limit, whether to go on, to escalate
+  or to stop.
+- **Leaves it** `quickfix`; `triaged`, when it is escalated.
+
+### `/pd:resume`
+
+- **Runs from** any state with work out, after a break; `new`, for work that
+  predates the plugin, which `pdkit issue adopt` takes in first — a record
+  written, no edge taken.
+- **Steps**
+  - a checkpoint;
+  - what it was waiting on, `pdkit issue blocks --check`; a blocker that has
+    merged lifted with `pdkit issue unblock`;
+  - fetch, and the local main brought up to date, fast-forward only;
+  - the drift, `pdkit drift`: what landed under each slice, and in the lines
+    the plan cites;
+  - the rebase, slice by slice in merge order, each conflict classified: in
+    form, resolved and journaled; in code, upstream's side kept for the task
+    that owns the file; semantic, the rebase aborted for an amendment;
+  - verified again from scratch: the tasks whose files kept upstream's side
+    made again, the slices verified, preflight; the plan's reading again when
+    the rebase touched what the plan stands on;
+  - the hand-over to `/pd:pr-sync`, which pushes.
+- **Dispatches** `pd-conflict-analyst`, for every conflict of the rebase;
+  `pd-implementer`, for each change a conflict in code left on upstream's side
+  and for what is red after the rebase; `pd-auditor`, when the rebase touched
+  what the plan stands on.
+- **The person decides** a blocker closed without merging; a local main ahead
+  of upstream; an amendment; the auditor's findings.
+- **Leaves it** where it was: nothing is pushed, and no state moves.
+
+### `/pd:close`
+
+- **Runs from** `pr-open` or `review-in-progress`, every pull request merged;
+  `answered`, once the reporter or a maintainer confirmed.
+- **Steps**
+  - the facts, `pdkit close <n> --json`, every pull request the record calls
+    open read again;
+  - the rollup: finished only when every pull request has landed;
+  - the look back, `/pd:retro`, suggested before the finish;
+  - the finish, `pdkit close <n> --finish`, the session out of the tree first,
+    and the issue's trees removed.
+- **Dispatches** nothing.
+- **The person decides** whether the look back comes first; `--force` for a
+  tree holding commits not merged; for an answer, who confirmed it,
+  `--confirmed`.
+- **Leaves it** `merged`; for an answer, `resolved`.
+
+### `/pd:retro`
+
+- **Runs from** any state with a record — before the finish of `/pd:close`, or
+  before a reset's confirmation.
+- **Steps**
+  - the facts, `pdkit retro facts`, from the clone;
+  - the records behind the strongest signals, and only those;
+  - the candidates, each classified by where its change goes, the most severe
+    first;
+  - the person's decisions, in one round;
+  - record, `pdkit retro record`, and the drafts written for the plugin's own
+    repository.
+- **Dispatches** nothing.
+- **The person decides** each candidate.
+- **Leaves it** where it was: a retro moves no state.
+
+### Outside the chain
+
+- `/pd:doctor` — the environment, the hooks, and the gate's self-test.
+- `/pd:sync` — the fork against upstream, and every worktree. Read-only.
+- `/pd:editor`, `/pd:open` — an issue's tree in the IDE, or a directory in the
+  file manager.
+- `/pd:review-pr` — someone else's pull request, read by upstream's review
+  skill through `pd-upstream-review`. Nothing is published, and no state moves.
+- `/pd:knowledge` — the shipped knowledge base revised against recent work,
+  periodically rather than per issue.
+- `/pd:reset` — one issue started over: its record removed, not moved.
+- `/pd:package-map`, `/pd:upstream-rules`, `/pd:worktree-kit` — loaded by what
+  is asked as well as typed.
+
+## Branches and returns
+
+Each is a scenario of its own, with the commands and the sessions.
+
+- **The quickfix route, and its escalation.** `/pd:quickfix` instead of a plan,
+  then `/pd:preflight` and `/pd:pr`; a fix that outgrows the thresholds goes
+  back to `triaged` with `pdkit issue escalate`, and triage chooses the route
+  again — [2 · A one-line fix](../02-one-line-fix.md).
+- **An answer instead of a diff.** From `triaged`, mostly through
+  `/pd:diagnose`, or from `planned`, to `answered`; then `resolved`, back to
+  `planned`, or `abandoned` —
+  [6 · An issue that ends in an answer](../06-ends-in-an-answer.md).
+- **A rework.** The reviewer rejected the approach: `pdkit issue rework`, back
+  to `triaged`, and `/pd:triage` again before `/pd:plan` —
+  [9 · The reviewer rejected the approach](../09-approach-rejected.md).
+- **A re-cut.** An approved or published graph cut again, back to `sliced`, and
+  approved again — [11 · Splitting an open pull request](../11-split-open-pr.md),
+  [11a · Joining open pull requests](../11a-join-open-prs.md).
+- **An amendment to the plan.** Raised in `/pd:exec`, `/pd:validate`,
+  `/pd:audit`, `/pd:pr-sync` or `/pd:resume`; reviewed in `/pd:plan` when it
+  adds or replaces tasks, approved by command, its tasks run in `/pd:exec`. No
+  state moves — [7 · A pull request that has gone stale](../07-stale-pr.md),
+  [15 · A task that has failed three times](../15-task-failed-three-times.md).
+- **A round of fixes.** `/pd:audit` or `/pd:pr` found something in the code: it
+  is fixed in `/pd:exec` (in `/pd:quickfix` on its route), and the phase that
+  found it runs again. No state moves — [1 · A bug fix](../01-bug-fix.md).
+- **Resuming.** Back after a break: `/pd:resume`, then `/pd:pr-sync` —
+  [8 · Coming back after a break](../08-coming-back.md); a phase gone wrong
+  rolled back to its checkpoint —
+  [9 · Going back to the start of a phase](../09-approach-rejected.md#going-back-to-the-start-of-a-phase).
+- **Abandoning, or starting over.** `abandoned` says the work was dropped, and
+  why; `pdkit reset` forgets the issue, and triage starts it from nothing —
+  [16 · Starting one issue over](../16-starting-over.md).
+
+---
+
+**The design** — [1 · The state machine](../../specification/01-domain-model.md#the-state-machine), [3 · Commands](../../specification/03-commands.md), [4 · Contracts](../../specification/04-contracts/README.md), [architecture · The lifecycle](../../architecture/03-lifecycle.md)
+
+← [16 · Starting one issue over](../16-starting-over.md) · [Reference](README.md) · [What preflight actually runs](preflight.md) →

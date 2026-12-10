@@ -54,8 +54,10 @@ body must disclose. One pass cannot close that loop. The break is in the
 ordering: pass 1 does not see the body and honestly returns `skip` with a reason
 for those checks (not `pass` — a check reporting success where it checked nothing
 devalues the entire gate). Its findings go into the body. Pass 2 sees the body,
-and all of them become real. **`preflight-green` is set only by pass 2**, and that is
-the state `gate open` issues from.
+and all of them become real. **`preflight-green` is earned only once pass 2 has
+run**: no preflight run moves the issue, and the move, which `pdkit publish`
+makes, reads both passes from `preflight.json`. That is the state `gate open`
+issues from.
 
 **The review reads; it does not write code.** A maintainer runs upstream's
 review skill, `review-podman-desktop`, on every pull request, and a verdict of
