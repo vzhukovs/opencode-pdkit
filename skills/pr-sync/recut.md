@@ -20,7 +20,9 @@
    none. It rebuilds nothing either: the round's commits stay on the pull
    request as they are. With several slices it puts a commit on the working
    branch, laying the branch's files over it, since one slice's branch is not
-   the whole change set.
+   the whole change set. A slice whose pull request merged or closed is kept
+   as it is, and the output says so: its files are upstream's now, or
+   abandoned, and they hold up nothing.
 
    It refuses a file another slice owns — two branches changing one file, a
    file that moved between slices, a fix of the slice above made on the

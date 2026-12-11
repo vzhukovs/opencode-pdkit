@@ -93,8 +93,16 @@ and their links go into the repository they were released from.
   files. A tree standing on a branch it reads, with a change not committed,
   is warned about. `pdkit slice join`'s refusal of a branch review moved names
   it, `--all`, then the join again; in `sliced` it names the `git checkout`
-  by hand, as before. `pr threads`, `pr diff`, `slice verify` and preflight
-  read the slices' files as the branches have them afterwards.
+  by hand, as before. A slice whose pull request merged or closed, as
+  `prs.json` has it, is kept as it is, and nothing is read from its branch:
+  its files are upstream's now, or abandoned, and out of the change set, so
+  they refuse nothing. Upstream squash-merges, so a merged slice's branch
+  stands where it was cut, and read from there it was refused against the
+  base the open slices were moved onto past the merge. A slice stacked on
+  one is measured, and rebuilt, where it stands: on the branch below while
+  it is still there, on upstream once `/pd:resume` moved it, never back onto
+  a merged slice it left. `pr threads`, `pr diff`, `slice verify` and
+  preflight read the slices' files as the branches have them afterwards.
   `slice materialize`'s refusal, `/pd:pr-sync`, `/pd:pr` after a round of
   fixes and `/pd:exec`'s round of fixes name it. Read from a
   slice's own branch, the graph records a commit the rebuild then leaves on
@@ -619,7 +627,9 @@ and their links go into the repository they were released from.
   branch — squash it — without rebasing it. A rebuild is now made where the
   branch stands: on the commit it forks from, or, for a stacked slice, on the
   branch below as that is now, which restacks it as `pdkit slice cascade`
-  does. Neither moves onto upstream; that is `/pd:resume`'s, slice by slice.
+  does — unless the slice below merged or closed, and then where the branch
+  stands now. Neither moves onto upstream; that is `/pd:resume`'s, slice by
+  slice. A slice whose pull request merged or closed is not rebuilt.
   A slice's first branch is still made on the base as it is then. A change
   set cut on another base than the branch stands on — the working branch,
   where the work began, under a branch materialized or rebased later — need

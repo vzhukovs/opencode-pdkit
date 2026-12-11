@@ -151,12 +151,31 @@ async function published(issue, slices) {
 }
 
 /**
+ * The slices whose pull requests merged or closed, as the command reads them
+ * from prs.json and hands them over.
+ *
+ * @param {number} issue
+ */
+async function settledOf(issue) {
+  return pr.settledSlices(await pr.read(issue, { home }), await slice.read(issue, { home }));
+}
+
+/**
  * @param {number} issue
  * @param {object} [extra]
  */
-function recut(issue, extra = {}) {
-  return slice.recut({ issue, repoRoot: repo, home, config: config(), packageMap: packageMap(repo), ...extra });
+async function recut(issue, extra = {}) {
+  return slice.recut({ issue, repoRoot: repo, home, config: config(), packageMap: packageMap(repo), settled: await settledOf(issue), ...extra });
 }
+
+/**
+ * A file long enough that upstream can change one line of it and a slice
+ * another, each applying over the other.
+ *
+ * @param {Record<number, string>} [changes]  line number → its text
+ */
+const lines = (changes = {}) =>
+  `${['// SPDX-License-Identifier: Apache-2.0', ...Array.from({ length: 20 }, (_, i) => changes[i + 1] ?? `export const line${i + 1} = ${i + 1};`)].join('\n')}\n`;
 
 /** @param {number} issue */
 const graphOnDisk = (issue) => readFile(join(issueDir(home, issue), 'slices.json'), 'utf8');
@@ -455,8 +474,6 @@ describe('several slices on a newer base than the working branch', () => {
   const ISSUE = 4683;
   const LOWER = `DESKTOP-${ISSUE}/1-main-long`;
   const UPPER = `DESKTOP-${ISSUE}/2-ui-theme`;
-  const lines = (changes = {}) =>
-    `${['// SPDX-License-Identifier: Apache-2.0', ...Array.from({ length: 20 }, (_, i) => changes[i + 1] ?? `export const line${i + 1} = ${i + 1};`)].join('\n')}\n`;
   let seed;
   let upstream;
 
@@ -718,5 +735,208 @@ describe('the states a re-cut is refused in', () => {
     assert.equal(shipped.ok, false);
     assert.match(shipped.problems[0].detail, /is merged/);
     assert.equal((await state.read(ISSUE, { home })).state, 'merged');
+  });
+});
+
+// Upstream merges slices one at a time, and squash-merges them: a merged
+// slice's change is upstream's, under another commit, and its branch stands
+// where it was cut. Read from that branch, measured from where it forks, its
+// diff no longer agreed with a base the open slices were moved onto past the
+// merge, and the re-cut refused on its files. Its record is kept as it is;
+// nothing is laid from its branch, and the change set is what is left to ship.
+describe('after one slice of several merged', () => {
+  const ISSUE = 4690;
+  const MERGED = `DESKTOP-${ISSUE}/1-main-exec`;
+  const OPEN = `DESKTOP-${ISSUE}/2-main-long`;
+  let seed;
+  let upstream;
+
+  before(async () => {
+    seed = await git(['rev-parse', 'main'], repo);
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { [LONG]: lines() });
+    await commitAll(repo, 'feat(main): a long file upstream');
+
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      files: { [EXEC]: CUT[EXEC], [LONG]: lines({ 2: 'export const line2 = "two";' }) },
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'main-long', title: 'line two', files: [LONG] },
+      ],
+    });
+    await published(ISSUE, [
+      { index: 1, subject: 'feat(main): exec takes a theme', pr: 901 },
+      { index: 2, subject: 'feat(main): line two', pr: 902 },
+    ]);
+
+    // Upstream: somebody else's change to the open slice's file, then #901
+    // squash-merged.
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { [LONG]: lines({ 19: 'export const line19 = "upstream";' }) });
+    await commitAll(repo, 'refactor(main): upstream changed line 19');
+    await writeFiles(repo, { [EXEC]: CUT[EXEC] });
+    upstream = await commitAll(repo, 'feat(main): exec takes a theme (#901)');
+    await pr.markMerged({ issue: ISSUE, number: 901, home });
+
+    // The open slice moved onto it, as /pd:resume moves one, then a fix.
+    await git(['checkout', OPEN], repo);
+    await git(['rebase', '--quiet', 'main'], repo);
+    await writeFiles(repo, { [LONG]: lines({ 2: 'export const line2 = "two";', 3: 'export const line3 = "three";', 19: 'export const line19 = "upstream";' }) });
+    await commitAll(repo, 'fix(main): line three too');
+  });
+
+  after(async () => {
+    await git(['branch', '-f', 'main', seed], repo);
+  });
+
+  test('through the command: the merged slice kept as it is, the open one cut again where it stands', async () => {
+    const kept = (await slice.read(ISSUE, { home })).slices[0];
+    const was = await git(['rev-parse', working(ISSUE)], repo);
+
+    const { stdout } = await promisify(execFile)(process.execPath, [BIN, 'slice', 're-cut', '--issue', String(ISSUE)], {
+      cwd: repo,
+      env: { ...process.env, PDKIT_HOME: home },
+      encoding: 'utf8',
+    });
+
+    assert.match(stdout, /#1 is kept as it is: #901 merged, and its files are upstream's now/);
+    const graph = await slice.read(ISSUE, { home });
+    assert.deepEqual(graph.slices[0], kept, 'its record, every field of it');
+    assert.deepEqual(graph.slices[1].files, [LONG]);
+    assert.equal(graph.slices[1].pr, 902);
+    const now = graph.source.ref;
+    assert.deepEqual((await git(['rev-parse', `${now}^@`], repo)).split('\n'), [was, upstream]);
+    assert.equal(await git(['diff', upstream, now, '--', EXEC], repo), '', 'the merged change is upstream’s, not the change set’s');
+    assert.deepEqual(await contents(LONG, now), await contents(LONG, OPEN));
+    assert.equal((await state.read(ISSUE, { home })).state, 'pr-open');
+  });
+
+  test('the open slice is rebuilt where it stands, the same files', async () => {
+    const before = await git(['rev-parse', OPEN], repo);
+
+    const rebuilt = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', force: true, home, config: config(), settled: await settledOf(ISSUE) });
+
+    assert.equal(rebuilt.ok, true, rebuilt.error);
+    assert.equal(rebuilt.onto, upstream);
+    assert.equal(await git(['diff', before, OPEN], repo), '');
+  });
+
+  test('the merged slice asked for, or rebuilt, is refused: there is nothing left to cut', async () => {
+    const asked = await recut(ISSUE, { index: 1 });
+    assert.equal(asked.ok, false);
+    assert.match(asked.problems[0].detail, /slice #1's pull request #901 merged: its record is kept as it is/);
+
+    const rebuilt = await slice.materialize({ issue: ISSUE, index: 1, repoRoot: repo, subject: 'feat(main): exec takes a theme', force: true, home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(rebuilt.ok, false);
+    assert.match(rebuilt.error, /slice #1's pull request #901 merged/);
+    assert.equal(await git(['rev-parse', MERGED], repo), (await slice.read(ISSUE, { home })).slices[0].materialized.commit);
+  });
+});
+
+// A slice stacked on one that merged stands on the merged slice's branch until
+// /pd:resume moves it onto upstream, and that branch may be gone by then. The
+// re-cut measures it from where the slice below ended, or from upstream once it
+// moved there, and the rebuild puts it back where it stands: on the branch
+// below while it is still there, on upstream after the move — never back onto
+// a merged slice it has left.
+describe('a slice stacked on one that merged', () => {
+  const ISSUE = 4691;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  const UPPER = `DESKTOP-${ISSUE}/2-ui-theme`;
+  let seed;
+  let lowerTip;
+  let upstream;
+
+  before(async () => {
+    seed = await git(['rev-parse', 'main'], repo);
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'ui-theme', title: 'dark theme', files: [THEME], baseSlice: 1 },
+      ],
+    });
+    await published(ISSUE, [
+      { index: 1, subject: 'feat(main): exec takes a theme', pr: 911 },
+      { index: 2, subject: 'feat(ui): dark theme', pr: 912 },
+    ]);
+    lowerTip = await git(['rev-parse', LOWER], repo);
+    await git(['checkout', UPPER], repo);
+    await writeFiles(repo, { [THEME]: DARKER });
+    await commitAll(repo, 'fix(ui): a darker theme');
+
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { [EXEC]: CUT[EXEC] });
+    upstream = await commitAll(repo, 'feat(main): exec takes a theme (#911)');
+    await pr.markMerged({ issue: ISSUE, number: 911, home });
+    await git(['checkout', UPPER], repo);
+  });
+
+  after(async () => {
+    await git(['branch', '-f', 'main', seed], repo);
+  });
+
+  test('still on the merged slice’s branch: cut again from where that branch ends, and rebuilt on it', async () => {
+    const before = await git(['rev-parse', UPPER], repo);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    assert.deepEqual(result.settled, [{ index: 1, pr: 911, state: 'merged', files: 'upstream' }]);
+    assert.deepEqual(result.graph.slices[1].files, [THEME]);
+    const rebuilt = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(ui): dark theme', force: true, home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(rebuilt.ok, true, rebuilt.error);
+    assert.equal(rebuilt.onto, lowerTip);
+    assert.equal(await git(['diff', before, UPPER], repo), '');
+  });
+
+  test('moved onto upstream past it, the branch below gone: cut again and rebuilt on upstream', async () => {
+    await git(['rebase', '--quiet', '--onto', 'main', lowerTip, UPPER], repo);
+    await git(['branch', '-D', LOWER], repo);
+    const before = await git(['rev-parse', UPPER], repo);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    assert.deepEqual(result.graph.slices[1].files, [THEME]);
+    assert.equal(result.graph.slices[1].baseSlice, 1, 'the structure the person approved is kept');
+    const rebuilt = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(ui): dark theme', force: true, home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(rebuilt.ok, true, rebuilt.error);
+    assert.equal(rebuilt.onto, upstream);
+    assert.equal(await git(['merge-base', 'main', UPPER], repo), upstream);
+    assert.equal(await git(['diff', before, UPPER], repo), '');
+  });
+});
+
+describe('a slice whose pull request closed without merging', () => {
+  const ISSUE = 4692;
+  const OPEN = `DESKTOP-${ISSUE}/1-main-exec`;
+
+  test('is kept as it is, its files abandoned and out of the change set, the open one cut again', async () => {
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'ui-theme', title: 'dark theme', files: [THEME] },
+      ],
+    });
+    await published(ISSUE, [
+      { index: 1, subject: 'feat(main): exec takes a theme', pr: 921 },
+      { index: 2, subject: 'feat(ui): dark theme', pr: 922 },
+    ]);
+    await pr.markClosed({ issue: ISSUE, number: 922, reason: 'the maintainer took the theme another way', home });
+    await git(['checkout', OPEN], repo);
+    await writeFiles(repo, { [EXEC]: FIXED });
+    await commitAll(repo, 'fix(main): trim the theme');
+    const kept = (await slice.read(ISSUE, { home })).slices[1];
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    assert.deepEqual(result.settled, [{ index: 2, pr: 922, state: 'closed', files: 'abandoned' }]);
+    assert.deepEqual(result.graph.slices[1], kept);
+    assert.deepEqual(await contents(THEME, result.graph.source.ref, 'main'), await contents(THEME, 'main', 'main'));
+    assert.deepEqual(await contents(EXEC, result.graph.source.ref), [FIXED.trimEnd()]);
   });
 });

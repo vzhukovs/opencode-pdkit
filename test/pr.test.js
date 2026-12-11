@@ -257,6 +257,31 @@ describe('the merge rollup', () => {
     assert.ok(entries.some((entry) => entry.event === 'pr-closed' && entry.detail.includes('split')));
   });
 
+  // What `slice re-cut` and `slice materialize` are told, since lib/slice/
+  // cannot read prs.json: the slices whose pull requests are no longer open,
+  // each by the number the graph gives it, with the head its branch was last
+  // pushed at — what a slice stacked on it may still stand on once that
+  // branch is gone.
+  test('the slices whose pull requests merged or closed, by the number the graph gives each', async () => {
+    await pr.recordPush({ issue: ISSUE, number: 2871, head: 'a'.repeat(40), home });
+    await pr.markMerged({ issue: ISSUE, number: 2871, home });
+    await pr.markClosed({ issue: ISSUE, number: 2872, reason: 'maintainer took another approach', home });
+    const graph = {
+      slices: [
+        { index: 1, pr: 2871 },
+        { index: 2, pr: 2872 },
+        { index: 3, pr: 2873 },
+        { index: 4, pr: null },
+      ],
+    };
+
+    assert.deepEqual(pr.settledSlices(await pr.read(ISSUE, { home }), graph), [
+      { index: 1, pr: 2871, state: 'merged', head: 'a'.repeat(40) },
+      { index: 2, pr: 2872, state: 'closed', head: null },
+    ]);
+    assert.deepEqual(pr.settledSlices(null, graph), [], 'no pull request on record settles no slice');
+  });
+
   // A rework closes its first attempt and opens a second (the `rework` edge,
   // section 1). Without this the superseded pull request sits in the rollup
   // forever and the issue can never reach `merged` — and the one distinction

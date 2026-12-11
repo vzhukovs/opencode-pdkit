@@ -224,6 +224,33 @@ rebuild then moves the branch off it: on no branch, git may prune it while the
 pull request is still open. A rebuild whose change set git no longer has is
 refused, naming the re-cut, which reads it from the branch again.
 
+**A slice whose pull request merged or closed is kept as it is.** Upstream
+merges slices one at a time, and squash-merges them: a merged slice's change
+is upstream's under another commit, and its branch stands where it was cut.
+Read from that branch, its diff no longer agreed with a base the open slices
+were moved onto past the merge, and the re-cut refused on its files. Now the
+command reads `prs.json` through `lib/pr.js` and hands over which slices'
+pull requests merged or closed. Each such slice's record is carried as it is,
+held to no rule that reads the diff, and nothing is laid from its branch. A
+merged one's files are upstream's now; a closed one's are abandoned, as the
+rollup reads a pull request closed unmerged. Either way they are no longer the
+change set's to ship, so the commit the graph is read from has them as its
+base has them: upstream's merge where the open branches stand past it, or the
+file before the slice where they do not. They hold no base to anything, so
+nothing is refused for them, and an open slice may change one again. Naming
+one with `--slice` is refused, and so is rebuilding one.
+
+A slice stacked on one that merged or closed stands where it stands. While it
+is still on the branch below, that is where its diff starts and where a
+rebuild leaves it: at the branch, at the head its pull request was last pushed
+or read at, or at the commit it was built on, whichever is nearest its tip.
+Once `/pd:resume` has moved it onto the base branch past the merge, it starts
+where it forks from that, and a rebuild leaves it there. It is never put back
+on a merged slice it has left, and a branch below that is gone is no refusal.
+The re-cut and the rebuild ask `standsOnSettled` in `lib/slice/graph.js`, so
+they cannot disagree. Its graph record still names the slice below as its
+base: the structure the person approved is kept.
+
 **A rebuild reshapes a branch where it stands.** A slice's first branch is
 built on the base as it is then. A rebuild — `--force`, after a re-cut or
 over a change set that moved on — is built on the commit the branch already
@@ -233,7 +260,9 @@ branch cut weeks before rebased it onto upstream as well. On every issue with
 a pull request open that no longer applied, and the branch was put back:
 there was no way to squash a branch without rebasing it. A stacked slice
 rebuilt on the branch below is restacked, as `slice cascade` restacks it, and
-neither moves the stack onto upstream. Moving a slice onto a newer upstream
+neither moves the stack onto upstream. Above a slice whose pull request merged
+or closed, the branch below is no longer the stack's, and the rebuild leaves
+the slice where it stands (below). Moving a slice onto a newer upstream
 is `/pd:resume`'s job, done slice by slice and on purpose. A change set cut
 on another base than the branch stands on need not apply where it stands.
 The working branch forks where the work began, and a slice's branch where it

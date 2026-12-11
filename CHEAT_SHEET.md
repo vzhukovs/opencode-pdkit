@@ -349,7 +349,8 @@ pdkit slice materialize --issue <n> --slice <i> --subject "fix(main): …"
 pdkit slice re-cut --issue <n> [--slice <i> | --all]
                                            # the graph cut again from the slice branches, where review
                                            # fixes land: files added taken in, given back dropped; slices,
-                                           # pull requests, deviation, commits kept; no state moves
+                                           # pull requests, deviation, commits kept; a slice whose pull
+                                           # request merged or closed kept as it is; no state moves
 pdkit slice join --issue <n> --slices 1,2,3   # review wants one PR: a commit per old slice
 pdkit pr supersede <old> --by <new> --body <f> [--confirm]
                                            # close a replaced PR upstream, with the comment
