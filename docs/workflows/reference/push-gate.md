@@ -69,6 +69,10 @@ does:
   `GIT_CONFIG_*` in front of the command, or in any configuration file git
   reads, and a `!` alias whose shell command pushes. The gate reads the alias
   where the command runs and judges what it runs, by every rule on this page
+- a push from a tree that fetches from somebody else's project, sent to
+  podman-desktop or the fork by `remote.<r>.pushurl`, `url.<base>.pushInsteadOf`
+  or `insteadOf`: the gate reads where a push goes as git computes it, not
+  where the tree fetches from
 - `gh pr create|new|edit|review|comment|close`; `gh issue create|new|comment|close|develop`
   are refused always
 - `gh api` with a mutating method, or with none named a field or a body, in

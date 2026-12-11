@@ -93,4 +93,32 @@ describe('scope', () => {
     const where = await scope({ commandLine: 'git push', cwd: '/nonexistent/at/all', env: {}, config: {} });
     assert.equal(where.outside, false);
   });
+
+  // A push goes where its push URL says, which a fetch URL elsewhere does not
+  // tell: remote.<r>.pushurl, url.<base>.pushInsteadOf.
+  test('a push whose URL is podman-desktop, or the fork, is inside, whatever the remotes fetch from', async () => {
+    for (const url of ['https://github.com/podman-desktop/podman-desktop.git', 'git@github.com:someone/pd-fork.git']) {
+      const where = await scope({
+        commandLine: 'git push origin main',
+        cwd: process.cwd(),
+        env: {},
+        config: { repo: { upstream: 'podman-desktop/podman-desktop', fork: 'someone/pd-fork' } },
+        destinations: [{ url, from: 'remote.origin.pushurl' }],
+      });
+      assert.equal(where.outside, false, url);
+      assert.equal(where.reason, `the push goes to ${url} (remote.origin.pushurl)`);
+    }
+  });
+
+  test('a push URL elsewhere proves nothing either way: the remotes still decide', async () => {
+    const where = await scope({
+      commandLine: 'git push origin main',
+      cwd: '/nonexistent/at/all',
+      env: {},
+      config: {},
+      destinations: [{ url: 'https://example.com/project.git', from: 'remote.origin.url' }],
+    });
+    assert.equal(where.outside, false);
+    assert.match(where.reason, /not inside a git repository/);
+  });
 });

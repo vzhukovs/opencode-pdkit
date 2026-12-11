@@ -140,6 +140,9 @@ podman-desktop**:
 - the line names neither slug nor the name as a whole word (`podman-desktop.git`
   matches, `podman-desktop-kit` does not), so a URL or `gh -R` pointing there is
   gated;
+- a push is not sent there: the URL it goes to, as git computes it from the
+  configuration the push is sent with, names neither, wherever the tree
+  fetches from ([below](#what-git-reads-besides-the-line));
 - nothing in it moves where the command runs: no `cd`, `pushd` or `popd`, no
   `git -C`, `--git-dir` or `--work-tree`, no `GIT_DIR`, `GIT_WORK_TREE` or
   `GH_REPO` in the line or in the hook's environment;
@@ -319,7 +322,7 @@ looks, and the rules judge what will run:
 - **A builtin is read as written.** git runs a builtin before it looks for an
   alias of its name, so `git status` reads no configuration and costs nothing.
   Every other subcommand may be an alias, and one
-  `git config -z --get-regexp '^(alias|branch|push|remote)\.'` reads it, run
+  `git config -z --get-regexp '^(alias|branch|push|remote|url)\.'` reads it, run
   where the command runs with what the command gives it: its own `-c`,
   `--config-env`, `-C`, `--git-dir` and `--work-tree`, and the variables in
   front of it that decide which configuration git reads (`GIT_CONFIG_*`,
@@ -361,6 +364,22 @@ looks, and the rules judge what will run:
   ([above](#the-gate-guards-podman-desktop-and-stands-aside-only-where-that-is-proven)):
   an alias that pushes to podman-desktop's URL, or moves into its clone, is
   inside wherever it runs from.
+- **A push is where its push URL says.** The scope read the remotes by the
+  URL they fetch from, and from a tree that fetched from somebody else's
+  project a push went to podman-desktop, or to the fork, past the gate: git
+  sends it to `remote.<name>.pushurl`, rewritten by `url.<base>.insteadOf`
+  and never by `pushInsteadOf`; with none, to `remote.<name>.url`, or the word
+  itself when the line names no remote of that name, those a
+  `url.<base>.pushInsteadOf` begins rewritten by it and the others not pushed
+  to, or with none that begins any, each rewritten by `insteadOf`. Of the
+  prefixes that begin a URL the longest wins, and of two as long the one whose
+  base git read first; an empty value empties the list before it. That is
+  what `git remote get-url --push --all` says for a remote, and where a real
+  push landed in every case tried with git 2.54; `git ls-remote --get-url`
+  names the fetch URL, `insteadOf` applied and `pushInsteadOf` not. The gate
+  computes it from the read above, `url.` among its sections, for every remote
+  the push may go to, so it costs no process more; a URL that names
+  podman-desktop or the fork keeps the gate on.
 
 **Failing closed.** Where the gate needs the configuration and cannot read it,
 it refuses a `git push`, and a subcommand that could be an alias of one, saying

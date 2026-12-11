@@ -569,6 +569,19 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A push whose push URL was podman-desktop went past the gate from a tree
+  that fetches from elsewhere.** The gate stands aside where a command is
+  proven to act outside podman-desktop, and it read where a tree is by the
+  URLs its remotes fetch from. A push goes where its push URL says:
+  `remote.<r>.pushurl`, `url.<base>.pushInsteadOf` rewriting the fetch URL,
+  `url.<base>.insteadOf` rewriting a push URL or a word on the line that names
+  no remote, each sent a push to podman-desktop, or to the fork, with no token
+  and past every refusal. Now the URL each remote the push may go to is sent
+  to is computed as git computes it, from the configuration the gate already
+  reads for the push, and a push sent to podman-desktop or the fork is held
+  as one, wherever the tree fetches from. It costs no process more.
+  - `pdkit doctor --gate-selftest` drives a push whose `pushurl` is upstream,
+    and one `pushInsteadOf` sends there, from a tree that fetches elsewhere.
 - **`gh api` was read by words, not as gh reads its options.** A read that
   sends fields was refused: `gh api -X GET -f q=… search/issues` searches,
   gh sending the fields of a GET as its query string, and the gate took the

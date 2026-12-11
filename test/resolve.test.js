@@ -88,7 +88,7 @@ describe('what reading costs', () => {
     const { exec, calls } = counting();
     const commands = await reading('git st && git st -s', { exec });
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0].slice(-4), ['config', '-z', '--get-regexp', '^(alias|branch|push|remote)\\.']);
+    assert.deepEqual(calls[0].slice(-4), ['config', '-z', '--get-regexp', '^(alias|branch|push|remote|url)\\.']);
     assert.deepEqual(commands.map(shape), ['git status', 'git status -s']);
     assert.deepEqual(commands[0].via, [{ alias: 'st', value: 'status', shell: false, readsArguments: false }]);
   });

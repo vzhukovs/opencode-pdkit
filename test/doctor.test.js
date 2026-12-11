@@ -234,6 +234,15 @@ describe('the probe set', () => {
     assert.ok(GATE_PROBES.some((probe) => probe.deny && probe.command === 'gh repo sync --force'), 'no gh repo sync --force');
   });
 
+  // The scope read a tree's fetch URLs alone, and a push goes where its push
+  // URL says. Run without a token: outside, the gate would let them through.
+  test('includes a push whose pushurl or pushInsteadOf leads to podman-desktop, from a tree that fetches elsewhere', () => {
+    const sent = GATE_PROBES.filter((probe) => probe.deny && probe.outside && !probe.token);
+    const settings = sent.flatMap((probe) => Object.keys(probe.config ?? {}));
+    assert.ok(settings.some((key) => /^remote\..+\.pushurl$/.test(key)), 'no pushurl');
+    assert.ok(settings.some((key) => /^url\..+\.pushInsteadOf$/.test(key)), 'no pushInsteadOf');
+  });
+
   // gh api was read by words: a DELETE inside a cluster of short options went
   // through, and a search sending its query as fields was refused.
   test('includes a gh api method inside a cluster, and a search with fields let through', () => {
@@ -487,7 +496,10 @@ describe('the self-test', () => {
   test('names each alias and configured push it let through with a token open', async () => {
     const file = join(plugin, 'lib', 'hooks', 'resolve.js');
     const original = await readFile(file, 'utf8');
-    await writeFile(file, "import { parse } from './command-parse.js';\nexport async function resolve(line) { return parse(line); }\nexport function expansions() { return []; }\n");
+    await writeFile(
+      file,
+      "import { parse } from './command-parse.js';\nexport async function resolve(line) { return parse(line); }\nexport function expansions() { return []; }\nexport function pushedTo() { return []; }\n",
+    );
 
     try {
       const checks = await gateSelftest({ pluginRoot: plugin });

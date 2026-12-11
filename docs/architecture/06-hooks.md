@@ -57,7 +57,9 @@ on is not on the line
 ([section 6](../specification/06-hooks.md#what-another-program-runs-and-what-the-shell-fills-in)).
 And what git reads besides the line: an alias is judged as what it runs, and a
 push with the configuration it is sent with, both read where the command runs
-([section 6](../specification/06-hooks.md#what-git-reads-besides-the-line)).
+— the URL a push goes to among it, so a tree that fetches from somebody else's
+project is still podman-desktop's to a push its `pushurl` or `pushInsteadOf`
+sends there ([section 6](../specification/06-hooks.md#what-git-reads-besides-the-line)).
 
 **How the hooks reach Open Code.** The rules know nothing of Open Code. They
 live in `lib/hooks/` and run as they did under Claude Code: an event that

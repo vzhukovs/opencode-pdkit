@@ -719,6 +719,59 @@ describe('outside podman-desktop', () => {
     }
   });
 
+  // A push goes where its push URL says, and the scope read the fetch URLs
+  // alone: from a repository that fetches from somebody else's project, each
+  // of these pushed to podman-desktop, or to the fork, with no token and past
+  // every deny rule.
+  describe('a push whose URL is podman-desktop where the fetch URL is not', () => {
+    const PD = 'https://github.com/podman-desktop/podman-desktop.git';
+    const FETCH = 'git@github.com:someone/podman-desktop-kit.git';
+
+    for (const [why, settings, line] of [
+      ['remote.<r>.pushurl', [['remote.origin.pushurl', PD]], 'git push origin main'],
+      ['url.<base>.pushInsteadOf on the fetch URL', [[`url.${PD}.pushInsteadOf`, FETCH]], 'git push origin main'],
+      ['url.<base>.insteadOf on the push URL', [['remote.origin.pushurl', 'https://example.com/mirror.git'], [`url.${PD}.insteadOf`, 'https://example.com/mirror.git']], 'git push origin main'],
+      ['url.<base>.insteadOf on the fetch URL', [[`url.${PD}.insteadOf`, FETCH]], 'git push origin main'],
+      ['pushInsteadOf on a URL the line names', [[`url.${PD}.pushInsteadOf`, 'https://example.com/elsewhere.git']], 'git push https://example.com/elsewhere.git main'],
+      ['insteadOf on a word that names no remote', [[`url.${PD}.insteadOf`, 'pd']], 'git push pd main'],
+      ['a push that names no remote, to the one git falls back to', [['remote.origin.pushurl', PD]], 'git push'],
+      ['a pushurl to the fork', [['remote.origin.pushurl', 'git@github.com:someone/podman-desktop.git']], 'git push origin main'],
+    ]) {
+      test(`is gated: ${why}`, async () => {
+        const tree = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-pushurl-'));
+        try {
+          await run('git', ['init', '-q', '-b', 'main'], { cwd: tree });
+          await run('git', ['remote', 'add', 'origin', FETCH], { cwd: tree });
+          for (const [key, value] of settings) await run('git', ['config', '--add', key, value], { cwd: tree });
+
+          const plain = await elsewhere(line, tree);
+          assert.equal(plain.block, true, `${line} ran outside`);
+          assert.equal(plain.rule, 'push');
+          // Inside, the deny rules hold as well.
+          const forced = await elsewhere(line.replace('git push', 'git push --force'), tree);
+          assert.equal(forced.block, true);
+          assert.equal(forced.rule, 'force-push-without-lease');
+        } finally {
+          await rm(tree, { recursive: true, force: true });
+        }
+      });
+    }
+
+    test('a push URL elsewhere leaves the gate aside', async () => {
+      const tree = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-pushurl-'));
+      try {
+        await run('git', ['init', '-q', '-b', 'main'], { cwd: tree });
+        await run('git', ['remote', 'add', 'origin', FETCH], { cwd: tree });
+        await run('git', ['config', 'remote.origin.pushurl', 'https://example.com/mirror.git'], { cwd: tree });
+        const decision = await elsewhere('git push --force origin main', tree);
+        assert.equal(decision.block, false);
+        assert.match(decision.message, /guards podman-desktop/);
+      } finally {
+        await rm(tree, { recursive: true, force: true });
+      }
+    });
+  });
+
   // What an alias expands to is where it acts: a line that names nothing
   // can still push to podman-desktop through an alias defined in the
   // repository it runs in.

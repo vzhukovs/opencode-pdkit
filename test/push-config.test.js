@@ -23,12 +23,20 @@
 // + refspec earlier with `git config` turned a later plain push, answered by
 // a token, into a forced one.
 
-import { test, describe } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 import { parse } from '../lib/hooks/command-parse.js';
-import { defaultRemote, pushFacts } from '../lib/hooks/push-config.js';
+import { readConfig } from '../lib/hooks/git-config.js';
+import { defaultRemote, pushFacts, pushUrls } from '../lib/hooks/push-config.js';
+import { cleanup } from './helpers/repo-fixture.js';
 
+const run = promisify(execFile);
 const one = (line) => parse(line)[0];
 const entries = (object) => Object.entries(object).flatMap(([key, value]) => (Array.isArray(value) ? value.map((v) => ({ key, value: v })) : [{ key, value }]));
 
@@ -151,5 +159,120 @@ describe('pushFacts: a remote defined by a file the gate does not read', () => {
 
   test('a configured URL wins over the file, as in git', () => {
     assert.deepEqual(pushFacts(one('git push legacy'), entries({ 'remote.legacy.url': 'a' }), { branch: 'main', files: ['legacy'] }).legacy, []);
+  });
+});
+
+// Where a push goes is not where the fetch URL says: remote.<r>.pushurl, and
+// url.<base>.pushInsteadOf and .insteadOf, send it elsewhere, and the scope
+// of the gate read the fetch URL alone. Held here to git itself: what
+// `git remote get-url --push --all` says for a remote, and where a dry run of
+// the push says it pushes for a word that names none — the two agreed with
+// where a real push landed, in every case below, on git 2.54.
+describe('pushUrls: where git sends a push, held to git', () => {
+  let scratch;
+  let env;
+
+  before(async () => {
+    scratch = await mkdtemp(join(tmpdir(), 'pdkit-push-urls-'));
+    await writeFile(join(scratch, 'global.gitconfig'), '');
+    env = { ...process.env, GIT_CONFIG_GLOBAL: join(scratch, 'global.gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
+    for (const name of ['A', 'A2', 'B', 'C']) await run('git', ['init', '-q', '--bare', join(scratch, `${name}.git`)], { env });
+  });
+
+  after(async () => {
+    await cleanup(scratch);
+  });
+
+  const path = (name) => join(scratch, name);
+  let made = 0;
+
+  /** A repository with these settings, `git config --add` each in order. */
+  async function repository(settings) {
+    made += 1;
+    const cwd = join(scratch, `work${made}`);
+    await mkdir(cwd);
+    await run('git', ['init', '-q'], { cwd, env });
+    for (const [key, value] of settings) await run('git', ['config', '--add', key, value], { cwd, env });
+    const read = await readConfig({ cwd, globals: [], env: {} }, { base: env });
+    assert.ok(read.ok, read.error);
+    return { cwd, entries: read.entries };
+  }
+
+  const gitSays = async (cwd, remote) => (await run('git', ['remote', 'get-url', '--push', '--all', remote], { cwd, env })).stdout.trim().split('\n');
+
+  for (const [title, settings] of [
+    ['a plain url', () => [['remote.origin.url', path('A.git')]]],
+    ['a pushurl', () => [['remote.origin.url', path('A.git')], ['remote.origin.pushurl', path('B.git')]]],
+    ['pushInsteadOf on the url', () => [['remote.origin.url', path('A.git')], [`url.${path('B.git')}.pushInsteadOf`, path('A.git')]]],
+    ['insteadOf on the url', () => [['remote.origin.url', path('A.git')], [`url.${path('B.git')}.insteadOf`, path('A.git')]]],
+    ['a pushurl is not rewritten by pushInsteadOf', () => [['remote.origin.url', path('A.git')], ['remote.origin.pushurl', path('C.git')], [`url.${path('B.git')}.pushInsteadOf`, path('C.git')]]],
+    ['a pushurl is rewritten by insteadOf', () => [['remote.origin.url', path('A.git')], ['remote.origin.pushurl', path('C.git')], [`url.${path('B.git')}.insteadOf`, path('C.git')]]],
+    ['a pushurl wins over pushInsteadOf on the url', () => [['remote.origin.url', path('A.git')], ['remote.origin.pushurl', path('C.git')], [`url.${path('B.git')}.pushInsteadOf`, path('A.git')]]],
+    ['pushInsteadOf wins over insteadOf for a push', () => [['remote.origin.url', path('A.git')], [`url.${path('B.git')}.pushInsteadOf`, path('A.git')], [`url.${path('C.git')}.insteadOf`, path('A.git')]]],
+    ['the longest prefix wins', () => [['remote.origin.url', path('A.git')], [`url.${path('B.git')}.insteadOf`, scratch], [`url.${path('C')}.insteadOf`, path('A')]]],
+    ['pushInsteadOf first, however short', () => [['remote.origin.url', path('A.git')], [`url.${path('B')}.pushInsteadOf`, path('A')], [`url.${path('C.git')}.insteadOf`, path('A.git')]]],
+    ['of two prefixes as long, the first base', () => [['remote.origin.url', path('A.git')], [`url.${path('C')}.insteadOf`, path('A')], [`url.${path('B')}.insteadOf`, path('A')]]],
+    ['two urls, pushInsteadOf matching one: only that one', () => [['remote.origin.url', path('A.git')], ['remote.origin.url', path('A2.git')], [`url.${path('B.git')}.pushInsteadOf`, path('A.git')]]],
+    ['two urls, no rewrite: both', () => [['remote.origin.url', path('A.git')], ['remote.origin.url', path('A2.git')]]],
+    ['a pushurl and no url', () => [['remote.origin.pushurl', path('B.git')]]],
+    ['an empty pushInsteadOf matches every url', () => [['remote.origin.url', path('A.git')], [`url.${path('B.git')}.pushInsteadOf`, '']]],
+    ['an empty pushurl empties the list', () => [['remote.origin.url', path('A.git')], ['remote.origin.pushurl', path('B.git')], ['remote.origin.pushurl', '']]],
+    ['the variable in any case', () => [['remote.origin.url', path('A.git')], [`url.${path('B.git')}.PUSHINSTEADOF`, path('A.git')]]],
+  ]) {
+    test(title, async () => {
+      const { cwd, entries: read } = await repository(settings());
+      assert.deepEqual(
+        pushUrls(read, 'origin').map((destination) => destination.url),
+        await gitSays(cwd, 'origin'),
+      );
+    });
+  }
+
+  // `git remote get-url` knows only remotes. A word on the line that names
+  // none is a URL to git, rewritten as one: a dry run says where it pushes.
+  test('a word on the line that names no remote, rewritten as a URL', async () => {
+    for (const [word, settings] of [
+      [path('A.git'), [[`url.${path('B.git')}.pushInsteadOf`, path('A.git')]]],
+      [path('A.git'), [[`url.${path('B.git')}.insteadOf`, path('A.git')]]],
+      ['nick', [[`url.${path('C.git')}.insteadOf`, 'nick']]],
+    ]) {
+      const { cwd, entries: read } = await repository(settings);
+      await run('git', ['commit', '-q', '--allow-empty', '-m', 'x'], { cwd, env: { ...env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@example.test', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@example.test' } });
+      const { stderr } = await run('git', ['push', '--dry-run', '-v', word, 'HEAD:refs/heads/probe'], { cwd, env });
+      const said = /^Pushing to (.+)$/m.exec(stderr)?.[1];
+      assert.deepEqual(pushUrls(read, word).map((destination) => destination.url), [said], word);
+    }
+  });
+
+  test('each URL says which setting sent the push there', () => {
+    const config = entries({
+      'remote.origin.url': 'https://example.com/a.git',
+      'remote.fork.url': 'https://example.com/b.git',
+      'remote.fork.pushurl': 'https://example.com/pushed.git',
+      'url.https://github.com/podman-desktop/podman-desktop.git.pushinsteadof': 'https://example.com/a.git',
+      'url.https://example.com/rewritten.git.insteadof': 'https://example.com/pushed.git',
+    });
+    assert.deepEqual(pushUrls(config, 'origin'), [
+      { url: 'https://github.com/podman-desktop/podman-desktop.git', from: 'remote.origin.url, rewritten by url.https://github.com/podman-desktop/podman-desktop.git.pushInsteadOf' },
+    ]);
+    assert.deepEqual(pushUrls(config, 'fork'), [{ url: 'https://example.com/rewritten.git', from: 'remote.fork.pushurl, rewritten by url.https://example.com/rewritten.git.insteadOf' }]);
+    assert.deepEqual(pushUrls(entries({ 'remote.origin.url': 'https://example.com/a.git' }), 'origin'), [{ url: 'https://example.com/a.git', from: 'remote.origin.url' }]);
+  });
+});
+
+// The URLs of every remote the push may go to, as pushFacts reads the line:
+// the scope of the gate asks whether any of them is podman-desktop.
+describe('pushFacts: the URLs the push may go to', () => {
+  test('each word that may name the remote, and the one git falls back to', () => {
+    const config = entries({
+      'remote.origin.url': 'https://example.com/a.git',
+      'remote.origin.pushurl': 'https://github.com/podman-desktop/podman-desktop.git',
+      'remote.backup.url': 'https://example.com/b.git',
+    });
+    const urls = (line) => pushFacts(one(line), config, { branch: 'main' }).urls.map((destination) => `${destination.remote} ${destination.url}`);
+    assert.ok(urls('git push').includes('origin https://github.com/podman-desktop/podman-desktop.git'));
+    assert.ok(urls('git push backup main').includes('backup https://example.com/b.git'));
+    // The fallback stays among them: which word names the remote the line cannot always say.
+    assert.ok(urls('git push -o ci.skip backup').includes('origin https://github.com/podman-desktop/podman-desktop.git'));
   });
 });
