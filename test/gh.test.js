@@ -926,7 +926,19 @@ describe('the aliases gh alias list prints', () => {
 
   test('what gh writes, read back as it was set', { skip: installed ? false : 'gh is not on the PATH' }, async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'pdkit-gh-aliases-'));
-    const env = { PATH: process.env.PATH, HOME: scratch, GH_CONFIG_DIR: join(scratch, 'gh'), GH_NO_UPDATE_NOTIFIER: '1', GH_PROMPT_DISABLED: '1' };
+    // The suite's environment, which a program needs on every platform, with a
+    // configuration of the test's own and no token: nothing reaches GitHub.
+    const env = {
+      ...process.env,
+      HOME: scratch,
+      GH_CONFIG_DIR: join(scratch, 'gh'),
+      // The person's extensions would take an alias's name.
+      XDG_DATA_HOME: join(scratch, 'data'),
+      GH_TOKEN: undefined,
+      GITHUB_TOKEN: undefined,
+      GH_NO_UPDATE_NOTIFIER: '1',
+      GH_PROMPT_DISABLED: '1',
+    };
     const values = {
       p: 'pr create --title "a b"',
       'pr m': 'pr merge',

@@ -51,7 +51,20 @@ const WITH_GH = { skip: installed ? false : 'gh is not on the PATH' };
 /** A gh with a configuration and a home of the test's own, run with no token. */
 async function isolatedGh() {
   const scratch = await mkdtemp(join(tmpdir(), 'pdkit-gh-tree-'));
-  const env = { PATH: process.env.PATH, HOME: scratch, GH_CONFIG_DIR: join(scratch, 'gh'), XDG_DATA_HOME: join(scratch, 'data'), GH_NO_UPDATE_NOTIFIER: '1', GH_PROMPT_DISABLED: '1', NO_COLOR: '1' };
+  // The suite's environment, which a program needs on every platform, with a
+  // configuration, data and home of the test's own and no token: the person's
+  // aliases and extensions would take a name the test uses.
+  const env = {
+    ...process.env,
+    HOME: scratch,
+    GH_CONFIG_DIR: join(scratch, 'gh'),
+    XDG_DATA_HOME: join(scratch, 'data'),
+    GH_TOKEN: undefined,
+    GITHUB_TOKEN: undefined,
+    GH_NO_UPDATE_NOTIFIER: '1',
+    GH_PROMPT_DISABLED: '1',
+    NO_COLOR: '1',
+  };
   const gh = async (...args) => {
     try {
       const { stdout, stderr } = await run('gh', args, { env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
