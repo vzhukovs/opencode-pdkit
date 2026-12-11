@@ -14,20 +14,28 @@
 
    It reads the slice's files from its branch: a file the round added is the
    slice's now, and one it gave back is not. A file counts as given back only
-   if the branch once had it: a commit on the branch touched it, or its cut
-   wrote it. It counts as added only if its cut did not write it. A branch
-   cut for other files is refused, naming the file and
-   `pdkit slice materialize --force` first. A join or a split can leave a
-   slice on the branch of a slice before it until the slice is cut. The slices, their order, the
-   pull request each carries, the deviation the person approved and a joined
-   slice's commits stay as they were. The files of this one changed as the
-   person decided in step 4, so the state does not move, and the command moves
-   none. It rebuilds nothing either: the round's commits stay on the pull
-   request as they are. With several slices it puts a commit on the working
-   branch, laying the branch's files over it, since one slice's branch is not
-   the whole change set. A slice whose pull request merged or closed is kept
-   as it is, and the output says so: its files are upstream's now, or
-   abandoned, and they hold up nothing.
+   if a commit on the branch touches it or the branch's cut wrote it, and as
+   added only if the cut did not write it. The cut is read from the slice's
+   record of it; for a branch cut before the record, from the branch's
+   reflog, or else from its first commit over its base. The first re-cut of
+   such a branch records its cut, and says so. A branch cut for other files
+   is refused, naming the file and `pdkit slice materialize --force` first: a
+   join or a split can leave a slice on the branch of a slice before it until
+   the slice is cut. The refusal also names the cut by hand: for a file a
+   round on this branch gave back where a squash left no commit to show it,
+   which the rebuild would put back, and, when the cut was read from the
+   first commit, for a round's file an amend folded into it. Take that way
+   only when you know a round on this branch did so.
+
+   The slices, their order, the pull request each carries, the deviation the
+   person approved and a joined slice's commits stay as they were. The files
+   of this one changed as the person decided in step 4, so the state does not
+   move, and the command moves none. It rebuilds nothing either: the round's
+   commits stay on the pull request as they are. With several slices it puts
+   a commit on the working branch, laying the branch's files over it, since
+   one slice's branch is not the whole change set. A slice whose pull request
+   merged or closed is kept as it is, and the output says so: its files are
+   upstream's now, or abandoned, and they hold up nothing.
 
    It refuses a file another slice owns — two branches changing one file, a
    file that moved between slices, a fix of the slice above made on the

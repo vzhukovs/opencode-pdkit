@@ -77,28 +77,38 @@ and their links go into the repository they were released from.
   `pdkit slice re-cut --issue <n> [--slice <i> | --all]` reads each slice's
   files from its branch: a file the branch added is the slice's, one it gave
   back is not, and a file added to a slice published as several commits joins
-  the commit of its layer. Given back means the branch once had the file: a
-  commit on it touched the file, or the record of its cut says the cut wrote
-  it, which survives a squash. Added means its cut did not write it. A branch
-  that fails either was not cut for the slice as the graph has it: an
-  approved join or split leaves a slice on the branch of one before it until
-  the slice is cut. Read as the slice, it would have dropped a file the new
-  cut gave the slice, or taken back a file the new cut removed, without a
-  word. It is refused, naming the file and `slice materialize --force` first. It keeps the slices, their order, the pull request
-  each carries, the deviation from the plan the person approved, and a joined
-  slice's commits and the pull requests it replaces. It moves no state and
-  rebuilds nothing. With several slices, a commit on the working branch lays
-  each branch's files over it, measured from where the branches stand, so the
-  rebuild after it is a reshape. It refuses, naming the file, what would
-  change the cut instead: a file two branches change, a file that moved
-  between slices, a lower branch carrying the upper slice's file, branches on
-  bases upstream changed a file between. It also refuses the working branch
-  checked out, and any state other than `slices-approved`, `preflight-green`,
-  `pr-open` and `review-in-progress` — `sliced` too, where the graph is a cut
-  nobody has approved yet and the branches were cut from the one before it,
-  so a slice of the new cut can carry the name of a branch cut for other
-  files. A tree standing on a branch it reads, with a change not committed,
-  is warned about. `pdkit slice join`'s refusal of a branch review moved names
+  the commit of its layer. Given back means the branch had the file: a commit
+  on it touches the file, or its cut wrote it. Added means its cut did not
+  write it. The cut is read from the slice's record of it. On a branch cut
+  before the record, it comes from the branch's reflog, which keeps the
+  commits the cut made through a squash or an amend since, or else from the
+  branch's first commit over its base. The first re-cut of such a branch
+  records its cut, so later re-cuts and rebuilds read it like a branch cut
+  after the record existed. A branch that fails either test was not cut for
+  the slice as the graph has it: an approved join or split leaves a slice on
+  the branch of one before it until the slice is cut. Read as the slice, it
+  would have dropped a file the new cut gave the slice, or taken back a file
+  the new cut removed, without a word. It is refused, naming the file and
+  `slice materialize --force` first. Beside it the refusal names the cut by
+  hand: for a file it would drop, which a round may have given back where a
+  squash left no commit to show it, and which the rebuild would put back;
+  and, with the cut read from the first commit, for a file an amend folded
+  in. It keeps the slices, their order,
+  the pull request each carries, the deviation from the plan the person
+  approved, and a joined slice's commits and the pull requests it replaces.
+  It moves no state and rebuilds nothing. With several slices, a commit on
+  the working branch lays each branch's files over it, measured from where
+  the branches stand, so the rebuild after it is a reshape. It refuses,
+  naming the file, what would change the cut instead: a file two branches
+  change, a file that moved between slices, a lower branch carrying the upper
+  slice's file, branches on bases upstream changed a file between. It also
+  refuses the working branch checked out, and any state other than
+  `slices-approved`, `preflight-green`, `pr-open` and `review-in-progress` —
+  `sliced` too, where the graph is a cut nobody has approved yet and the
+  branches were cut from the one before it, so a slice of the new cut can
+  carry the name of a branch cut for other files. A tree standing on a branch
+  it reads, with a change not committed, is warned about.
+  `pdkit slice join`'s refusal of a branch review moved names
   it, `--all`, then the join again; in `sliced` it names the `git checkout`
   by hand, as before. A slice whose pull request merged or closed, as
   `prs.json` has it, is kept as it is, and nothing is read from its branch:

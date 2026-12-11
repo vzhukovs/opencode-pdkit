@@ -54,6 +54,7 @@ import {
   treeHolds,
   differingPaths,
   entriesAt,
+  reflog,
 } from '../lib/repo.js';
 import { cleanup, commitAll, git as fixtureGit, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
@@ -372,6 +373,32 @@ describe('git primitives', () => {
     assert.equal(found.get('added.ts').blob, (await run_(['rev-parse', 'HEAD:added.ts'])).stdout.trim());
     assert.deepEqual(await entriesAt('HEAD', [], { cwd: work }), new Map());
     assert.equal(await entriesAt('d'.repeat(40), ['added.ts'], { cwd: work }), null);
+  });
+
+  // A re-cut reads the cut a branch was made with from its reflog, where a
+  // squash made in place since leaves it. An empty log is no evidence, which
+  // is not the same as a ref git cannot read.
+  test('reflog gives each move of a ref, newest first; none for a ref with no log; null for no such ref', async () => {
+    const head = (await run_(['rev-parse', 'DESKTOP-3001/work'])).stdout.trim();
+    const parent = (await run_(['rev-parse', 'DESKTOP-3001/work~1'])).stdout.trim();
+    const base = (await run_(['rev-parse', 'DESKTOP-3001/work~2'])).stdout.trim();
+
+    const moves = await reflog('refs/heads/DESKTOP-3001/work', { cwd: work });
+
+    assert.deepEqual(moves, [
+      { commit: head, parents: [parent], subject: 'commit: fix: bump x' },
+      { commit: parent, parents: [base], subject: 'commit: feat(main): add x' },
+      { commit: base, parents: (await run_(['rev-parse', `${base}^@`])).stdout.split('\n').filter(Boolean), subject: 'branch: Created from HEAD' },
+    ]);
+
+    await run_(['branch', 'unlogged', 'main']);
+    try {
+      await run_(['reflog', 'expire', '--expire=now', '--expire-unreachable=now', 'refs/heads/unlogged']);
+      assert.deepEqual(await reflog('refs/heads/unlogged', { cwd: work }), []);
+    } finally {
+      await run_(['branch', '-q', '-D', 'unlogged']);
+    }
+    assert.equal(await reflog('refs/heads/no-such-branch', { cwd: work }), null);
   });
 });
 
