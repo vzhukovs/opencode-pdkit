@@ -152,6 +152,63 @@ describe('unconditional refusals', () => {
   });
 });
 
+// The weakness `pdkit publish --pr` was fixed for, typed by hand: a bare lease
+// reads the remote-tracking ref, a fetch moves that ref onto whatever somebody
+// else pushed, and the push drops it. A token was all the gate asked of it.
+describe('a forced push', () => {
+  const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+  const pushLeft = async () => (await gate.verify({ branch: BRANCH, use: 'push', home })).valid;
+
+  test('a lease that names no commit is refused with a token, which stays unspent', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+
+    for (const line of [`git push --force-with-lease origin ${BRANCH}`, `git push --force-with-lease=refs/heads/${BRANCH} origin ${BRANCH}`]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, 'lease-without-commit', line);
+      assert.match(decision.reason, /--force-with-lease=refs\/heads\/<branch>:<commit>/);
+    }
+    assert.equal(await pushLeft(), true, 'the token is not spent on a refusal');
+  });
+
+  test('the explicit lease is allowed with a token, and spends its push', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+
+    const decision = await handle(bash(`git push --force-with-lease=refs/heads/${BRANCH}:${SHA} origin ${BRANCH}`));
+    assert.equal(decision.block, false, decision.reason);
+    assert.match(decision.message, /spent/);
+    assert.equal(await pushLeft(), false);
+  });
+
+  test('and is refused without one, as any push', async () => {
+    const decision = await handle(bash(`git push --force-with-lease=refs/heads/${BRANCH}:${SHA} origin ${BRANCH}`));
+    assert.equal(decision.block, true);
+    assert.equal(decision.rule, 'push');
+    assert.match(decision.reason, /no consent token for push/);
+  });
+
+  // The token is checked on the branch a refspec lands on, so +HEAD:<branch>
+  // and :<branch> answered to the token of the branch they replace or delete.
+  test('a + refspec, a deletion and a mirror are refused with a token', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+
+    for (const [line, rule] of [
+      [`git push origin +HEAD:${BRANCH}`, 'forced-refspec'],
+      [`git push origin +${BRANCH}`, 'forced-refspec'],
+      [`git push --force-with-lease=refs/heads/${BRANCH}:${SHA} origin +${BRANCH}`, 'forced-refspec'],
+      [`git -c remote.origin.push=+HEAD:refs/heads/${BRANCH} push origin`, 'forced-refspec'],
+      [`git push origin :${BRANCH}`, 'push-deletes'],
+      [`git push origin --delete ${BRANCH}`, 'push-deletes'],
+      ['git push --mirror origin', 'mirror-push'],
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, rule, line);
+    }
+    assert.equal(await pushLeft(), true, 'the token is not spent on a refusal');
+  });
+});
+
 describe('the gate', () => {
   test('a push without a token is refused', async () => {
     const decision = await handle(bash('git push'));
@@ -418,6 +475,10 @@ describe('outside podman-desktop', () => {
   test('deny rules stand aside in another repository', async () => {
     for (const line of [
       'git push --force origin main',
+      'git push --force-with-lease origin main',
+      'git push origin +main',
+      'git push origin :old',
+      'git push --mirror origin',
       'git commit --no-verify -m x',
       'git add -A',
       'git rebase -i main',

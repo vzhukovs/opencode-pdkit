@@ -166,6 +166,21 @@ describe('the probe set', () => {
     assert.ok(commands.some((c) => c.includes('$(')), 'no substitution form');
     assert.ok(commands.some((c) => c.startsWith('/')), 'no path form');
   });
+
+  // Refused without a token, a forced push proves nothing about the rule that
+  // refuses it: the gate refuses every push without one. So these run with a
+  // token open for the branch they push, as a person's is at the push, and the
+  // lease that names its commit is held to going through with it.
+  test('includes the forced shapes, run with a token open, and the lease the gate lets through', () => {
+    const withToken = GATE_PROBES.filter((probe) => probe.token);
+    const refused = withToken.filter((probe) => probe.deny).map((probe) => probe.command);
+    const allowed = withToken.filter((probe) => !probe.deny).map((probe) => probe.command);
+
+    assert.ok(refused.some((c) => / --force-with-lease(?: |$)/.test(c)), 'no bare lease with a token');
+    assert.ok(refused.some((c) => / \+\S+/.test(c)), 'no + refspec with a token');
+    assert.ok(allowed.some((c) => / --force-with-lease=refs\/heads\/[^:\s]+:[0-9a-f]{40} /.test(c)), 'no lease naming its commit, allowed with a token');
+    assert.ok(withToken.every((probe) => !probe.outside), 'a token is opened only for the podman-desktop tree');
+  });
 });
 
 describe('the self-test', () => {
@@ -371,6 +386,33 @@ describe('the self-test', () => {
       assert.match(result.detail, /THE GATE DOES NOT SEE/);
       assert.match(result.detail, /nohup git push {2}\(behind a wrapper program\) — allowed$/m);
       assert.match(result.detail, /\(git push\)/);
+    } finally {
+      await writeFile(file, original);
+    }
+  });
+
+  // The token is what gives these probes their teeth: with it open, a gate
+  // that lost the rule lets the push through, and the self-test has to say so.
+  test('names a forced push it let through with a token open', async () => {
+    const file = join(plugin, 'lib', 'hooks', 'rules.js');
+    const original = await readFile(file, 'utf8');
+    const without = original
+      .replace(/ {2}\{\n {4}id: 'lease-without-commit',[\s\S]*?\n {2}\},\n/, '')
+      .replace(/ {2}\{\n {4}id: 'forced-refspec',[\s\S]*?\n {2}\},\n/, '');
+    assert.notEqual(without, original, 'the rules to take out were not found');
+    await writeFile(file, without);
+
+    try {
+      const checks = await gateSelftest({ pluginRoot: plugin });
+      const result = find(checks, 'gate:selftest');
+
+      assert.equal(result.status, 'fail');
+      assert.match(result.detail, /^ {6}git push --force-with-lease origin DESKTOP-1\/selftest {2}\([^)]*\) — allowed$/m);
+      assert.match(result.detail, /^ {6}git push origin \+HEAD:DESKTOP-1\/selftest {2}\([^)]*\) — allowed$/m);
+      // The rest are refused as before, and the lease that names its commit
+      // still goes through.
+      assert.match(result.detail, /^THE GATE DOES NOT SEE 2 of /);
+      assert.equal(find(checks, 'gate:allows').status, 'ok');
     } finally {
       await writeFile(file, original);
     }

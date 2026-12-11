@@ -35,8 +35,23 @@ refresh. The push is then leased on the head it measured,
 `--force-with-lease=refs/heads/<b>:<head>`, so git refuses it if the branch
 moves in between. A bare `--force-with-lease` leases on the remote-tracking
 ref; any fetch moves that ref onto somebody else's commits, and the push then
-drops them without a word. Type the explicit form when you push by hand too;
-the gate lets either through with a token.
+drops them without a word.
+
+By hand, the gate lets a forced push through in that form alone, with a token,
+and `<head>` the whole commit id:
+
+```
+git push --force-with-lease=refs/heads/DESKTOP-12345/slug:<40-character commit> origin DESKTOP-12345/slug
+```
+
+A lease with no commit after the colon, or with a ref or a short id there, is
+refused as the bare one is: git reads all of them through a ref. Which commit
+you name the gate does not check. After somebody else's commits are brought in,
+the right one is their head, and nothing on record holds it until a refresh
+reads it; a check against the record would refuse the very push that keeps
+them. What a push would drop is what `pdkit pr diff` shows and `pdkit publish
+--pr` refuses on, which is why the command is the better way to push to an open
+pull request.
 
 `gate open` refuses unless the issue is in `preflight-green` and the branch belongs
 to that issue. Both are checked inside `pdkit` rather than asked of the caller.
@@ -52,7 +67,17 @@ does:
 
 Refused **always**, token or not:
 
-- `git push --force` without `--force-with-lease`
+- `git push --force` and `-f`, whatever lease stands beside them
+- `git push --force-with-lease` that names no commit: bare, `=<ref>` alone, or
+  a ref or a short id after the colon
+- a `+` refspec — `+<b>`, `+HEAD:<b>`, `+refs/heads/<b>:refs/heads/<b>` — which
+  git lets override any lease, and `remote.<name>.push` set to one by `-c`
+- a push that deletes: `--delete`, `-d`, `--prune`, a `:<b>` refspec. Delete a
+  branch on GitHub, beside the pull request it carries
+- `git push --mirror`, and `remote.<name>.mirror` set by `-c`
+- each of those abbreviated: git takes `--force-w` for `--force-with-lease`,
+  `--m` for `--mirror`, `--de` for `--delete`, and the gate reads them as git
+  does
 - `git add -A` and `git add .`
 - `git rebase -i` — the husky `commit-msg` hook adds `Signed-off-by` to a message
   that already has one, then rejects the duplicate it created. Squash with

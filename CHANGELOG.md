@@ -713,6 +713,30 @@ and their links go into the repository they were released from.
   that account; with no refresh either, a push that would drop anything waits
   for one, which `/pd:pr-sync`'s first step runs. `/pd:pr-sync` leaves how
   such commits come in to you, and nothing drops them on purpose.
+- **A forced push typed by hand went through the gate with any lease, or
+  none.** A push token answered for every shape of `git push`, so a bare
+  `--force-with-lease` — the weakness `pdkit publish --pr` was fixed for —
+  went through with one, and so did a `+` refspec, a deletion and a mirror.
+  Against a bare repository holding a commit a second clone pushed, each of
+  these dropped it once a fetch had moved the tracking ref: a bare lease; a
+  lease on a ref with no commit; a ref or a short id after the colon, which git
+  reads through a ref, so a tag of that name stands in; `--force-w`, which git
+  takes for `--force-with-lease`; and a `+` refspec, which git lets override
+  even an explicit lease that is stale. The gate now lets a forced push through
+  only as `--force-with-lease=<ref>:<whole commit id>`, with the token, and
+  refuses before any token is asked about: a lease that names no commit; a `+`
+  refspec, and `remote.<name>.push` set to one by `-c`; `--delete`, `-d`,
+  `--prune` and a `:<branch>` refspec, since deleting the branch of an open
+  pull request closes it and a push token is consent to publish one;
+  `--mirror`, and `remote.<name>.mirror` set by `-c`. Options are read as git
+  reads them, by any prefix git takes, an ambiguous one held to the strictest
+  option it begins. Each refusal shows the explicit lease, and names
+  `pdkit publish --pr`, which measures what the push would drop. Which commit
+  the lease names is not checked: after somebody else's commits are brought
+  in, the right one is their head, which the record holds only once a refresh
+  has read it. `pdkit doctor --gate-selftest` drives the bare lease, a `+`
+  refspec, a deletion and a mirror through the hook with a push token open,
+  and the explicit lease, which it must let through with it.
 - **The session-start summary named a different step from `pdkit next`.** It
   put its own context together — between phases a bug's diagnosis, a
   quickfix's preflight run and a review round under way; with a task running,

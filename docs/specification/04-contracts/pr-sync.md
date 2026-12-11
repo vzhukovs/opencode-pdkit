@@ -108,11 +108,14 @@
 This is the only place `git push --force-with-lease` is permitted — through the
 gate, on your own branch, to the pull request it already has. That is how a
 branch rebased by `/pd:resume` or cascaded in step 7 reaches its pull request.
-`--force` without a lease is denied at the hook always. `pdkit publish --pr`
-keeps the commit it pushed in `prs.json`, as where the pull request stands
-until the next refresh: `pdkit next` names this command while a branch no
-longer stands where its pull request does, and stops once the push has put
-the pull request where the branch is.
+The hook lets a forced push through only leased on the commit it replaces,
+`--force-with-lease=<ref>:<whole commit id>`, and denies always `--force`, a
+lease that names no commit, a `+` refspec, a deletion and a mirror
+([section 6](../06-hooks.md#a-forced-push-goes-through-only-leased-on-its-commit)).
+`pdkit publish --pr` keeps the commit it pushed in `prs.json`, as where the
+pull request stands until the next refresh: `pdkit next` names this command
+while a branch no longer stands where its pull request does, and stops once the
+push has put the pull request where the branch is.
 
 **The push drops nothing somebody else pushed.** A maintainer with edits
 allowed, or the author from another clone, may push to the branch after our

@@ -362,7 +362,10 @@ it from the branch you are standing on.
 - A token for another branch → blocked. That is the point of one token per
   branch.
 - An expired token → blocked. Ten minutes, so consent cannot be accumulated.
-- `--force` without `--force-with-lease` → blocked always, token or not.
+- `--force`, a `--force-with-lease` that names no commit, a `+` refspec, a
+  deletion, `--mirror` → blocked always, token or not. The one forced push
+  let through is `--force-with-lease=refs/heads/<b>:<whole commit id>`, with
+  the token.
 
 If a refusal looks wrong, `pdkit doctor --gate-selftest` answers whether the
 gate is working. A refusal that is genuinely wrong is a bug worth a report;

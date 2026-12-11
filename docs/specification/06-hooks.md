@@ -62,7 +62,11 @@ The rules the handlers apply:
 | `pre-bash` | `git push`, `gh pr create` | deny without a valid **`push`** token for that branch; otherwise allow and spend the token. Allowed without a token where the command is proven to act outside podman-desktop (below) |
 | `pre-bash` | `gh pr edit/review/merge/comment`, `gh api` with a mutation | deny without a valid **`reply`** token for that PR. Such writes belong to no branch, and the token is not spent: the unit of consent is the batch |
 | `pre-bash` | `gh issue comment`, `gh issue create/edit/close` | **deny always.** No state authorizes a write to the tracker, and the one route that produces issue text says a human posts it. A gate that cannot open is worse than a refusal that says what to do |
-| `pre-bash` | `git push --force` without `--force-with-lease` | deny always |
+| `pre-bash` | `git push --force`, `-f` | deny always: it replaces the branch whatever it holds, and overrides a lease written before it or after |
+| `pre-bash` | `git push` with a lease that names no commit: `--force-with-lease` bare, `--force-with-lease=<ref>` alone, or a ref or a short id after the colon | deny always. Such a lease reads the remote-tracking ref, which any fetch moves onto somebody else's commits, and the push then drops them; git reads a ref or a short id after the colon through a ref as well. A forced push reaches the token check only as `--force-with-lease=<ref>:<whole commit id>`, the form `pdkit publish --pr` pushes. Which commit it names is not checked ([below](#a-forced-push-goes-through-only-leased-on-its-commit)) |
+| `pre-bash` | `git push` with a `+` refspec, or with `remote.<name>.push` set to one by `-c` | deny always: git lets a `+` override any lease, explicit or not, so it has no leased form. Set by `--config-env`, the value is out of sight and refused unread |
+| `pre-bash` | `git push --delete`, `-d`, `--prune`, a `:<branch>` refspec | deny always: deleting the branch of an open pull request closes it, and a push token is consent to publish a branch. No phase deletes one, and after a merge no push token can be issued |
+| `pre-bash` | `git push --mirror`, or `remote.<name>.mirror` set by `-c` | deny always: it force-updates every ref on the remote and deletes those the clone lacks |
 | `pre-bash` | `git add -A`, `git add .` | deny always, with a hint to list paths |
 | `pre-bash` | `git rebase -i` | deny, hint `git reset --soft <base>` — husky's `commit-msg` appends `Signed-off-by` and then rejects the duplicate it created |
 | `pre-bash` | `git commit --no-verify` | deny |
@@ -200,6 +204,47 @@ the moment.
 
 Reply tokens are unchanged: no uses, spent by the TTL rather than on first write,
 because what they authorize is the batch of drafts somebody read in one go.
+
+## A forced push goes through only leased on its commit
+
+A push token answered for any shape of `git push`, and so for every way git has
+of replacing a branch. `pdkit publish --pr` measures the pull request's head
+before it pushes and leases the push on it,
+`--force-with-lease=refs/heads/<b>:<head>`. Typed by hand, the same push with a
+bare `--force-with-lease` went through the gate, and that lease reads the
+remote-tracking ref. Any fetch moves that ref onto whatever the remote holds —
+`pdkit pr diff` fetches the branch when it lacks the head — so once somebody
+else had pushed, the lease held and the push dropped their commits without a
+word. Run against a bare repository holding a commit a second clone pushed,
+each of these dropped it: a bare lease; a lease on a ref with no commit; a ref
+after the colon; a short id after it, shadowed by a tag of the same name; a `+`
+refspec beside an explicit lease that was stale; `remote.<name>.push` set to a
+`+` refspec by `-c`; and `--force-w`, which git takes for `--force-with-lease`,
+as it takes any unambiguous prefix of a long option.
+
+So a forced push reaches the token check only as
+`--force-with-lease=<ref>:<whole commit id>`, and everything else that may drop
+or delete a ref is refused before any token is asked about: `--force`, a lease
+that names no commit, a `+` refspec, a deletion, a mirror.
+`lib/hooks/push-args.js` reads a push's arguments as git reads them — a long
+option by any prefix git takes for it, a prefix git calls ambiguous held to the
+strictest option it begins, and what `-c` sets for a remote — and `rules.js`
+decides on those readings.
+
+Which commit the lease names is not checked. The hook could read the head on
+record for the branch's pull request, locally and quickly. But once somebody
+else's commits are brought in — a rebase onto their head, a cherry-pick, a
+merge — the commit the push rightly replaces is their head, which the record
+holds only after a refresh has read it: checked against the record, the gate
+would refuse the push that keeps their work. And a commit that matches the
+record says nothing of what the push drops beside it. That is measured where it
+can be: `pdkit pr diff` shows it, and `pdkit publish --pr` refuses a push that
+would drop a commit somebody else pushed. The explicit lease holds a push typed
+by hand to the commit the person named.
+
+These rules read the arguments as written, as every rule does: one that a
+substitution, a variable or `xargs` supplies when the command runs is not there
+to read, nor what an alias or the repository's own configuration adds.
 
 ## Receipts, and why the ceiling holds
 

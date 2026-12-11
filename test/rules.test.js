@@ -35,6 +35,12 @@ import { RULES, select } from '../lib/hooks/rules.js';
 /** The rule a command line trips, or null. */
 const fired = (line) => select(line)?.rule.id ?? null;
 
+/** The rules that refuse a push which may drop or delete what the remote holds. */
+const FORCED = ['force-push-without-lease', 'lease-without-commit', 'forced-refspec', 'push-deletes', 'mirror-push'];
+
+/** A whole commit id, as a lease names one. */
+const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+
 describe('rule shape', () => {
   test('ids are unique', () => {
     const ids = RULES.map((rule) => rule.id);
@@ -73,11 +79,22 @@ describe('rule order', () => {
     assert.ok(force !== -1 && push !== -1, 'both rules must exist');
     assert.ok(force < push, 'force-push rule must precede the push gate rule');
   });
+
+  // The same for every shape of push that may drop or delete what the remote
+  // holds: behind the gate rule, a valid token would answer for it first.
+  test('every refusal of a forced or deleting push precedes the push gate', () => {
+    const push = RULES.findIndex((rule) => rule.id === 'push');
+    for (const id of FORCED) {
+      const at = RULES.findIndex((rule) => rule.id === id);
+      assert.ok(at !== -1, `rule "${id}" is missing`);
+      assert.ok(at < push, `${id} must precede the push gate rule`);
+    }
+  });
 });
 
 describe('coverage of section 6', () => {
   const required = [
-    'force-push-without-lease',
+    ...FORCED,
     'push',
     'gh-pr-write',
     'gh-issue-comment',
@@ -144,15 +161,17 @@ describe('options before the subcommand do not hide the command', () => {
 });
 
 describe('selectivity', () => {
-  test('force push is refused, an ordinary and a leased push are not', () => {
+  test('force push is refused, an ordinary push and one leased on its commit are not', () => {
     assert.equal(fired('git push --force origin main'), 'force-push-without-lease');
     assert.equal(fired('git push -f origin main'), 'force-push-without-lease');
     assert.equal(fired('git push -fu origin main'), 'force-push-without-lease');
-    // Written together, a later --force overrides the lease: still a force push.
+    // Written together, --force overrides the lease, whichever comes first:
+    // still a force push.
     assert.equal(fired('git push --force-with-lease --force'), 'force-push-without-lease');
+    assert.equal(fired(`git push --force --force-with-lease=refs/heads/main:${SHA} origin main`), 'force-push-without-lease');
 
     assert.equal(fired('git push origin main'), 'push');
-    assert.equal(fired('git push --force-with-lease origin main'), 'push');
+    assert.equal(fired(`git push --force-with-lease=refs/heads/main:${SHA} origin main`), 'push');
     assert.equal(fired('git push --follow-tags origin main'), 'push');
   });
 
@@ -250,5 +269,154 @@ describe('selectivity', () => {
     assert.equal(fired('nohup git push origin main'), 'push');
     assert.equal(fired('pnpm test:unit && git push'), 'push');
     assert.equal(fired('(git add -A)'), 'add-all');
+  });
+});
+
+// A push that replaces what the remote holds reaches the gate only leased on
+// the commit it replaces; every other way git has to drop or delete a ref is
+// refused outright. Each was let through with a token before, as an ordinary
+// push, and each was run against a bare repository holding a commit somebody
+// else pushed: the bare lease, a lease on a ref, a + refspec beside an
+// explicit lease that was stale, and git's own abbreviations dropped it.
+describe('a push that may drop what the remote holds', () => {
+  test('a lease that names a whole commit goes to the gate like any push', () => {
+    for (const line of [
+      `git push --force-with-lease=refs/heads/DESKTOP-1/x:${SHA} origin DESKTOP-1/x`,
+      `git push origin DESKTOP-1/x --force-with-lease=DESKTOP-1/x:${SHA}`,
+      // git reads a whole hex id in either case, and SHA-256's as well.
+      `git push --force-with-lease=refs/heads/x:${SHA.toUpperCase()} origin x`,
+      `git push --force-with-lease=refs/heads/x:${'0123456789abcdef'.repeat(4)} origin x`,
+      // An abbreviation git reads as the same option.
+      `git push --force-with=refs/heads/x:${SHA} origin x`,
+      // --force-if-includes adds nothing to an explicit lease, and alone
+      // forces nothing: git rejects a push that does not fast-forward.
+      `git push --force-with-lease=refs/heads/x:${SHA} --force-if-includes origin x`,
+      'git push --force-if-includes origin x',
+    ]) {
+      assert.equal(fired(line), 'push', line);
+    }
+  });
+
+  test('a lease that does not name the commit it replaces is refused', () => {
+    for (const line of [
+      'git push --force-with-lease',
+      'git push --force-with-lease origin DESKTOP-1/x',
+      'git push --force-with-lease=refs/heads/DESKTOP-1/x origin DESKTOP-1/x',
+      'git push --force-with-lease=DESKTOP-1/x origin DESKTOP-1/x',
+      // After the colon git takes a revision: a ref there reads the
+      // remote-tracking ref the bare form does, and a short id is looked up
+      // as a ref first, so a tag of that name stands in for it.
+      'git push --force-with-lease=refs/heads/x:origin/x origin x',
+      `git push --force-with-lease=refs/heads/x:${SHA.slice(0, 12)} origin x`,
+      'git push --force-with-lease=refs/heads/x: origin x',
+      `git push --force-with-lease=:${SHA} origin x`,
+      // The reflog check does not make a bare lease name its commit.
+      'git push --force-with-lease --force-if-includes origin x',
+      // A bare lease beside an explicit one leases every other ref.
+      `git push --force-with-lease=refs/heads/x:${SHA} --force-with-lease origin x`,
+      // Written apart, the value is not the option's: git reads a bare lease.
+      `git push --force-with-lease refs/heads/x:${SHA} origin x`,
+      // git takes any unambiguous prefix of a long option.
+      'git push --force-w origin x',
+      'git push --force-wi=refs/heads/x origin x',
+      'git push --force- origin x',
+    ]) {
+      assert.equal(fired(line), 'lease-without-commit', line);
+    }
+  });
+
+  // A prefix git could read as --force is held to --force's rule. Today's git
+  // calls each of these ambiguous and pushes nothing; one whose options differ
+  // must not find the force let through.
+  test('what git could read as --force is refused as --force', () => {
+    for (const line of ['git push --forc origin x', 'git push --for origin x', 'git push --fo origin x', 'git push --f origin x']) {
+      assert.equal(fired(line), 'force-push-without-lease', line);
+    }
+    // --fol can only be --follow-tags.
+    assert.equal(fired('git push --fol origin x'), 'push');
+  });
+
+  // git lets a + override any lease, explicit or not: --force-with-lease=
+  // <ref>:<stale commit> with +<ref> replaced the branch. So there is no
+  // leased form of it to let through.
+  test('a + refspec is refused, leased or not', () => {
+    for (const line of [
+      'git push origin +DESKTOP-1/x',
+      'git push origin +HEAD:DESKTOP-1/x',
+      'git push origin +refs/heads/x:refs/heads/x',
+      `git push --force-with-lease=refs/heads/x:${SHA} origin +x`,
+      // Any refspec of the push, not only the one the token is checked on.
+      'git push origin DESKTOP-1/x +main',
+      // Every matching branch, forced.
+      'git push origin +:',
+      // The refspec a push without one uses, set on the command line.
+      'git -c remote.origin.push=+HEAD:refs/heads/x push origin',
+      'git -c Remote.origin.Push=+refs/heads/*:refs/heads/* push',
+      // Read from the environment, where the gate cannot read it.
+      'git --config-env=remote.origin.push=REFSPEC push origin',
+    ]) {
+      assert.equal(fired(line), 'forced-refspec', line);
+    }
+  });
+
+  test('a push that deletes a branch is refused', () => {
+    for (const line of [
+      'git push origin --delete DESKTOP-1/x',
+      'git push origin -d DESKTOP-1/x',
+      'git push -qd origin DESKTOP-1/x',
+      'git push --del origin x',
+      'git push origin :DESKTOP-1/x',
+      'git push origin :refs/heads/x',
+      "git push --prune origin 'refs/heads/*:refs/heads/*'",
+      'git push --all --pru origin',
+      'git -c remote.origin.push=:refs/heads/x push origin',
+    ]) {
+      assert.equal(fired(line), 'push-deletes', line);
+    }
+  });
+
+  test('a mirror push is refused', () => {
+    for (const line of [
+      'git push --mirror origin',
+      'git push --m origin',
+      'git -c remote.origin.mirror=true push origin',
+      // A key with no value is true to git.
+      'git -c remote.origin.mirror push',
+      'git --config-env=remote.origin.mirror=MIRROR push',
+    ]) {
+      assert.equal(fired(line), 'mirror-push', line);
+    }
+    assert.equal(fired('git -c remote.origin.mirror=false push origin'), 'push');
+  });
+
+  // The neighbors each of those must not catch.
+  test('an ordinary push is the gate’s, whatever it shares a letter or a colon with', () => {
+    for (const line of [
+      'git push',
+      'git push -u origin DESKTOP-1/x',
+      'git push origin HEAD:DESKTOP-1/x',
+      'git push origin refs/heads/x:refs/heads/x',
+      // A colon inside a remote is no deletion.
+      'git push git@github.com:someone/podman-desktop.git DESKTOP-1/x',
+      // `:` alone pushes the branches both sides have, and deletes none.
+      'git push origin :',
+      'git push -o ci.skip origin x',
+      'git push --dry-run origin x',
+      'git push --porcelain --progress origin x',
+      'git push --push-option=x origin x',
+      'git push --no-force-with-lease origin x',
+      'git -c push.default=current push',
+    ]) {
+      assert.equal(fired(line), 'push', line);
+    }
+  });
+
+  test('each refusal shows the lease that names its commit, or says why there is none', () => {
+    const reason = (id) => RULES.find((rule) => rule.id === id).reason;
+    for (const id of ['force-push-without-lease', 'lease-without-commit', 'forced-refspec']) {
+      assert.match(reason(id), /--force-with-lease=refs\/heads\/<branch>:<commit>/, id);
+    }
+    assert.match(reason('lease-without-commit'), /remote-tracking ref/);
+    assert.match(reason('forced-refspec'), /overrides? (?:any|the) lease/);
   });
 });

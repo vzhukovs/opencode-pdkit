@@ -363,7 +363,8 @@ or into nothing at all.
    remote-tracking ref, which is all a bare `--force-with-lease` reads. It
    asks nothing: the person has already read the drafts and the change. The
    separate commands still work when it stops partway; a push typed by hand
-   names its lease the same way.
+   names its lease the same way, with the whole commit id, or the gate
+   refuses it.
 
    Two tokens, because these are two different acts of consent. The push token
    is per branch and is spent on use. The reply token covers **the batch of

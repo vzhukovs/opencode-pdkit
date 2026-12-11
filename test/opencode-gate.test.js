@@ -173,6 +173,22 @@ describe('the rules of 06-hooks.md for pre-bash', () => {
     assert.equal((await gate.verify({ branch: BRANCH, home })).valid, true, 'the token is not spent on a refusal');
   });
 
+  test('a forced push: let through with a token only leased on the commit it replaces', async (t) => {
+    const { check } = await loaded(t);
+    const sha = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+
+    await assert.rejects(check(shell(`git push --force-with-lease origin ${BRANCH}`)), refuses(/must name the commit it replaces[\s\S]*remote-tracking ref/));
+    await assert.rejects(check(shell(`git push --force-with-lease=refs/heads/${BRANCH} origin ${BRANCH}`)), refuses(/must name the commit it replaces/));
+    await assert.rejects(check(shell(`git push origin +HEAD:${BRANCH}`)), refuses(/A \+ refspec forces the push/));
+    await assert.rejects(check(shell(`git push origin :${BRANCH}`)), refuses(/deletes? a branch/));
+    await assert.rejects(check(shell('git push --mirror origin')), refuses(/--mirror/));
+    assert.equal((await gate.verify({ branch: BRANCH, use: 'push', home })).valid, true, 'the token is not spent on a refusal');
+
+    await check(shell(`git push --force-with-lease=refs/heads/${BRANCH}:${sha} origin ${BRANCH}`));
+    await assert.rejects(check(shell(`git push --force-with-lease=refs/heads/${BRANCH}:${sha} origin ${BRANCH}`)), refuses(/already pushed/));
+  });
+
   test('git add -A and git add .: refused, with the paths to list instead', async (t) => {
     const { check } = await loaded(t);
 

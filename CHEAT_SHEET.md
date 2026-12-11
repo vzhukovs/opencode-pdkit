@@ -402,7 +402,11 @@ differently.** The parser was written for that second attempt.
 | It says | It means | Do this |
 |---|---|---|
 | `No consent token for this branch` | a push needs consent that was read, not assumed | `/pd:pr <n>` — it shows the body and the branch, then issues one |
-| `git push --force is never allowed` | force loses somebody's commits silently | `--force-with-lease`, and only on your own branch |
+| `git push --force is never allowed` | force loses somebody's commits silently | `pdkit publish --pr` for an open pull request; by hand, `--force-with-lease=refs/heads/<b>:<commit>`, the whole id of the head you looked at |
+| `git push --force-with-lease must name the commit it replaces` | bare, or with a ref and no commit, it leases on the remote-tracking ref, which a fetch moves onto somebody else's commits | the same explicit lease, with the whole commit id |
+| `A + refspec forces the push as --force does` | git lets a `+` override any lease | drop the `+`, and lease the push on its commit |
+| `A push that deletes a branch on the remote … is never allowed` | deleting an open pull request's branch closes it | delete it on GitHub, beside the pull request it carries |
+| `git push --mirror is never allowed` | it force-updates every ref on the remote and deletes the rest | push the one branch: `git push <remote> <b>` |
 | `Opening a pull request requires a consent token` | same gate, second half | `pdkit gate open --issue <n> --branch <b>` first |
 | `Writing to an open pull request requires a consent token for that pull request` | editing a live PR is publishing again | `pdkit gate open --issue <n> --pr <k> --kind reply` |
 | `Commenting on an upstream issue is a human action` | it is not our tracker | draft it, show it, let a human post it |
