@@ -572,7 +572,8 @@ shell reading its commands from a pipe or a process substitution is refused,
 and so is one whose syntax the parser does not read running a string — fish's
 `(…)` is a substitution, a backtick is PowerShell's escape. A script file a
 shell runs is not read, nor code in another language (`python -c`, `node -e`),
-a Makefile or a package.json script: they are files, as a sourced one is.
+a Makefile or a package.json script: they are files, as a sourced one is
+([section 11](11-known-weaknesses.md) says what holds without them).
 
 **What the shell fills in** is kept in the word as written and marked: a
 parameter (`$B`, `${B}`, `"$@"`), a substitution (`$(…)`, a backtick), arithmetic,
@@ -725,7 +726,8 @@ handler than `git status`, and 24 ms more end to end, where `git status` takes
 
 A builtin other than push reads none of them, and a setting written by other
 means than `git config` — an editor, a file written whole, an include written
-by hand — is not refused, as an alias written so is not.
+by hand — is not refused, as an alias written so is not
+([section 11](11-known-weaknesses.md)).
 
 Not read: what git runs by its path rather than as a command line —
 `GIT_SSH`, `GIT_ASKPASS` and `core.askPass`, `gpg.program`, `core.gitProxy`,

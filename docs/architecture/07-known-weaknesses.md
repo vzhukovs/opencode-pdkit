@@ -21,6 +21,10 @@ Stated rather than discovered later:
   never edited stops tracking the shipped default. `doctor` reports it; nothing
   prevents it, because silently re-extending a list somebody edited would be
   worse.
+- The push gate reads command lines, not programs. Code in another language, a
+  script, a program run by its path, a hook, `ssh` to another host and a
+  setting written into a file by hand are not read: it guards against a
+  session's slips, and is no sandbox.
 
 ---
 

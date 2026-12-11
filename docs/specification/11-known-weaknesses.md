@@ -111,6 +111,42 @@ Stated here rather than discovered later.
     pushes. Nor does the series show which build it ran: the skills build
     before the runs, and nothing records that they did.
 
+14. **The push gate reads command lines, not programs, and is no sandbox.**
+    It guards against a session's mistakes: a push nobody consented to, a
+    forced one, a write to the tracker, one of podman-desktop's house rules
+    broken. It reads what a line runs, through wrappers, shells and `eval`,
+    through aliases of git and gh, and through the commands git itself runs
+    from its options and settings, and refuses what it cannot read where that
+    could hide a gated write ([section 6](06-hooks.md)). It does not read
+    what a program decides to run once it is started:
+
+    - code in another language: `python -c`, `node -e`, `perl -e`, which can
+      start `git push` through a process call of their own;
+    - a script, a Makefile, a `package.json` script run by `pnpm run`, a
+      sourced file: the line names the file, and the command is in it;
+    - a program run by its path — `./push.sh`, `GIT_SSH`, an askpass or a
+      gpg program, a program on git's exec path — and the hooks git runs from
+      `.git/hooks` or from the `core.hooksPath` of a configuration file;
+    - `ssh` to another host, and a container: what they run runs elsewhere;
+    - a setting that runs a command — a pager, an editor, a credential
+      helper — written into a configuration file by other means than `git
+      config`: an editor, a file written whole, an include. A push reads the
+      ssh command, the credential helpers and the receive-pack its
+      configuration gives it; any other command reads none of these from a
+      file, which would cost a `git config` on every `git status`.
+
+    Reading them would take an interpreter for each language and a reader for
+    every file a command can load, and would still be no sandbox: a session
+    set on pushing past the gate can write a program that does. What holds
+    whatever the line runs: a push token is issued only for an issue in
+    `preflight-green`, for one branch, for `gates.push_ttl` — ten minutes
+    unless the person sets it otherwise; the skills push only through `pdkit
+    publish`, which checks and spends the token itself, or through `pdkit
+    gate open` and a `git push` the gate reads; and every refusal is in the
+    journal. A push that went around the gate through one of these would land
+    unconfirmed, with no token spent: the gate makes that a deliberate act
+    rather than a slip, and no more.
+
 ---
 
 **In brief** — [`architecture/`](../architecture/README.md): [7 · Known weaknesses](../architecture/07-known-weaknesses.md)
