@@ -181,6 +181,19 @@ const lines = (changes = {}) =>
 const graphOnDisk = (issue) => readFile(join(issueDir(home, issue), 'slices.json'), 'utf8');
 
 /**
+ * Everything a refused re-cut leaves as it was: the graph, where each branch
+ * points, and the state.
+ *
+ * @param {number} issue
+ * @param {string[]} branches
+ */
+const untouched = async (issue, branches) => ({
+  graph: await graphOnDisk(issue),
+  heads: await Promise.all(branches.map((branch) => git(['rev-parse', branch], repo))),
+  state: (await state.read(issue, { home })).state,
+});
+
+/**
  * What a file holds at each of `revs`.
  *
  * @param {string} path
@@ -938,5 +951,251 @@ describe('a slice whose pull request closed without merging', () => {
     assert.deepEqual(result.graph.slices[1], kept);
     assert.deepEqual(await contents(THEME, result.graph.source.ref, 'main'), await contents(THEME, 'main', 'main'));
     assert.deepEqual(await contents(EXEC, result.graph.source.ref), [FIXED.trimEnd()]);
+  });
+});
+
+// After a join or a split is approved, a slice of the new cut can stand, until
+// it is cut, on a branch cut for other files: one that keeps its pull request,
+// or the name a slice before it had. Read as the slice, a file the new cut
+// gave it, which that branch never changed, read as given back and left the
+// cut without a word; and a file the branch was cut with, which the new cut
+// took out of the slice, read as one a round added and came back in.
+describe('a join approved, its slice on the branch of one of its parts', () => {
+  const ISSUE = 4693;
+  const BRANCH = `DESKTOP-${ISSUE}/1-main-exec`;
+  const OTHER = `DESKTOP-${ISSUE}/2-ui-theme`;
+
+  before(async () => {
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'ui-theme', title: 'dark theme', files: [THEME] },
+      ],
+    });
+    await published(ISSUE, [
+      { index: 1, subject: 'feat(main): exec takes a theme', pr: 931 },
+      { index: 2, subject: 'feat(ui): dark theme', pr: 932 },
+    ]);
+
+    // Joined under the first part's slug, the joined slice gets its branch.
+    const joined = await slice.joinSlices({
+      issue: ISSUE,
+      indexes: [1, 2],
+      slug: 'main-exec',
+      repoRoot: repo,
+      home,
+      config: config(),
+      facts: await slice.facts({ issue: ISSUE, repoRoot: repo, home, config: config(), packageMap: packageMap(repo), ref: working(ISSUE) }),
+    });
+    assert.equal(joined.ok, true, JSON.stringify(joined.problems));
+    assert.equal(joined.graph.slices[0].branch, BRANCH);
+    for (const [to, extra] of [
+      ['sliced', { reason: 'review asked for one pull request with a commit per layer' }],
+      ['slices-approved', { approvedBy: 'the owner' }],
+    ]) {
+      const moved = await state.transition(ISSUE, to, { home, ...extra });
+      assert.equal(moved.ok, true, moved.error);
+    }
+  });
+
+  test('the re-cut refuses, naming the file that branch never changed and the way on, with nothing moved', async () => {
+    const before = await untouched(ISSUE, [BRANCH, OTHER, working(ISSUE)]);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((problem) => problem.check), ['stale']);
+    const { detail } = result.problems[0];
+    assert.match(detail, new RegExp(`${BRANCH} was not cut for slice #1 as the graph has it: it never changed ${THEME.replaceAll('/', '\\/')}`));
+    assert.match(detail, new RegExp(`pdkit slice materialize --issue ${ISSUE} --slice 1 --force`));
+    assert.deepEqual(await untouched(ISSUE, [BRANCH, OTHER, working(ISSUE)]), before);
+  });
+
+  test('cut for the slice as the refusal says, the branch is read', async () => {
+    const made = await slice.materialize({ issue: ISSUE, index: 1, repoRoot: repo, force: true, home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(made.ok, true, made.error);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    assert.deepEqual(result.graph.slices[0].files, [EXEC, THEME].sort());
+  });
+});
+
+describe('a split approved, its slices on branches cut for other files', () => {
+  const ISSUE = 4694;
+  const FIRST = `DESKTOP-${ISSUE}/1-theme`;
+  const SECOND = `DESKTOP-${ISSUE}/2-theme-spec`;
+  const branches = () => [FIRST, SECOND, working(ISSUE)];
+
+  before(async () => {
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      files: { ...CUT, [UI_SPEC]: SPEC },
+      slices: [
+        { slug: 'theme', title: 'a theme for exec', files: [EXEC, THEME] },
+        { slug: 'theme-spec', title: 'the theme, tested', files: [UI_SPEC] },
+      ],
+    });
+    await published(ISSUE, [
+      { index: 1, subject: 'feat: a theme for exec', pr: 951 },
+      { index: 2, subject: 'test(ui): the theme', pr: 952 },
+    ]);
+
+    // Review asked for main and ui apart, the ui half beside its test: cut
+    // again, each slice keeping its pull request and its branch, and approved.
+    const proposal = { ...(await slice.read(ISSUE, { home })), problems: [] };
+    proposal.slices = [
+      { ...proposal.slices[0], files: [EXEC] },
+      { ...proposal.slices[1], files: [THEME, UI_SPEC] },
+    ];
+    const set = await slice.set({
+      issue: ISSUE,
+      config: config(),
+      home,
+      facts: await slice.facts({ issue: ISSUE, repoRoot: repo, home, config: config(), packageMap: packageMap(repo), ref: working(ISSUE) }),
+      proposal,
+    });
+    assert.equal(set.ok, true, JSON.stringify(set.problems));
+    assert.deepEqual(set.graph.slices.map((entry) => [entry.branch, entry.pr]), [
+      [FIRST, 951],
+      [SECOND, 952],
+    ]);
+    for (const [to, extra] of [
+      ['sliced', { reason: 'review asked for main and ui apart' }],
+      ['slices-approved', { approvedBy: 'the owner' }],
+    ]) {
+      const moved = await state.transition(ISSUE, to, { home, ...extra });
+      assert.equal(moved.ok, true, moved.error);
+    }
+  });
+
+  // Read alone, nothing else claimed the file, and it left the cut.
+  test('read alone, the slice given a file its branch never had is refused, not cut without it', async () => {
+    const before = await untouched(ISSUE, branches());
+
+    const result = await recut(ISSUE, { index: 2 });
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((problem) => problem.check), ['stale']);
+    assert.match(result.problems[0].detail, new RegExp(`${SECOND} was not cut for slice #2 as the graph has it: it never changed ${THEME.replaceAll('/', '\\/')}`));
+    assert.match(result.problems[0].detail, new RegExp(`pdkit slice materialize --issue ${ISSUE} --slice 2 --subject "<…>" --force`));
+    assert.deepEqual(await untouched(ISSUE, branches()), before);
+  });
+
+  // Read together, ownership refused it already, as a file that moved between
+  // slices — a new cut, approved again — when the new cut was approved.
+  test('read together, the branch cut with a file the split took from its slice is refused for what it is', async () => {
+    const before = await untouched(ISSUE, branches());
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((problem) => problem.check), ['stale', 'stale']);
+    assert.match(result.problems[0].detail, new RegExp(`${FIRST} was not cut for slice #1 as the graph has it: it was cut with ${THEME.replaceAll('/', '\\/')}, which slice #1 no longer holds`));
+    assert.deepEqual(await untouched(ISSUE, branches()), before);
+  });
+});
+
+// The other direction. The person took a file out of the work, and the cut
+// without it was approved; the slice's branch still changes it, as its cut
+// left it. The file is in no slice now, so no slice owns it, and read from the
+// branch it came back in as one a round had added.
+describe('a slice cut again without a file its branch was cut with', () => {
+  const ISSUE = 4695;
+  const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
+
+  before(async () => {
+    await approvedIssue(ISSUE, { slices: [{ slug: 'theme-everywhere', title: 'a theme for exec', files: [EXEC, THEME] }] });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 961 }]);
+
+    await git(['checkout', working(ISSUE)], repo);
+    await git(['checkout', 'main', '--', THEME], repo);
+    await commitAll(repo, 'revert(ui): the theme is not this issue’s');
+    const proposal = { ...(await slice.read(ISSUE, { home })), problems: [] };
+    proposal.slices = [{ ...proposal.slices[0], files: [EXEC] }];
+    const set = await slice.set({
+      issue: ISSUE,
+      config: config(),
+      home,
+      facts: await slice.facts({ issue: ISSUE, repoRoot: repo, home, config: config(), packageMap: packageMap(repo), ref: working(ISSUE) }),
+      proposal,
+    });
+    assert.equal(set.ok, true, JSON.stringify(set.problems));
+    for (const [to, extra] of [
+      ['sliced', { reason: 'the theme is not part of this' }],
+      ['slices-approved', { approvedBy: 'the owner' }],
+    ]) {
+      const moved = await state.transition(ISSUE, to, { home, ...extra });
+      assert.equal(moved.ok, true, moved.error);
+    }
+    await git(['checkout', BRANCH], repo);
+  });
+
+  test('the file is not taken back in: refused, naming it, with nothing moved', async () => {
+    const before = await untouched(ISSUE, [BRANCH, working(ISSUE)]);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((problem) => problem.check), ['stale']);
+    assert.match(result.problems[0].detail, new RegExp(`it was cut with ${THEME.replaceAll('/', '\\/')}, which slice #1 no longer holds`));
+    assert.deepEqual(await untouched(ISSUE, [BRANCH, working(ISSUE)]), before);
+  });
+
+  // A branch cut before the record has its cut read from its first commit over
+  // its base, as a rebuild reads it.
+  test('without the record of its cut, read from its first commit, the same', async () => {
+    const path = join('issues', String(ISSUE), 'slices.json');
+    const graph = JSON.parse(await readFile(join(home, path), 'utf8'));
+    for (const entry of graph.slices) delete entry.materialized;
+    await writeFiles(home, { [path]: `${JSON.stringify(graph, null, 2)}\n` });
+    const before = await untouched(ISSUE, [BRANCH, working(ISSUE)]);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((problem) => problem.check), ['stale']);
+    assert.deepEqual(await untouched(ISSUE, [BRANCH, working(ISSUE)]), before);
+  });
+});
+
+describe('a real give-back is still one', () => {
+  const ISSUE = 4696;
+  const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
+
+  before(async () => {
+    await approvedIssue(ISSUE, { slices: [{ slug: 'theme-everywhere', title: 'a theme for exec', files: [EXEC, THEME] }] });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 971 }]);
+  });
+
+  // No commit on the branch touches the file any more: the squash folded the
+  // give-back away. The record of the cut says the branch had it.
+  test('folded into a squash made in place, it leaves the slice', async () => {
+    await git(['checkout', 'main', '--', THEME], repo);
+    await commitAll(repo, 'revert(ui): keep the light theme');
+    await git(['reset', '--soft', await git(['merge-base', 'main', BRANCH], repo)], repo);
+    await git(['commit', '-q', '-m', 'feat(main): exec takes a theme'], repo);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    assert.deepEqual(result.changes[0].lost, [THEME]);
+    assert.deepEqual(result.graph.slices[0].files, [EXEC]);
+  });
+
+  // Given back, it is no longer the cut's: a round that changes it again adds
+  // it, and the re-cut takes it in, rather than reading the branch as cut for
+  // another slice.
+  test('changed again by a later round, it is taken back in', async () => {
+    await writeFiles(repo, { [THEME]: DARKER });
+    await commitAll(repo, 'feat(ui): a darker theme after all');
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    assert.deepEqual(result.changes[0].gained, [THEME]);
+    assert.deepEqual(result.graph.slices[0].files, [EXEC, THEME].sort());
   });
 });

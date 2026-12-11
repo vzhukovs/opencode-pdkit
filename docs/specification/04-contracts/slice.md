@@ -148,7 +148,8 @@ cannot say this: a squash folds a fix into what looks like the cut's commit, a
 rebase gives that commit another id, and a fix made on both branches is a
 commit the change set lacks with the content it has. What the cut put there
 is recorded on the slice when it is made, as `materialized`: the commit it
-ended on and each file's blob. A branch cut before that record has the end of
+ended on and each file's blob; a re-cut takes out a file it gave back (below).
+A branch cut before that record has the end of
 its cut read from its own history, the first commit over its base, or the
 last of its groups. On a branch rebased since its cut, a file upstream changed
 reads as the branch's own unless the change set has it too. The rebuild is
@@ -197,7 +198,28 @@ two branches change; a file that moved between slices; a stacked slice whose
 lower branch carries the upper one's file, or an upper branch that stands on a
 lower one rebuilt since; branches on bases upstream changed a laid file
 between, which only `/pd:resume` brings onto one; a file the working branch
-changed since the cut that a branch holds otherwise. It refuses the working
+changed since the cut that a branch holds otherwise.
+
+And a branch that was not cut for the slice as the graph has it. After a join
+or a split is approved, a slice of the new cut stands, until it is cut, on a
+branch cut for other files: one that keeps its pull request, or the name a
+slice before it had. Read as the slice, a file the new cut gave it, which that
+branch never changed, read as given back and left the cut; and a file the
+branch was cut with, which the new cut took out of the slice, read as one a
+round added and came back in — in no slice any more, so no ownership rule saw
+it. Both happened without a word. So a file of the slice the branch does not
+change counts as given back only if a commit on the branch since it forked
+touched it, or the record of its cut says the cut wrote it. The record
+survives a squash that folded the give-back away, which the commits do not.
+A file the branch changes that the slice does not hold is taken in only if
+the cut did not write it. That reading needs the record, since the commits
+cannot tell the cut's commit from a round's; on a branch cut before the
+record, the cut is its first commit over its base, as a rebuild reads it. A
+re-cut takes a file it gave back out of the record, so a round that changes
+it again adds it. The refusal names the file and the branch, and the way on:
+`pdkit slice materialize --force` cuts the branch for the slice first. Work
+that branch holds and the cut does not goes into the working branch by hand
+first. It refuses the working
 branch checked out, since the commit goes on it, and a slice asked for that
 has no branch. A file a branch added to a slice published as several commits
 joins the commit of its layer, and one that no single commit's layer takes is

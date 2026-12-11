@@ -13,7 +13,12 @@
    ```
 
    It reads the slice's files from its branch: a file the round added is the
-   slice's now, and one it gave back is not. The slices, their order, the
+   slice's now, and one it gave back is not. A file counts as given back only
+   if the branch once had it: a commit on the branch touched it, or its cut
+   wrote it. It counts as added only if its cut did not write it. A branch
+   cut for other files is refused, naming the file and
+   `pdkit slice materialize --force` first. A join or a split can leave a
+   slice on the branch of a slice before it until the slice is cut. The slices, their order, the
    pull request each carries, the deviation the person approved and a joined
    slice's commits stay as they were. The files of this one changed as the
    person decided in step 4, so the state does not move, and the command moves

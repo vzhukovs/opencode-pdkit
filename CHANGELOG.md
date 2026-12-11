@@ -77,7 +77,14 @@ and their links go into the repository they were released from.
   `pdkit slice re-cut --issue <n> [--slice <i> | --all]` reads each slice's
   files from its branch: a file the branch added is the slice's, one it gave
   back is not, and a file added to a slice published as several commits joins
-  the commit of its layer. It keeps the slices, their order, the pull request
+  the commit of its layer. Given back means the branch once had the file: a
+  commit on it touched the file, or the record of its cut says the cut wrote
+  it, which survives a squash. Added means its cut did not write it. A branch
+  that fails either was not cut for the slice as the graph has it: an
+  approved join or split leaves a slice on the branch of one before it until
+  the slice is cut. Read as the slice, it would have dropped a file the new
+  cut gave the slice, or taken back a file the new cut removed, without a
+  word. It is refused, naming the file and `slice materialize --force` first. It keeps the slices, their order, the pull request
   each carries, the deviation from the plan the person approved, and a joined
   slice's commits and the pull requests it replaces. It moves no state and
   rebuilds nothing. With several slices, a commit on the working branch lays
