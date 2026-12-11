@@ -188,7 +188,10 @@ code and report, and what they find goes back to the phase that writes it.
 
 - **Runs from** `implemented`; or `validated`, when the branch moved off the
   tree the validation ran on — a round of fixes, an amendment's tasks — or no
-  validation on record names a tree, and `pdkit next` names it.
+  validation on record names a tree, and `pdkit next` names it; or after the
+  cut, `slices-approved`, `preflight-green` or `pr-open`, when the slice that
+  ships the codified spec has files no series of it on record ran on, and
+  `pdkit next` names it.
 - **Steps**
   - what is waiting, `pdkit validate steps`;
   - the application, `pdkit validate launch`, with a CDP endpoint for
@@ -206,14 +209,18 @@ code and report, and what they find goes back to the phase that writes it.
     tree it was measured on;
   - from `validated`, what runs again: the build, the codified e2e and its
     stability, every step whose scenario the change touched, a step that
-    failed before set aside for the one that passes now — attached after it.
+    failed before set aside for the one that passes now — attached after it;
+  - after the cut, on the branch of the slice that ships the spec: the
+    build, the codified e2e and its stability, and a step only where the
+    change touched a scenario the e2e does not drive. The rest is carried
+    over, and `finish` keeps the finish without a move.
 - **Dispatches** `pd-validator`, which drives the application, collects the
   evidence and drafts the e2e test.
 - **The person decides** nothing here: the outcome follows what is attached.
   A step that shows the plan wrong ends in an amendment, theirs to approve.
 - **Leaves it** `validated`, on a pass or with steps unverified; `implemented`,
-  on a fail. From `validated`, where it was, the run recorded on the new tree;
-  on a fail, for a round of fixes in `/pd:exec`.
+  on a fail. From `validated` or a state after the cut, where it was, the run
+  recorded on the new tree; on a fail, for a round of fixes in `/pd:exec`.
 
 ### `/pd:audit`
 
@@ -288,7 +295,12 @@ code and report, and what they find goes back to the phase that writes it.
     rebuilt from it, as the refusal of `materialize` names;
   - the squash, `git reset --soft <base> && git commit` — none for a slice cut
     into commits;
-  - preflight, its first pass;
+  - preflight, its first pass. On the slice that ships the codified spec,
+    `e2e-stability` asks for a series of it on the slice's files as its
+    branch has them; the one the validation ran before the cut stands for a
+    slice cut cleanly from it. Where none does — a round of fixes, a base
+    that moved under the slice's files — a stop: `/pd:validate`, which
+    `pdkit next` names, then this phase again;
   - the body, `pdkit render prBody`, and the checks that read it;
   - upstream's review of the pull request, `pdkit self-review target` and
     `record`: the title, the body and the commit messages fixed here, and a
@@ -350,7 +362,11 @@ code and report, and what they find goes back to the phase that writes it.
     never rebuilt from the cut on record;
   - the cascade, when a fix touched a slice others are stacked on;
   - preflight, both passes, with upstream's review of the commit and the body
-    between them;
+    between them. When `e2e-stability` asks — the round's fixes, or a rebase
+    `/pd:resume` left, changed the files of the slice that ships the codified
+    spec — the e2e runs here, on the slice's branch: the build,
+    `pdkit validate run`, `pdkit e2e stability`, then pass one again. The
+    round is not handed to `/pd:validate`;
   - publish: `pdkit pr diff` shown, the push with `pdkit publish --pr`, then
     the replies on a reply token. The push is measured from the commit pdkit
     last pushed, and leased on the head it measured; commits somebody else
@@ -416,7 +432,9 @@ code and report, and what they find goes back to the phase that writes it.
     the rebase touched what the plan stands on;
   - the hand-over to `/pd:pr-sync`, which pushes: `pdkit next` names it, with
     the pull request, while a branch no longer stands where its pull request
-    does — of several, the first in merge order.
+    does — of several, the first in merge order. Where the rebase changed the
+    files of the slice that ships the codified spec, `/pd:pr-sync` runs the
+    e2e on it before the push.
 - **Dispatches** `pd-conflict-analyst`, for every conflict of the rebase;
   `pd-implementer`, for each change a conflict in code left on upstream's side
   and for what is red after the rebase; `pd-auditor`, when the rebase touched

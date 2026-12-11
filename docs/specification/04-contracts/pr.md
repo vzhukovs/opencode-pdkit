@@ -59,6 +59,15 @@ run**: no preflight run moves the issue, and the move, which `pdkit publish`
 makes, reads both passes from `preflight.json`. That is the state `gate open`
 issues from.
 
+**Nor does it run the application.** On the slice that ships the codified e2e
+spec, pass 1's `e2e-stability` asks for a series of it on the slice's files as
+its branch has them ([section 7](../07-preflight.md)). The series the
+validation ran before the cut stands for a slice cut cleanly from that tree,
+so the first push runs nothing again. After a round of fixes, or with a base
+that moved under the slice's files, none does, and this command stops:
+`/pd:validate` runs the e2e on the slice's branch, and `pdkit next` names it
+before `/pd:pr`.
+
 **The review reads; it does not write code.** A maintainer runs upstream's
 review skill, `review-podman-desktop`, on every pull request, and a verdict of
 Request changes holds it until a later run approves. The code was reviewed by

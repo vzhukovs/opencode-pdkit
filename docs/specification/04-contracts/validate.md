@@ -63,10 +63,13 @@ tree than the latest finish ran on, and the move to `audited` is refused there
 Trees, not commits: a squash keeps the code the application was built from.
 
 Run again from `validated`, `finish` records the run on the new tree and moves
-nothing — `validated -> validated` is no edge. Which steps run again is the
-skill's judgment: every step whose scenario the change touched, and a step
-that failed before the fix, set aside for the one that shows it passing. What
-the run must have measured on its tree is not:
+nothing — `validated -> validated` is no edge. So it does from every state
+after it up to review: after the cut the validation runs again on a slice's
+branch, with no edge back to `validated`, and the command says the issue stays
+where it is rather than print the move it was refused. Which steps run again
+is the skill's judgment: every step whose scenario the change touched, and a
+step that failed before the fix, set aside for the one that shows it passing.
+What the run must have measured on its tree is not:
 
 **A finish stands on what ran on its tree.** Each `pdkit validate run`, each
 run of `pdkit e2e stability` and each step `pdkit validate attach` records
@@ -77,13 +80,12 @@ as `finish` reads its own. A finish that would stand — a pass, or unverified
 | The record holds | `finish` asks, on the tree it records, for |
 |---|---|
 | a codified spec, which that tree holds | a green `pdkit validate run` of it — the run PASS rests on, a step — and `validation.e2e_stability_runs` runs of it green in a row there, the series; from `implemented` too |
-| no codified spec that tree holds, from `validated` | a step attached there with an artefact or a run |
+| no codified spec that tree holds, from `validated` or a state after it | a step attached there with an artefact or a run |
 | no codified spec that tree holds, from `implemented` | nothing more than the outcome asks |
 
 The series as well as the run: a flake is a property of the test and the code
 it drives together, so a series run on the tree before a fix says nothing of
-the code after it, and preflight's `e2e-stability`, which compares the spec's
-digest, would take it. A spec the tree does not hold — the branch dropped it —
+the code after it. A spec the tree does not hold — the branch dropped it —
 asks for no run of it, as preflight asks for no series of a test the diff does
 not add; whether the tree holds it is asked of git, so a deletion nobody
 committed does not count. Short of what it asks, `finish` refuses before it
@@ -103,6 +105,23 @@ need not touch every scenario. Each finish keeps the steps it carried over
 with the tree each was measured on, `validation.md` lists them under `Carried
 over`, and each run of the series names its tree, so a reader can tell what
 this tree showed from what an earlier one did.
+
+**After the cut the series is held to the slice that ships the spec.** A fix
+lands on the slice's branch, and the working branch the slices were cut from
+stays at the cut, so the branch the validation ran on says nothing of the code
+pushed. Preflight's `e2e-stability` takes a series for that slice only on a
+tree that holds the slice's files — its own, those of the slices it stands
+on, and whatever else its branch changes — as the branch has them
+([section 7](../07-preflight.md)). The series the validation ran before the
+cut holds a slice cut cleanly from its tree, so the first push runs nothing
+again. A fix changes the files, and the e2e and its series run again on the
+branch: in `/pd:pr-sync`'s preflight step for a round or a rebase it pushes,
+otherwise in `/pd:validate`, which `pdkit next` names before `/pd:pr`. Run
+again after the cut, the validation is the build, the codified e2e and its
+series, and a step only where the change touched a scenario the e2e does not
+drive. A slice that ships no spec is held to nothing new, and with no spec
+codified nothing after the cut asks for a run: the manual steps are not
+driven again for a review round.
 
 **A fourth thing can happen to a step, and it is not a fourth outcome.** A step
 whose run failed because of the environment — the application launched for

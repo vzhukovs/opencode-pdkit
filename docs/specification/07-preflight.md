@@ -24,7 +24,7 @@ in the order `CHECK_IDS` in `lib/preflight/index.js` runs them:
 | **PR body from the template** | every section, fixed line and footer `templates/pr-body.md` declares is in the body, and upstream's test checkbox is one GitHub renders — `- [ ]` or `- [x]`, which the template fills from a value an empty one would leave as `- []`. Eleven checks read the body and each reads a part of it; this one asks whether it is the shape upstream's template wants at all | ✅ |
 | **PR body size** | each section of the body against its budget in characters, and the total. `How to test this PR?` is bounded by its heading and not counted: it is the one section a reviewer executes rather than reads | ⚠️ never blocks |
 | steps-to-check | ≥ 3 steps, each with an expected result. Applies on `quickfix` too | ✅ |
-| e2e stability | a new `tests/playwright` test passed `validation.e2e_stability_runs` times in a row; the series is tied to a digest of the spec, and a stale one is `fail` | ✅ if e2e was added |
+| e2e stability | a new `tests/playwright` test passed `validation.e2e_stability_runs` times in a row, on one tree that holds the files the branch ships — for a slice, its own and those of the slices it stands on — as the branch has them. A run that names no tree counts for none; a slice that ships no e2e test is held to nothing | ✅ if e2e was added |
 | e2e environment | a test needing an environment CI does not have requires a `Notes for reviewers` entry | ✅ |
 | **validation evidence** | a validation step with no attached artefact is named in `Notes for reviewers`. Skipped on `quickfix` and when `validation.require_evidence: false` | ✅ |
 | **UI evidence** | a pull request that changes a component (a `.svelte` file in its diff) shows it in `Screenshot / video of UI`: an image or a video — a markdown image, an `<img>` or `<video>` tag, the link GitHub writes for an uploaded file. A screenshot placeholder left in the body, or a section that shows nothing and says no `n/a`, fails; `n/a` beside a changed component warns, for upstream's review to judge whether nothing visible changed. The first pass lists the components and the validation's screenshots with their files: nothing in the plugin can upload an image, so the person does | ✅ |
@@ -87,6 +87,28 @@ about the platform whatever the finding was, and a requirement naming the wrong
 thing gets answered with the wrong thing — after which the check passes on a note
 about nothing. The same defect was fixed in `steps-to-check` and in the config
 arrays message: **a message wider than its measurement**.
+
+**e2e stability reads the code the series ran on, not the spec on disk.** A
+flake is a property of the test and the code it drives together, so a series
+stands for the code it ran on and no other. The check compared a digest of
+the spec on disk with the one taken when the runs were recorded, and nothing
+else: after the cut a fix lands on the slice's branch while the working
+branch the slices were cut from stays at the cut, and a series run before the
+fix went on satisfying it, about code the pull request no longer carried. Now
+each run of the series keeps the tree it ran on, and the check takes a series
+for a slice only on a tree that holds the slice's files — its own, those of
+the slices it stands on, and whatever else its branch changes — exactly as
+the branch has them: one `git diff` per tree on record
+(`validation.seriesHolding`). The tree the validation ran its series on
+before the cut holds a slice cut cleanly from it, so the first push runs
+nothing again; a series run on the branch after a fix holds it by
+construction; a squash keeps the files, and the pass with them. The spec is
+one of the files, so an edit to it is a difference like any other, which is
+what the digest was checked for. A run recorded before runs kept their tree
+counts for none. The check holds the slice that ships the spec and no other:
+a fix to an independent slice beside it is not run through the e2e again,
+since neither branch holds the other's code. `pdkit next` reads the same
+answer after the cut ([section 1](01-domain-model.md#the-machine-names-the-next-command-not-only-the-next-state)).
 
 **validation evidence** is what makes `unverified` different from silence. It
 does not require validation to have passed; it requires the unverified to be

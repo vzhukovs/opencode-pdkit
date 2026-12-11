@@ -28,8 +28,12 @@
 //
 // Outside `test/*.test.js`, so the runner does not collect it as a suite.
 
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
 import { capture } from '../../lib/evidence.js';
-import { attach, finish } from '../../lib/validation.js';
+import { attach, codify, finish, read, recordRun } from '../../lib/validation.js';
 import { emits, exits } from './commands.js';
 
 /** The tree a fixture's validation ran on, unless it names another. */
@@ -63,4 +67,34 @@ export async function validationFinished(issue, options) {
   });
   if (!finished.ok && !options.failing) throw new Error(`validationFinished: ${finished.error}`);
   return finished;
+}
+
+/**
+ * `spec` codified, and `runs` green runs of it recorded on `tree` — or on no
+ * tree, with `tree: null`, as runs recorded before runs kept theirs — through
+ * lib/validation.js, for suites about what reads the series rather than what
+ * runs it. Codifying reads the spec from a repository, so it is written into
+ * a scratch one first: what is compared later is the tree, not the spec's
+ * digest.
+ *
+ * @param {number} issue
+ * @param {{home: string, spec: string, tree: string|null, runs?: number}} options
+ */
+export async function seriesRecorded(issue, options) {
+  const scratch = await mkdtemp(join(tmpdir(), 'pdkit-series-'));
+  try {
+    await mkdir(dirname(join(scratch, options.spec)), { recursive: true });
+    await writeFile(join(scratch, options.spec), 'test("a fixture", () => {});\n');
+    const codified = await codify({ issue, home: options.home, repoRoot: scratch, spec: options.spec });
+    if (!codified.ok) throw new Error(`seriesRecorded: ${codified.error}`);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+
+  for (let count = 0; count < (options.runs ?? 3); count += 1) {
+    const index = ((await read(issue, { home: options.home }))?.e2e.runs.length ?? 0) + 1;
+    const run = await capture({ command: emits('1 passed\n') });
+    const recorded = await recordRun({ issue, home: options.home, index, run, head: null, tree: options.tree });
+    if (!recorded.ok) throw new Error(`seriesRecorded: ${recorded.error}`);
+  }
 }

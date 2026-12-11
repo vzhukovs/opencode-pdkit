@@ -34,6 +34,15 @@ validation was finished on this tree, with that much run on it — not that
 each step carried over from an earlier one still describes it, which stays the
 validation's judgment, nor which build the application ran.
 
+After the cut a fix lands on a slice's branch, and the branch the validation
+ran on stays where the cut left it. So preflight holds the slice that ships
+the codified spec to a series of it on a tree that holds the slice's files as
+its branch has them. The series run before the cut stands for a slice cut
+cleanly from its tree; a fix asks for the e2e and its series again, on the
+branch — in `/pd:pr-sync`'s preflight step during a review round, otherwise in
+`/pd:validate`, which `pdkit next` names. The application is not driven again:
+the price of a fix after the cut is a build and a few runs of one spec.
+
 ---
 
 **In depth** — [`specification/`](../specification/README.md):

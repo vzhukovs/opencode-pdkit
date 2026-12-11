@@ -78,6 +78,13 @@ follow it.
    that check is the only thing standing between "verified" and "was verified
    once".
 
+   On the slice that ships the codified spec, `e2e-stability` fails while no
+   series of the spec on record ran on the slice's files as its branch has
+   them: a round of fixes changed them, or the base moved under them. Running
+   the e2e is the validation's, not this command's: stop, and
+   `/pd:validate <n>` runs it on the slice's branch in a new session —
+   `pdkit next <n>` names it — then this command from step 1.
+
 4. **Body.** `pdkit render prBody --issue <n> --values <f> --strip-comments`.
    Write it to a file with `--path <file>`: it lands under
    `$PDKIT_HOME/issues/<n>/`, where the review of step 5 can read it. The four

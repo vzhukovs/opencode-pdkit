@@ -394,7 +394,8 @@ phase again rather than the audit or the preflight. From `pr-open` and
 `review-in-progress`, a maintainer's posted run of upstream's review that
 requested changes on the commit the pull request stands on names `/pd:pr-sync`
 for it. Otherwise `pr-open` names `/pd:pr-status`, since the pull request waits
-on its reviewer — unless a branch waits for `/pd:pr-sync` (below) — and
+on its reviewer — unless a branch waits for `/pd:pr-sync`, or the codified e2e
+has not run on the code a slice ships (both below) — and
 `review-in-progress` names `/pd:pr-sync` with the pull request whose decisions
 were kept last in the round under way — those kept since the move before the
 round's own; with none kept in it, the line names a pull request whose branch
@@ -454,6 +455,29 @@ with it. Where git cannot say where a branch stands, or no head of the pull
 request is on record, the line still names `/pd:pr-status` and says which,
 rather than send the issue to a round on a guess. A push made without
 `pdkit publish` is on record once a refresh has read it.
+
+And after the cut, code changes where neither the state nor the branch the
+slices were cut from moves. A round of fixes lands on the slice's branch —
+after `/pd:pr`'s review, in `/pd:pr-sync`, an amendment's tasks — and the
+working branch stays at the cut. So in `slices-approved`, `preflight-green`
+and `pr-open`, when a spec is codified, the line reads the series of it on
+record against the slice that ships it: whether a tree some of its runs ran
+on, enough of them green in a row, holds the slice's files — its own, those
+of the slices it stands on, and whatever else its branch changes — as the
+branch has them, or before the cut as the commit the slices are cut from has
+them. It is the answer preflight's `e2e-stability` reads
+([section 7](07-preflight.md)), so the step named and the push refused agree.
+While no tree does, the line names `/pd:validate` with the slice, its branch,
+and why: the files the latest series' tree holds otherwise, a tree that holds
+them short of the runs wanted, or runs that name no tree. It comes after a
+proposed amendment, a maintainer's rejection on the head, the round under
+way — `review-in-progress` throughout — and the push of a rebase: each is
+`/pd:pr-sync`'s, which runs the e2e at its own preflight step rather than
+hand a round to `/pd:validate` and back. It comes before `/pd:pr` and the
+dashboard. A spec no slice ships — one of upstream's, used to validate — asks
+for nothing, nor does a slice whose pull request merged or closed. Where git
+could compare no tree on record, nobody is sent to a phase on it, and the
+line for `/pd:pr` says the series was not read.
 
 These facts live outside the record; `lib/next-context.js` gathers them —
 where a branch stands, from git — and `nextStep()` stays a function of what it
@@ -552,12 +576,22 @@ since from `validated` it is a finding the audit cannot go on with.
 
 From `validated`, `finish` records the run on the new tree and moves nothing:
 `validated -> validated` is no edge, and the new finish is the whole of what
-changed. `/pd:validate` runs from there when `pdkit next` names it — the
-branch moved off the validated tree, or no finish names one — and which steps
-it drives again is the skill's to say: every step whose scenario the change
-touched. Which earlier steps still describe the code is a judgment, and the
-record keeps the facts it rests on: the steps each finish attached, and those
-it carried over from another tree, each with the tree it was measured on.
+changed. So it does from every state after it up to review
+(`REVALIDATE_ELIGIBLE`): after the cut the validation runs again on a slice's
+branch, there is no edge back to `validated`, and `finish` attempted that
+move all the same and printed its refusal, as though the finish had gone
+wrong. Now it says the issue stays where it is. `/pd:validate` runs from
+`validated` when `pdkit next` names it — the branch moved off the validated
+tree, or no finish names one — and which steps it drives again is the skill's
+to say: every step whose scenario the change touched. After the cut it runs
+when the slice that ships the codified spec has files no series ran on
+([above](#the-machine-names-the-next-command-not-only-the-next-state)), and
+what it runs is the e2e and its series on that slice's branch, and a step
+only where the change touched a scenario the e2e does not drive: a build and
+a few runs of one spec, not the application driven again. Which earlier steps
+still describe the code is a judgment, and the record keeps the facts it
+rests on: the steps each finish attached, and those it carried over from
+another tree, each with the tree it was measured on.
 
 What a finish must have measured on its tree is not a judgment. Run again with
 nothing driven or run, `finish` recorded the new tree all the same, and the
@@ -570,7 +604,8 @@ tree holds, a green `pdkit validate run` of it there, which is the step PASS
 rests on, and `validation.e2e_stability_runs` runs of it green in a row there,
 since a flake is a property of the test and the code together; from
 `implemented` too, so a spec is committed before its runs. With none, from
-`validated`, a step attached there with an artefact or a run. Short of that it
+`validated` or a state after it, a step attached there with an artefact or a
+run. Short of that it
 refuses before keeping anything, and names what to run. A failed outcome asks
 for nothing more — it is a finding, kept as one — and a step that failed is
 set aside only for one attached after it, its re-run, so a failure is measured

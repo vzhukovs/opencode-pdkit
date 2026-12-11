@@ -1203,6 +1203,40 @@ describe('what a finish stands on', () => {
     assert.equal(again.revalidated, true);
   });
 
+  // After the cut a fix lands on the slice's branch, and the validation runs
+  // again there. Its finish attempted the move to `validated`, which no state
+  // after it has an edge back to, and printed the refusal as though the finish
+  // had gone wrong. It is kept and moves nothing, as from `validated`, and
+  // with no spec it asks for a step measured on its tree, as from there.
+  test('from the states after validated, a finish is kept and the issue stays where it is', async () => {
+    const issue = 8828;
+    assert.ok((await state.adopt(issue, { state: 'pr-open', reason: 'a fixture', home })).ok);
+    await validation.attach({ issue, home, title: 'the dialog', run: await capture({ command: emits('ok\n') }), ...ON });
+    assert.equal((await validation.finish({ issue, home, ...ON })).stays, 'pr-open');
+
+    const bare = await validation.finish({ issue, home, ...ON_LATER });
+    assert.equal(bare.ok, false);
+    assert.match(bare.error, new RegExp(`nothing on record was measured on tree ${LATER_TREE.slice(0, 8)} at ${LATER.slice(0, 8)}`));
+    assert.match(bare.error, /pdkit validate attach --issue 8828/);
+
+    await observedOn(issue, 'the dialog, after the fix', ON_LATER);
+    const finished = await validation.finish({ issue, home, ...ON_LATER });
+    assert.equal(finished.ok, true, finished.error);
+    assert.deepEqual([finished.moved, finished.stays, finished.note], [false, 'pr-open', undefined]);
+    assert.equal((await state.read(issue, { home })).state, 'pr-open');
+    assert.equal((await validation.latestFinish(issue, { home }))?.tree, LATER_TREE);
+    assert.equal((await readJournal({ issue, event: 'validation-finished' }, { home })).length, 2);
+
+    for (const [index, at] of ['audited', 'sliced', 'slices-approved', 'preflight-green', 'review-in-progress'].entries()) {
+      const other = 8840 + index;
+      assert.ok((await state.adopt(other, { state: at, reason: 'a fixture', home })).ok);
+      await observedOn(other, `the dialog in ${at}`, ON);
+      const kept = await validation.finish({ issue: other, home, ...ON });
+      assert.deepEqual([kept.ok, kept.moved, kept.stays, kept.note], [true, false, at, undefined], at);
+      assert.equal((await state.read(other, { home })).state, at);
+    }
+  });
+
   test('from implemented with no spec, the finish keeps its rules: a step measured on another tree is carried over, not refused', async () => {
     const issue = 8827;
     await atImplemented(issue);
@@ -1362,7 +1396,7 @@ describe('pdkit validate finish, in the issue\'s tree', () => {
 
     const again = await pdkitIn(issueTree, 'validate', 'finish', '--issue', String(ISSUE_TREE));
     assert.equal(again.code, 0, again.stderr);
-    assert.match(again.stdout, /issue stays validated: the validation now stands for tree [0-9a-f]{12}/);
+    assert.match(again.stdout, /issue stays validated: the finish is kept, and it stands for tree [0-9a-f]{12}/);
     assert.equal((await state.read(ISSUE_TREE, { home: cliHome })).state, 'validated');
 
     const earned = await pdkitIn(issueTree, 'state', String(ISSUE_TREE), '--to', 'audited');
@@ -1385,6 +1419,52 @@ describe('pdkit validate finish, in the issue\'s tree', () => {
     } finally {
       await cleanup(outside);
     }
+  });
+});
+
+// After the cut, through the command: the finish of a validation run again on
+// the slice's branch is kept, the command says the issue stays where it is,
+// and it no longer prints the move to `validated` it was refused.
+describe('pdkit validate finish after the cut, in the issue\'s tree', () => {
+  const ISSUE_CUT = 8812;
+  let cliHome;
+  let clone;
+  let issueTree;
+
+  const pdkitIn = (cwd, ...args) => pdkitAt(cliHome, cwd, ...args);
+
+  before(async () => {
+    cliHome = await realpath(await mkdtemp(join(tmpdir(), 'pdkit-validation-cut-')));
+    clone = await initRepo('pdkit-validation-cut-clone-');
+    await writeFiles(clone, { 'README.md': 'x\n' });
+    await commitAll(clone, 'chore: start');
+    issueTree = join(await realpath(await mkdtemp(join(tmpdir(), 'pdkit-validation-cut-trees-'))), `DESKTOP-${ISSUE_CUT}`);
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE_CUT}/1-short-description`, issueTree, 'main'], clone);
+    await writeFiles(issueTree, { 'fix.ts': 'export const fixed = 1;\n' });
+    await commitAll(issueTree, 'fix(main): the thing, as a reviewer asked');
+
+    const adopted = await state.adopt(ISSUE_CUT, { home: cliHome, state: 'pr-open', reason: 'a fixture' });
+    assert.ok(adopted.ok, adopted.error);
+  });
+
+  after(async () => {
+    await git(['worktree', 'remove', '--force', issueTree], clone).catch(() => {});
+    await cleanup(cliHome, clone, dirname(issueTree));
+  });
+
+  test('keeps the finish, and says the issue stays where it is', async () => {
+    const issue = String(ISSUE_CUT);
+    const attached = await pdkitIn(issueTree, 'validate', 'attach', '--issue', issue, '--title', 'the thing, after the fix', '--run', emits('ok\n'));
+    assert.equal(attached.code, 0, attached.stderr);
+
+    const finished = await pdkitIn(issueTree, 'validate', 'finish', '--issue', issue);
+
+    assert.equal(finished.code, 0, finished.stderr);
+    const tree = await git(['rev-parse', 'HEAD^{tree}'], issueTree);
+    assert.match(finished.stdout, new RegExp(`issue stays pr-open: the finish is kept, and it stands for tree ${tree.slice(0, 12)}`));
+    assert.doesNotMatch(finished.stdout, /state unchanged|not an allowed transition/);
+    assert.equal((await state.read(ISSUE_CUT, { home: cliHome })).state, 'pr-open');
+    assert.equal((await validation.latestFinish(ISSUE_CUT, { home: cliHome }))?.tree, tree);
   });
 });
 

@@ -1952,6 +1952,120 @@ describe('a branch that no longer stands where its pull request does', () => {
   });
 });
 
+// After the cut the slice's branch is the slice: a fix lands on it, and the
+// working branch the slices were cut from stays at the cut. The series of the
+// codified e2e stands for the slice that ships the spec only where its files
+// are as that branch has them, which lib/next-context.js reads. Before a push
+// that no round of /pd:pr-sync makes, a series that does not stand is
+// /pd:validate's. A round under way, and the push /pd:pr-sync makes of a
+// rebase, run the e2e at their own preflight step, so they come first: a round
+// handed to /pd:validate and back would cost a session each way.
+describe('after the cut, the codified e2e is held to the slice that ships it', () => {
+  const record = (state) => ({ issue: 77, state, route: 'standard', history: [] });
+  const SPEC = 'tests/playwright/src/specs/theme.spec.ts';
+  const BRANCH = 'DESKTOP-77/2-dark-theme';
+  const TREE = 'a'.repeat(40);
+  /** The series against the slice, not standing unless told otherwise. */
+  const series = (over = {}) => ({
+    slice: 2,
+    branch: BRANCH,
+    ref: BRANCH,
+    spec: SPEC,
+    wanted: 3,
+    standing: null,
+    trees: [{ tree: TREE, consecutive: 3, differs: ['packages/main/src/exec.ts'] }],
+    untreed: 0,
+    read: true,
+    ...over,
+  });
+  const stands = series({ standing: { tree: TREE, consecutive: 3 }, trees: [{ tree: TREE, consecutive: 3, differs: [] }] });
+  const DUE = `/pd:validate 77 — slice #2 ships ${SPEC}, and no series of 3 green runs on record ran on its files as ${BRANCH} has them: the latest, 3 green in a row on tree aaaaaaaa, differs in packages/main/src/exec.ts`;
+  const pushed = { number: 2871, branch: BRANCH, head: 'b'.repeat(40), at: '2026-12-01T10:00:00.000Z', source: 'pushed', tip: 'b'.repeat(40), moved: false };
+
+  /** The line, held to name the skill nextSkill names, as a caller prepares the phase from either. */
+  const step = (state, context) => {
+    const line = nextStep(/** @type {any} */ (record(state)), context);
+    assert.equal(line?.match(/^\/pd:([a-z-]+)/)?.[1], nextSkill(/** @type {any} */ (record(state)), context), `nextStep says ${line}`);
+    return line;
+  };
+
+  test('before its pull request is open, /pd:validate comes before /pd:pr', () => {
+    assert.equal(step('slices-approved', { e2e: series() }), DUE);
+    assert.equal(step('preflight-green', { e2e: series() }), DUE);
+  });
+
+  test('in pr-open, with nothing else waiting, /pd:validate comes before the dashboard', () => {
+    assert.equal(step('pr-open', { e2e: series(), branches: [pushed] }), DUE);
+  });
+
+  test('a series that stands names the step it did before', () => {
+    assert.equal(step('slices-approved', { e2e: stands }), '/pd:pr 77');
+    assert.equal(step('preflight-green', { e2e: stands }), '/pd:pr 77');
+    assert.equal(step('pr-open', { e2e: stands, branches: [pushed] }), '/pd:pr-status');
+    assert.equal(step('slices-approved', { e2e: null }), '/pd:pr 77');
+    assert.equal(step('pr-open', {}), '/pd:pr-status');
+  });
+
+  test("a maintainer's rejection comes first: its round moves the code again", () => {
+    const agentReview = { number: 2872, verdictText: '❌ Rejected — 1 blocker(s)', blockers: 1, commit: 'c'.repeat(40), author: 'maintainer1' };
+    for (const state of ['pr-open', 'review-in-progress']) {
+      assert.match(step(state, { agentReview, e2e: series() }) ?? '', /^\/pd:pr-sync 2872 — upstream's review skill, run by maintainer1, requested changes on cccccccc/);
+    }
+  });
+
+  test('a round under way comes first, and the rebase /pd:pr-sync pushes: it runs the e2e at its preflight', () => {
+    const reviewRound = { number: 2871, at: '2026-12-10T14:02:11.000Z' };
+    const rebased = { ...pushed, tip: 'd'.repeat(40), moved: true };
+    assert.equal(step('review-in-progress', { reviewRound, e2e: series() }), '/pd:pr-sync 2871 — the round on #2871 is under way: its decisions were last kept 2026-12-10 14:02');
+    assert.equal(step('review-in-progress', { e2e: series() }), '/pd:pr-sync <pr>');
+    assert.match(step('pr-open', { branches: [rebased], e2e: series() }) ?? '', new RegExp(`^/pd:pr-sync 2871 — ${BRANCH} no longer stands where #2871 does`));
+    assert.match(step('review-in-progress', { branches: [rebased], e2e: series() }) ?? '', new RegExp(`^/pd:pr-sync 2871 — ${BRANCH} no longer stands where #2871 does`));
+  });
+
+  test('a proposed amendment comes first', () => {
+    const amendment = { id: 'A1', tasks: true };
+    assert.equal(step('preflight-green', { amendment, e2e: series() }), '/pd:plan 77 — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it');
+  });
+
+  // No more than was measured: which runs there are, on which trees, and
+  // which of the slice's files each one differs in.
+  test('the line says why the series does not stand', () => {
+    const why = (over) => step('slices-approved', { e2e: series(over) })?.split(' has them: ')[1];
+
+    assert.equal(why({ trees: [], untreed: 4 }), 'the 4 run(s) on record name no tree');
+    assert.equal(why({ trees: [] }), 'none is on record');
+    assert.equal(
+      why({ trees: [{ tree: TREE, consecutive: 1, differs: [] }, { tree: 'b'.repeat(40), consecutive: 3, differs: ['a.ts'] }] }),
+      '1 of 3 green in a row on tree aaaaaaaa, which holds them',
+    );
+    assert.equal(why({ trees: [{ tree: TREE, consecutive: 2, differs: ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts'] }] }), 'the latest, 2 green in a row on tree aaaaaaaa, differs in a.ts, b.ts, c.ts and 2 more');
+    assert.equal(why({ trees: [{ tree: TREE, consecutive: 3, differs: null }] }), 'the latest, 3 green in a row on tree aaaaaaaa, could not be compared here');
+  });
+
+  test('before the slice is cut, the commit it is cut from is what was read', () => {
+    assert.equal(
+      step('slices-approved', { e2e: series({ branch: null, ref: 'c'.repeat(40), trees: [] }) }),
+      `/pd:validate 77 — slice #2 ships ${SPEC}, and no series of 3 green runs on record ran on its files as cccccccc, the commit the slices are cut from, has them: none is on record`,
+    );
+  });
+
+  // A skip is never a pass, and nothing unread sends anybody to a phase.
+  test('a series git could not compare is said on /pd:pr, and sends nobody to /pd:validate', () => {
+    assert.equal(
+      step('slices-approved', { e2e: series({ read: false }) }),
+      `/pd:pr 77 — whether a series of ${SPEC} on record ran on slice #2's files as ${BRANCH} has them was not read here`,
+    );
+    assert.equal(step('pr-open', { e2e: series({ read: false }), branches: [pushed] }), '/pd:pr-status');
+  });
+
+  test('no other state reads it', () => {
+    assert.equal(step('audited', { e2e: series() }), '/pd:slice 77');
+    assert.equal(step('review-in-progress', { e2e: series() }), '/pd:pr-sync <pr>');
+    assert.equal(nextStep(/** @type {any} */ (record('sliced')), { e2e: series() }), 'pdkit state 77 --to slices-approved — approval is yours; branches are cut from it');
+    assert.equal(nextSkill(/** @type {any} */ (record('merged')), { e2e: series() }), null);
+  });
+});
+
 // A rollback that ends a review round plans the move with everything else it
 // puts back, and has to know before it starts that the machine will take it:
 // a refusal found halfway is half a rollback. The check is transition()'s

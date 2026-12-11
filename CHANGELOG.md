@@ -41,7 +41,20 @@ and their links go into the repository they were released from.
   name no tree either, so that finish asks for what runs on the tree again: the
   codified e2e and its series, or with no spec a step. An issue in
   `implemented` with a spec already run does the same, its run and its series
-  made again on the tree it finishes on. Issues past `validated` need nothing.
+  made again on the tree it finishes on. Issues past `validated` need nothing
+  for it; one whose slice ships the codified spec runs its series once more
+  (next).
+- **A slice that ships the codified e2e spec runs its series again, once.**
+  Preflight's `e2e-stability` now takes a series only on a tree that holds
+  the files the slice ships as its branch has them, and runs recorded before
+  runs kept their tree count for none (below). For an issue sliced or about to
+  be, whose spec is in a slice's diff and whose runs name no tree, `pdkit next`
+  names `/pd:validate <n>` before `/pd:pr`; after the cut that run is a build
+  and the codified e2e with its series on the slice's branch, not the
+  application driven again. In a review round, `/pd:pr-sync` runs the two at
+  its preflight step. An issue whose slices ship no e2e spec — a spec of
+  upstream's used to validate, a slice that carried one dropped from the
+  graph — needs nothing.
 
 ### Added
 
@@ -556,6 +569,44 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **After the cut, a series of the codified e2e stood for code it never ran
+  on.** A fix after the cut — a review round in `/pd:pr-sync`, a round of
+  fixes after `/pd:pr`'s review, an amendment's tasks — lands on the slice's
+  branch, and the working branch the slices were cut from stays at the cut.
+  Preflight's `e2e-stability` compared the spec's digest on disk and nothing
+  else, so a series run before the fix went on passing it, and nothing asked
+  for the e2e to run again before the push. Now the check takes a series for
+  the slice that ships the spec only on one tree that holds the slice's files
+  — its own, those of the slices it stands on, and whatever else its branch
+  changes — as the branch has them, one `git diff` per tree on record. The
+  series the validation ran before the cut holds a slice cut cleanly from its
+  tree, so the first push runs nothing again; a squash keeps the files and
+  the pass; a fix, or a rebase that changed them, fails the check, naming the
+  files and the tree, until the e2e and its series run on the branch. The spec
+  is one of the files, which replaces the digest. A run that names no tree
+  counts for none, and a slice that ships no e2e test is held to nothing new —
+  a fix to an independent slice beside the one that ships it is not run
+  through the e2e again.
+  - `pdkit next` reads the same answer in `slices-approved`,
+    `preflight-green` and `pr-open`, and names `/pd:validate <n>` with the
+    slice, its branch and why — after a proposed amendment, a maintainer's
+    rejection on the head, the round under way and the push of a rebase,
+    which are `/pd:pr-sync`'s, and before `/pd:pr` and the dashboard. Before
+    the slice is cut it reads the commit the slices are cut from. Where git
+    could compare no tree on record, the `/pd:pr` line says the series was
+    not read. The session-start summary names the same step.
+  - `/pd:pr-sync` runs the e2e itself when the check asks, at its preflight
+    step — the build, `pdkit validate run`, `pdkit e2e stability`, then the
+    first pass again — for a round's fixes and for a rebase `/pd:resume` left
+    for its push, so a round is not handed to `/pd:validate` and back.
+    `/pd:pr` stops for `/pd:validate`. Validating after the cut is the build,
+    the codified e2e and its series on the slice's branch, and a step only
+    where the change touched a scenario the e2e does not drive.
+  - `pdkit validate finish` from `audited` through `review-in-progress`
+    attempted the move to `validated`, which none of them has, and printed
+    the refusal. It now keeps the finish and says the issue stays where it
+    is, as from `validated`, and with no spec codified asks for a step
+    measured on its tree, as from there.
 - **`pdkit slice materialize --force` discarded the review fixes on a slice's
   branch.** After the cut, a fix lands on the slice's branch, and the working
   branch the slice was cut from stays at the cut. `--force` rebuilds the

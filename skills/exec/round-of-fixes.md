@@ -41,4 +41,8 @@ Then the review again, on the new commit:
   from the slice's branch, or with several slices from the working branch
   once they are brought into it — then `--force`, which rebuilds the slice's
   commit with the fixes in it. Never a rebuild from the cut on record alone:
-  it would drop them, and it is refused.
+  it would drop them, and it is refused. When a fix changed the files of the
+  slice that ships the codified e2e, or of a slice it stands on, the e2e
+  runs again on its branch before that slice is pushed: `pdkit next <n>`
+  names `/pd:validate <n>` before `/pd:pr <n>`, and preflight refuses the
+  push until it has.

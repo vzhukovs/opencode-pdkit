@@ -2064,42 +2064,10 @@ describe('the validation checks', () => {
     assert.match(result.summary, /no series was recorded/);
   });
 
-  test('e2e-stability: fewer runs than required fails, and three in a row passes', async () => {
-    await writeFiles(repo, { [SPEC]: 'test("dialog", async () => {});\n' });
-    await writeFile(join(repo, 'package.json'), JSON.stringify({ name: 'root', scripts: { ...SCRIPTS, 'test:e2e:run': 'true' } }, null, 2));
-
-    await validation.codify({ issue: ISSUE, home: vHome, repoRoot: repo, spec: SPEC });
-    await validation.stability({ issue: ISSUE, home: vHome, repoRoot: repo, runs: 2, config: { repo: { package_manager: 'npm' } } });
-
-    const short = await only('e2e-stability', { changed: [{ status: 'A', path: SPEC }], changedFiles: [SPEC] });
-    assert.equal(short.status, 'fail');
-    assert.match(short.summary, /2 of 3 consecutive/);
-
-    await validation.stability({ issue: ISSUE, home: vHome, repoRoot: repo, runs: 3, config: { repo: { package_manager: 'npm' } } });
-
-    const full = await only('e2e-stability', { changed: [{ status: 'A', path: SPEC }], changedFiles: [SPEC] });
-    assert.equal(full.status, 'pass');
-    assert.match(full.summary, /passed \d+ times in a row/);
-
-    await writeFile(join(repo, 'package.json'), JSON.stringify({ name: 'root', scripts: SCRIPTS }, null, 2));
-  });
-
-  test('e2e-stability: a spec edited after the series fails rather than passing on a stale run', async () => {
-    await writeFiles(repo, { [SPEC]: 'test("dialog", async () => {});\n' });
-    await writeFile(join(repo, 'package.json'), JSON.stringify({ name: 'root', scripts: { ...SCRIPTS, 'test:e2e:run': 'true' } }, null, 2));
-
-    await validation.codify({ issue: ISSUE, home: vHome, repoRoot: repo, spec: SPEC });
-    await validation.stability({ issue: ISSUE, home: vHome, repoRoot: repo, runs: 3, config: { repo: { package_manager: 'npm' } } });
-    assert.equal((await only('e2e-stability', { changed: [{ status: 'A', path: SPEC }], changedFiles: [SPEC] })).status, 'pass');
-
-    await writeFiles(repo, { [SPEC]: 'test("dialog", async () => { /* edited */ });\n' });
-    const result = await only('e2e-stability', { changed: [{ status: 'A', path: SPEC }], changedFiles: [SPEC] });
-
-    assert.equal(result.status, 'fail');
-    assert.match(result.summary, /changed after the runs were recorded/);
-
-    await writeFile(join(repo, 'package.json'), JSON.stringify({ name: 'root', scripts: SCRIPTS }, null, 2));
-  });
+  // What a series stands for — the runs on one tree, against what the branch
+  // holds — is held on real branches, a slice's among them, in
+  // test/e2e-series.test.js: a spec written here is never committed, so no
+  // tree could hold it.
 
   test('e2e-environment: a test that needs a container engine must say so in the body', async () => {
     await writeFiles(repo, {

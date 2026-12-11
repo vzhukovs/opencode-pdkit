@@ -34,8 +34,10 @@ passes once may fail one run in five.
 worst thing you can bring. It costs every future contributor time, and the blame
 lands on the PR that added it.
 
-**Caught by:** `pdkit preflight --e2e-stability` requires three consecutive local
-passes. On the quickfix route, e2e is not added at all.
+**Caught by:** preflight's `e2e-stability` requires three consecutive local
+passes, on code that holds the files the pull request ships as its branch has
+them: a fix after the series asks for it again. On the quickfix route, e2e is
+not added at all.
 
 ## Multi-platform CI
 

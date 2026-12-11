@@ -302,6 +302,19 @@ or into nothing at all.
    back to step 4 with it. Fixing it now without a decision is the unseen
    change step 4 exists to prevent, and pushing it is impossible.
 
+   **The codified e2e, when `e2e-stability` asks for it.** On the slice that
+   ships the codified spec, pass one's `e2e-stability` fails while no series
+   of the spec on record ran on the slice's files as its branch has them: a
+   fix of this round changed them, or the rebase `/pd:resume` left for this
+   push did. Run it here, in the issue's tree on the slice's branch: the
+   build first, `pdkit validate launch --issue <n> --build` and
+   `pdkit validate stop --issue <n>` once it is up, since the e2e runs the
+   build on disk; then `pdkit validate run --issue <n>`, then `pdkit e2e
+   stability --issue <n>`; then pass one again, which takes the scripts'
+   pass on the same tree. Not `/pd:validate`: the round and its push stay
+   here. A red run is a finding of this round, a row for step 4 with source
+   `self`, fixed like any before the push.
+
    Between the two passes, **upstream's review**, exactly as `/pd:pr` step 5
    runs it: `pdkit self-review target --issue <n> [--slice <i>] --title
    "<title>" --body <file>`, one `pd-upstream-review` on what it prints, its

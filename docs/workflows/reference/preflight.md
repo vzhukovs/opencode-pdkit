@@ -28,6 +28,29 @@ read the committed diff; the command checks run whatever is on disk. On a clean 
 those are one thing. On a dirty one the report mixes two, and it can go green on a
 diff that will not be pushed.
 
+**`e2e-stability` reads the code its series ran on.** A slice that ships the
+codified e2e spec passes once `validation.e2e_stability_runs` runs of it went
+green in a row on one tree that holds the slice's files — its own, those of
+the slices below it, and anything else its branch changes — as the branch has
+them. The series the validation ran before the cut holds a slice cut cleanly
+from that tree, so the first push runs nothing again, and a squash keeps the
+pass. A fix on the branch, or a rebase that changed its files, fails it, naming
+the files that differ and the tree:
+
+```
+✘ e2e-stability   no series of tests/playwright/src/specs/x.spec.ts ran on the code
+                  DESKTOP-12345/1-short-description ships: the latest, 3 green in a
+                  row on tree 1a2b3c4d, differs in packages/main/src/a.ts
+      → on DESKTOP-12345/1-short-description, from the issue's tree:
+        pdkit validate run --issue 12345, then pdkit e2e stability --issue 12345
+```
+
+In `/pd:pr-sync` the round runs them there, after a build; before the pull
+request is open, `pdkit next` names `/pd:validate`. Runs recorded before runs
+kept their tree count for none. A slice that ships no e2e test passes as it
+always did, and so does an independent slice beside the one that ships the
+spec: a fix to it is not run through the e2e again.
+
 ## The two passes
 
 Eleven checks read the PR body, and the body depends on preflight — `Notes for

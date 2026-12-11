@@ -23,6 +23,11 @@ branch moved off the tree the validation ran on — a round of fixes, an
 amendment's tasks — or no validation on record names a tree. That run is the
 section on validating again, below.
 
+Or it says `slices-approved`, `preflight-green` or `pr-open`, and
+`pdkit next <issue>` names `/pd:validate`: after the cut, the slice that
+ships the codified spec has files no series of it on record ran on. That run
+is the section on validating after the cut, below.
+
 ## 1. What is waiting
 
 ```
@@ -95,8 +100,9 @@ pdkit e2e stability --issue <n>
 
 Three runs in a row, and the series stops at the first red. A flake carried into
 someone else's repository is the worst thing this workflow can deliver, and
-preflight will not accept a series recorded against a spec that was edited
-afterwards.
+preflight accepts a series only on a tree that holds the files the pull
+request ships as its branch has them: a spec edited afterwards, or a fix to
+the code it drives, asks for the series again.
 
 Each run keeps the tree it ran on, and `finish` asks for both — a green
 `validate run` and the series — on the tree it records. So once the spec is
@@ -141,6 +147,14 @@ When `pdkit state <n>` says `validated` and `pdkit next <n>` names
 `/pd:validate` — the branch is on another tree than the validation on record
 ran on, or no validation on record names a tree — read
 `${CLAUDE_PLUGIN_ROOT}/skills/validate/again.md` and follow it.
+
+## Validating again, after the cut
+
+When `pdkit state <n>` says `slices-approved`, `preflight-green` or
+`pr-open` and `pdkit next <n>` names `/pd:validate` — the slice that ships
+the codified spec has files, its own or those of a slice it stands on, that
+no series of the spec on record ran on — read
+`${CLAUDE_PLUGIN_ROOT}/skills/validate/after-the-cut.md` and follow it.
 
 ## When a step measured the environment rather than the change
 
@@ -217,7 +231,8 @@ for one; `validate launch` brings the application back in the next session.
 
 `/pd:audit <issue>` — the diff against the plan, in fresh context. After a
 validation that failed from `validated`, `/pd:exec <issue>` for a round of
-fixes, then this phase again.
+fixes, then this phase again. After the cut, `/pd:pr <issue>` for the slice,
+or the dashboard for a pull request already open.
 
 Fresh context means **a new session**, not only a fresh auditor. The auditor is
 a subagent and starts clean whatever happens here; the session that hands it the

@@ -52,6 +52,7 @@ import {
   resolveBase,
   scripts,
   treeHolds,
+  differingPaths,
 } from '../lib/repo.js';
 import { cleanup, commitAll, git as fixtureGit, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
@@ -332,6 +333,28 @@ describe('git primitives', () => {
     const outside = await mkdtemp(join(tmpdir(), 'pdkit-repo-nogit-'));
     try {
       assert.equal(await treeHolds(tree, 'added.ts', { cwd: outside }), null);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  // Preflight's e2e-stability takes a series of the codified e2e as standing
+  // for a slice only on a tree that holds the slice's files as its branch
+  // does. An empty answer is that verdict; a tree git lacks is not, and must
+  // not read as one.
+  test('differingPaths names the paths two trees hold differently, and null where git cannot say', async () => {
+    const { stdout } = await run_(['rev-parse', 'HEAD~1^{tree}']);
+    const before = stdout.trim();
+
+    assert.deepEqual(await differingPaths(before, 'HEAD', ['added.ts', 'kept.txt'], { cwd: work }), ['added.ts'], 'the fix bumped x');
+    assert.deepEqual(await differingPaths(before, 'HEAD~1', ['added.ts', 'kept.txt'], { cwd: work }), [], 'a commit and its own tree');
+    assert.deepEqual(await differingPaths('main', 'HEAD', ['removed.txt', 'never-there.ts'], { cwd: work }), ['removed.txt'], 'a path one side lacks differs; one neither holds does not');
+    assert.deepEqual(await differingPaths(before, 'HEAD', [], { cwd: work }), []);
+    assert.equal(await differingPaths('d'.repeat(40), 'HEAD', ['added.ts'], { cwd: work }), null);
+
+    const outside = await mkdtemp(join(tmpdir(), 'pdkit-repo-nogit-'));
+    try {
+      assert.equal(await differingPaths(before, 'HEAD', ['added.ts'], { cwd: outside }), null);
     } finally {
       await rm(outside, { recursive: true, force: true });
     }

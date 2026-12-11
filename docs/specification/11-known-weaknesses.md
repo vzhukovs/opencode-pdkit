@@ -101,6 +101,16 @@ Stated here rather than discovered later.
     slice branches in `verify-DESKTOP-<n>`, which already exists for
     verification, would leave the issue's tree alone.
 
+13. **After the cut, the codified e2e holds one slice.** Preflight's
+    `e2e-stability` asks the slice that ships the spec for a series on its
+    files and those of the slices it stands on, as its branch has them
+    ([section 7](07-preflight.md)). A fix to an independent slice beside it
+    asks for no run: no branch holds both, and the spec on its own branch does
+    not drive that code. Running the e2e on a tree that holds every slice as
+    its branch has it would close the gap, at the price of a tree nobody
+    pushes. Nor does the series show which build it ran: the skills build
+    before the runs, and nothing records that they did.
+
 ---
 
 **In brief** — [`architecture/`](../architecture/README.md): [7 · Known weaknesses](../architecture/07-known-weaknesses.md)

@@ -58,7 +58,7 @@ import { adopt, allocateRequirement, transition } from '../lib/state.js';
 import { skillReport } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
-import { validationFinished } from './helpers/validation-record.js';
+import { seriesRecorded, validationFinished } from './helpers/validation-record.js';
 
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -71,12 +71,23 @@ const READ_AT = '2026-12-01T10:00:00.000Z';
 /**
  * The commits branches are placed on: the base, a pull request's head, a
  * commit past it, and a commit of the head's tree with another message — a
- * squash, which keeps what was validated.
+ * squash, which keeps what was validated. And for the cases after the cut, a
+ * change that ships its e2e spec, and a fix made to it since.
  */
-const sha = { base: '', head: '', ahead: '', squash: '' };
+const sha = { base: '', head: '', ahead: '', squash: '', shipped: '', fixed: '' };
 
 /** The head's tree, which a validation in a case ran on. */
 let headTree = '';
+
+/** The codified e2e spec, and the branch of the one slice that ships it. */
+const SPEC = 'tests/playwright/src/specs/a.spec.ts';
+const SLICE = `DESKTOP-${ISSUE}/1-a`;
+
+/** The tree of the change that ships the spec, which a series in a case ran on. */
+let shippedTree = '';
+
+/** Text as a regular expression matches it, character for character. */
+const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 let repo;
 let linked;
@@ -94,6 +105,14 @@ before(async () => {
   await git(['checkout', '-q', 'main'], repo);
   headTree = await git(['rev-parse', `${sha.head}^{tree}`], repo);
   sha.squash = await git(['commit-tree', headTree, '-p', sha.base, '-m', 'fix(main): a, squashed'], repo);
+
+  await git(['checkout', '-q', '-b', 'shipped', 'main'], repo);
+  await writeFiles(repo, { 'a.ts': 'export const a = 2;\n', [SPEC]: 'test("a", () => {});\n' });
+  sha.shipped = await commitAll(repo, 'feat(main): a, and its e2e');
+  await writeFiles(repo, { 'a.ts': 'export const a = 3;\n' });
+  sha.fixed = await commitAll(repo, 'fix(main): a, as the reviewer asked');
+  await git(['checkout', '-q', 'main'], repo);
+  shippedTree = await git(['rev-parse', `${sha.shipped}^{tree}`], repo);
 
   // Between phases a session stands in the issue's tree, not the main
   // checkout, which is nobody's tree whatever branch it is on.
@@ -192,6 +211,23 @@ async function pullRequests(home, prs) {
   await mkdir(dir(home), { recursive: true });
   await writeFile(join(dir(home), 'prs.json'), JSON.stringify({ issue: ISSUE, prs }));
 }
+
+/**
+ * A graph of one slice, cut from the commit that ships the spec: `a.ts` and
+ * the spec, on SLICE, with `pr` the pull request opened from it.
+ */
+async function cut(home, pr = null) {
+  await mkdir(dir(home), { recursive: true });
+  const slices = [{ index: 1, slug: 'a', branch: SLICE, title: 'a', baseSlice: null, files: ['a.ts', SPEC], layers: ['other'], requirements: [], whySeparate: 'all of it', selfJustifying: 'yes', verification: null, pr }];
+  await writeFile(
+    join(dir(home), 'slices.json'),
+    JSON.stringify({ issue: ISSUE, strategy: 'prefer-independent', updatedAt: READ_AT, source: { base: 'main', ref: sha.shipped, refName: 'shipped', branch: 'shipped', repo: null }, hypothesis: null, slices }),
+  );
+}
+
+/** The line that names the validation for SLICE, ending on why its series does not stand. */
+const seriesDue = (why) =>
+  new RegExp(`^/pd:validate ${ISSUE} — slice #1 ships ${literally(SPEC)}, and no series of 3 green runs on record ran on its files as ${literally(SLICE)} has them: ${why}$`);
 
 /** A maintainer's posted run of upstream's review skill, requesting changes on `commit`. */
 const rejection = (commit) => ({
@@ -579,6 +615,134 @@ const CASES = [
       await place(FIX, sha.head);
       await pullRequests(home, [open(4001, FIX, sha.head)]);
       return FIX;
+    },
+  },
+  // After the cut the slice's branch is the slice, and a series of the
+  // codified e2e stands for it only where its files are as the branch has
+  // them. Before a push no round of /pd:pr-sync makes, /pd:validate; a
+  // maintainer's rejection, a round under way and an unpushed rebase first,
+  // since /pd:pr-sync runs the e2e at its own preflight step.
+  {
+    name: 'slices-approved, a fix on the slice that ships the spec since its series: /pd:validate, before /pd:pr',
+    rule: seriesDue('the latest, 3 green in a row on tree [0-9a-f]{8}, differs in a\\.ts'),
+    seed: async (home) => {
+      await adopted(home, 'slices-approved');
+      await cut(home);
+      await place(SLICE, sha.fixed);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
+    },
+  },
+  {
+    name: 'slices-approved, the slice cut cleanly from the tree its series ran on: /pd:pr',
+    rule: new RegExp(`^/pd:pr ${ISSUE}$`),
+    seed: async (home) => {
+      await adopted(home, 'slices-approved');
+      await cut(home);
+      await place(SLICE, sha.shipped);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
+    },
+  },
+  {
+    name: 'slices-approved, the slice not cut yet and the runs naming no tree: /pd:validate, read against the commit it is cut from',
+    rule: new RegExp(
+      `^/pd:validate ${ISSUE} — slice #1 ships ${literally(SPEC)}, and no series of 3 green runs on record ran on its files as [0-9a-f]{8}, ` +
+        'the commit the slices are cut from, has them: the 3 run\\(s\\) on record name no tree$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'slices-approved');
+      await cut(home);
+      // Not cut: no branch of the slice in the clone, whatever a case before left.
+      await git(['update-ref', '-d', `refs/heads/${SLICE}`], repo).catch(() => '');
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: null });
+      return FIX;
+    },
+  },
+  {
+    name: 'preflight-green, a fix on the slice that ships the spec since its series: /pd:validate',
+    rule: seriesDue('the latest, 3 green in a row on tree [0-9a-f]{8}, differs in a\\.ts'),
+    seed: async (home) => {
+      await adopted(home, 'preflight-green');
+      await cut(home);
+      await place(SLICE, sha.fixed);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
+    },
+  },
+  {
+    name: 'pr-open, pushed, its files run by no series on record: /pd:validate, before the dashboard',
+    rule: seriesDue('the latest, 3 green in a row on tree [0-9a-f]{8}, differs in a\\.ts'),
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await cut(home, 4001);
+      await place(SLICE, sha.fixed);
+      await pullRequests(home, [open(4001, SLICE, sha.fixed, { slice: 1 })]);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
+    },
+  },
+  {
+    name: 'pr-open, the pull request of the slice that ships the spec merged: nothing is asked of it',
+    rule: /^\/pd:pr-status$/,
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await cut(home, 4001);
+      await place(SLICE, sha.fixed);
+      await pullRequests(home, [open(4001, SLICE, sha.fixed, { slice: 1, state: 'merged', mergedAt: READ_AT })]);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
+    },
+  },
+  {
+    name: "pr-open, a maintainer's rejection and a series due: the rejection first",
+    rule: /^\/pd:pr-sync 4001 — upstream's review skill, run by maintainer1, requested changes on [0-9a-f]{8}: 1 blocker\(s\)/,
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await cut(home, 4001);
+      await place(SLICE, sha.fixed);
+      await pullRequests(home, [open(4001, SLICE, sha.fixed, { slice: 1, review: rejection(sha.fixed) })]);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
+    },
+  },
+  {
+    name: 'pr-open, a rebase not pushed and a series due: /pd:pr-sync, which runs the e2e at its preflight',
+    rule: new RegExp(`^/pd:pr-sync 4001 — ${literally(SLICE)} no longer stands where #4001 does: [0-9a-f]{8} here, [0-9a-f]{8} on the pull request`),
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await cut(home, 4001);
+      await place(SLICE, sha.fixed);
+      await pullRequests(home, [open(4001, SLICE, sha.shipped, { slice: 1 })]);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
+    },
+  },
+  {
+    name: 'review-in-progress, a round under way and a series due: the round first',
+    rule: /^\/pd:pr-sync 4001 — the round on #4001 is under way: its decisions were last kept \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/,
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await cut(home, 4001);
+      await place(SLICE, sha.fixed);
+      await pullRequests(home, [open(4001, SLICE, sha.fixed, { slice: 1 })]);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      const kept = await recordDecisions({ issue: ISSUE, number: 4001, lines: ['#1 · reviewer1, a.ts:1 → accept: a is 3 · recommended'], home });
+      assert.equal(kept.ok, true);
+      assert.equal((await transition(ISSUE, 'review-in-progress', { home, reason: 'review round on #4001: 1 decision(s) kept' })).ok, true);
+      return SLICE;
+    },
+  },
+  {
+    name: 'preflight-green, a proposed amendment and a series due: the amendment first',
+    rule: new RegExp(`^/pd:plan ${ISSUE} — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it$`),
+    seed: async (home) => {
+      await adopted(home, 'preflight-green');
+      await proposed(home, true);
+      await cut(home);
+      await place(SLICE, sha.fixed);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
+      return SLICE;
     },
   },
   // Triage again after a rework, an escalation or a quickfix route cleared

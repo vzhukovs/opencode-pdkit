@@ -87,8 +87,13 @@ says so. A validation stands for the tree it ran on: before the cut, a fix
 sends the issue to `/pd:validate` again before the audit, and
 `pdkit state <n> --to audited` refuses another tree. And it stands on what ran
 there: `pdkit validate finish` refuses until the codified e2e ran green on
-that tree, its run and its series — or with none, from `validated`, until a
-step was attached there — and carries the other steps over, each with its tree.
+that tree, its run and its series — or with none, from `validated` or a state
+after it, until a step was attached there — and carries the other steps over,
+each with its tree. After the cut a fix lands on the slice's branch, and
+preflight's `e2e-stability` holds the slice that ships the spec to a series on
+its files as the branch has them: `/pd:pr-sync` runs the e2e at its preflight
+step, and before a pull request is open `pdkit next` names `/pd:validate`
+before `/pd:pr`.
 
 **The plan changes in one place too.** `/pd:plan` settles the design with you,
 writes the plan, runs its critic and applies what you decide on the findings;
@@ -198,7 +203,7 @@ its R-IDs there, one per requirement the plan lists.
 | `/pd:diagnose <n>` | triage recorded a bug on a route that plans | `triaged`, `Nature: bug` | a repro tree on the base; a loop pdkit runs and counts; the bug minimized; hypotheses **you rank**, tested one at a time; the cause and whether a test can hold it → `diagnosis.md`. Fixes nothing. Not reproduced: a comment draft for you to post. A cause outside: an answer, not a plan | `sol#high`, diagnostician `opus#high` |
 | `/pd:plan <n>` | the route is standard — or an amendment adds tasks, or a session ended mid-plan | `triaged`, on a route that plans, its R-IDs allocated; `answered` with R-IDs, for product work; `planned`; a proposed amendment | scouts, `research.md`; the design in rounds, read back for **your yes**; `plan.md`, task files → `planned`; the critic's findings in rounds, revised until clean → **you approve** → `plan-approved` | `astra#xhigh`, critic `opus#xhigh` |
 | `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, each case red before green, a receipt each; the touched packages' suites; upstream's review of the whole branch and `pd-auditor` beside it, what they find fixed — the auditor's findings **you decide** → `implemented` | `sonnet#high` |
-| `/pd:validate <n>` | the code is written — or it moved since the validation | `implemented`; `validated`, once the branch is on another tree — `pdkit next` names it | evidence from the running app, kept with the tree it ran on → `validated`; from `validated`, the run recorded on the new tree: the e2e and its stability again, and the steps the change touched. `finish` refuses while nothing ran on its tree: the e2e and its series, or with no spec a step | `terra#medium` |
+| `/pd:validate <n>` | the code is written — or it moved since the validation | `implemented`; `validated`, once the branch is on another tree; after the cut, once the slice that ships the codified spec has files no series ran on — `pdkit next` names it | evidence from the running app, kept with the tree it ran on → `validated`; from `validated`, the run recorded on the new tree: the e2e and its stability again, and the steps the change touched; after the cut, the build, the e2e and its stability on the slice's branch, the issue staying where it is. `finish` refuses while nothing ran on its tree: the e2e and its series, or with no spec a step | `terra#medium` |
 | `/pd:audit <n>` | validation is done, on the tree the branch stands on | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec`, then `/pd:validate` → `audited` once nothing blocks and the validation ran on this tree | `opus#high` |
 | `/pd:slice <n>` | the audit is clean | `audited` | a verified slice graph → `sliced` → **you approve** → `slices-approved` | `opus#high` |
 | `/pd:preflight <n>` | before every push | the slice branch cut | twenty-seven checks, in two passes, kept in `preflight.json`. It moves no state: `/pd:pr`'s publish earns `preflight-green` from the run | `flash#low` |
@@ -455,7 +460,7 @@ Twenty-seven checks. Every one blocks except the three marked `warn`.
 | `pr-body-template` | | the body has every section the template declares, footer and test checkbox included |
 | `pr-body-size` | `warn` | each section of the body against its budget; the steps are bounded, not counted |
 | `steps-to-check` | | ≥3 numbered steps in the body, each with an expected result |
-| `e2e-stability` | | a new Playwright spec passed three times in a row, on its current contents |
+| `e2e-stability` | | a new Playwright spec passed three times in a row, on a tree that holds the files the branch ships — for a slice, its own and those of the slices below it — as the branch has them. Runs that name no tree count for none |
 | `e2e-environment` | | Notes for reviewers says what the test needs and where it will not run |
 | `validation-evidence` | | every validation step has an artefact, or the body explains |
 | `ui-evidence` | | a pull request that changes a component shows it: an image or a video in `Screenshot / video of UI`, or `n/a` and why (a warning, for the self-review); never a placeholder or a screenshot promised for later. The first pass lists the components and the validation's screenshots |
@@ -568,6 +573,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | upstream's review found something in the code, in `/pd:audit` or `/pd:pr` | `/pd:exec <n>` — the fix is made there, then the pull request again, or before the cut the validation and the audit again; `pdkit next <n>` names each |
 | `pdkit state <n> --to audited` says the validation ran on another tree | `/pd:validate <n>` — the code moved since it was validated: the e2e and its stability again, and the steps the change touched, then `pdkit validate finish` from the issue's tree |
 | `pdkit validate finish` says the codified e2e has not run green on this tree | `pdkit validate run --issue <n>` and `pdkit e2e stability --issue <n>` from the issue's tree, then `finish` again — runs made before the last commit ran on the tree before it. With no spec codified it names a step to attach instead |
+| preflight's `e2e-stability` says no series ran on the code the slice ships | a fix, or a rebase, changed the slice's files since the series. In `/pd:pr-sync`, in the issue's tree on the slice's branch: `pdkit validate launch --issue <n> --build` then `pdkit validate stop --issue <n>`, `pdkit validate run --issue <n>`, `pdkit e2e stability --issue <n>`, and preflight's first pass again. Before the pull request is open, `/pd:validate <n>`, which `pdkit next <n>` names |
 | a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
 | `pdkit slice materialize` says the branch holds work the change set does not | a fix is on the slice's branch, and the cut on record is older. Cut the graph again from the branch — `pdkit slice show --issue <n> --json > <cut.json>`, then `pdkit slice set --issue <n> --from <cut.json> --ref <branch>` — and run it again with `--force`; with several slices the refusal names the working branch the work goes into first. A squash a reviewer asked for, of a slice of one commit, needs no rebuild: `git reset --soft $(git merge-base HEAD <base>) && git commit` on the branch |
 | a review round answered without a push, and `pdkit next <n>` still names it | `pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"` — the pull request waits on its reviewer again |

@@ -97,7 +97,15 @@
    to be pushed between its two passes, as in `/pd:pr` → gate → push → replies
    and `resolve` through GraphQL. Here the review's open findings are fixed
    before the push, by the person's decision, as rows like any other: this is
-   the one phase after publication that changes code. A reply that names a
+   the one phase after publication that changes code. And so the codified e2e
+   runs here when pass one's `e2e-stability` asks for it — the round's fixes,
+   or a rebase `/pd:resume` left for this push, changed the files of the slice
+   that ships the spec: the build, `pdkit validate run`, `pdkit e2e stability`
+   on the slice's branch, then pass one again. Handing the round to
+   `/pd:validate` and back would cost a session each way, so `pdkit next`
+   names the round, and the push, before the validation
+   ([section 1](../01-domain-model.md#the-machine-names-the-next-command-not-only-the-next-state)).
+   A red run is a row of the round. A reply that names a
    commit the pull request's head does not contain is refused by `pdkit pr
    reply`: a force-push replaced it, and the reviewer would look for a change
    under a sha that no longer exists. The round then ends at `pr-open`: a push

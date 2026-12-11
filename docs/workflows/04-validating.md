@@ -69,10 +69,21 @@ drag each into a comment box there and hand the session the link it writes,
 before upstream's review reads the body; a placeholder left in, or a screenshot
 promised for later, does not pass.
 
-**A new e2e test runs three times in a row before it counts**, and the series is
-tied to a digest of the spec: edit the test afterwards and preflight fails asking
-for a re-run rather than passing on a stale series. A flake carried into someone
-else's repository is the worst thing this workflow can deliver.
+**A new e2e test runs three times in a row before it counts**, and the series
+counts for the code it ran on: preflight takes it for a pull request only on a
+tree that holds the files the pull request ships as its branch has them. Edit
+the test afterwards, or fix the code it drives — after the cut a fix lands on
+the slice's branch — and preflight fails asking for a re-run rather than passing
+on a stale series. The series this phase ran before the cut stands for a slice
+cut cleanly from its tree, so the first push runs nothing again. A flake carried
+into someone else's repository is the worst thing this workflow can deliver.
+
+**After the cut, this phase is a build and a few runs of one spec.** When a fix
+lands on the branch of the slice that ships the codified spec, `pdkit next`
+names `/pd:validate` before `/pd:pr`, and the run is the e2e and its series on
+that branch, with a step driven only where the change touched a scenario the
+e2e does not drive. In a review round, `/pd:pr-sync` runs the e2e itself at its
+preflight step, and no new session of this phase is needed.
 
 ## Sessions and models
 

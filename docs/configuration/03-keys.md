@@ -48,7 +48,7 @@ a key is set, and which layer wins, is in [Layers](01-layers.md).
 | Key | Effect |
 |---|---|
 | `validation.e2e` | `prefer`, `required` or `off`. The per-issue decision is made at planning, in the plan's `e2e coverage` field |
-| `validation.e2e_stability_runs` | Consecutive green runs a new e2e test needs. The series is tied to a digest of the spec, so editing the test afterwards fails preflight rather than passing on stale runs |
+| `validation.e2e_stability_runs` | Consecutive green runs a new e2e test needs, on one tree that holds the files the branch ships as the branch has them. Editing the test afterwards, or a fix to the code it drives, fails preflight rather than passing on stale runs |
 | `validation.require_evidence` | When false, `validation-evidence` skips. It exists for a repository where the application cannot be driven at all, not as a way past a step you would rather not demonstrate |
 | `validation.app.binary` | A packaged application to drive. Empty by default: `PODMAN_DESKTOP_BINARY` comes next, then `node_modules/.bin/electron .` — the development build, which is what upstream's own e2e drives. **Read from `$PDKIT_HOME/config.yaml` only**, with `validation.app.args`, for the reason `editor.path` is: a `.pdkit.yaml` that sets either, or moves `state.root`, is refused. It and `PODMAN_DESKTOP_BINARY` must be absolute, an `.exe` on Windows, and not writable by every user |
 | `validation.app.debug_port` | Where CDP listens. `validate launch` refuses a port something else already answers on rather than fighting it |
