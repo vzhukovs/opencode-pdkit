@@ -380,7 +380,7 @@ describe('the configuration a push is sent with', () => {
       await git(['config', 'branch.feature.remote', 'origin'], plain);
       await git(['config', 'branch.feature.merge', 'refs/heads/main'], plain);
       const [command] = await resolve('git push', { cwd: plain, env });
-      assert.equal(command.push.target, 'main');
+      assert.deepEqual(command.push.targets, ['main']);
     } finally {
       await cleanup(plain);
     }

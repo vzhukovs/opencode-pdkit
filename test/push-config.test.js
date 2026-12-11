@@ -70,9 +70,9 @@ describe('pushFacts: the settings of every remote the push may go to', () => {
     'remote.fork.url': 'c',
   });
 
-  test('the remote named, and the default one beside it: an operand may be an option’s value', () => {
+  test('the remote git falls back to, when the line names none', () => {
     const facts = pushFacts(one('git push -o ci.skip'), config, { branch: 'main' });
-    // `-o ci.skip` names no remote; git pushes to origin.
+    // `-o ci.skip` names no remote: the value is the option's; git pushes to origin.
     assert.deepEqual(
       facts.settings.filter((setting) => setting.remote === 'origin').map(({ key, value }) => [key, value]),
       [['push', '+HEAD:refs/heads/x'], ['push', 'refs/heads/y:refs/heads/y']],
@@ -90,32 +90,53 @@ describe('pushFacts: the settings of every remote the push may go to', () => {
   });
 });
 
-describe('pushFacts: the branch a push that names no refspec sends', () => {
+describe('pushFacts: the branches a push that names no refspec sends', () => {
   test('the current branch, under the default push.default', () => {
-    assert.equal(pushFacts(one('git push'), entries({ 'remote.origin.url': 'a' }), { branch: 'feature' }).target, 'feature');
-    assert.equal(pushFacts(one('git push origin'), entries({ 'remote.origin.url': 'a' }), { branch: 'feature' }).target, 'feature');
+    assert.deepEqual(pushFacts(one('git push'), entries({ 'remote.origin.url': 'a' }), { branch: 'feature' }).targets, ['feature']);
+    assert.deepEqual(pushFacts(one('git push origin'), entries({ 'remote.origin.url': 'a' }), { branch: 'feature' }).targets, ['feature']);
   });
 
   // Run against a clone on `feature` tracking origin/main: push.default=upstream
   // sent refs/heads/feature to refs/heads/main.
   test('its upstream’s branch under push.default=upstream', () => {
     const config = entries({ 'remote.origin.url': 'a', 'push.default': 'upstream', 'branch.feature.remote': 'origin', 'branch.feature.merge': 'refs/heads/main' });
-    assert.equal(pushFacts(one('git push'), config, { branch: 'feature' }).target, 'main');
+    assert.deepEqual(pushFacts(one('git push'), config, { branch: 'feature' }).targets, ['main']);
   });
 
-  test('the one destination remote.<r>.push names, HEAD read as the branch', () => {
-    const target = (spec) => pushFacts(one('git push'), entries({ 'remote.origin.url': 'a', 'remote.origin.push': spec }), { branch: 'feature' }).target;
-    assert.equal(target('HEAD:refs/heads/elsewhere'), 'elsewhere');
-    assert.equal(target('refs/heads/main'), 'main');
-    assert.equal(target('HEAD'), 'feature');
+  test('each destination remote.<r>.push names, HEAD read as the branch', () => {
+    const targets = (spec) => pushFacts(one('git push'), entries({ 'remote.origin.url': 'a', 'remote.origin.push': spec }), { branch: 'feature' }).targets;
+    assert.deepEqual(targets('HEAD:refs/heads/elsewhere'), ['elsewhere']);
+    assert.deepEqual(targets('refs/heads/main'), ['main']);
+    assert.deepEqual(targets('HEAD'), ['feature']);
+    // Several are several pushes, each a branch a token has to cover.
+    assert.deepEqual(targets(['HEAD:refs/heads/a', 'refs/heads/b:refs/heads/b']), ['a', 'b']);
+  });
+
+  // A token covers a branch; these send whatever branches there are.
+  test('every branch: a pattern in remote.<r>.push, push.default=matching', () => {
+    const every = (config) => pushFacts(one('git push'), entries({ 'remote.origin.url': 'a', ...config }), { branch: 'feature' }).every;
+    assert.match(every({ 'remote.origin.push': 'refs/heads/*:refs/heads/*' }), /remote\.origin\.push is refs\/heads\/\*:refs\/heads\/\*/);
+    assert.match(every({ 'remote.origin.push': ':' }), /every/);
+    assert.match(every({ 'push.default': 'matching' }), /push\.default is matching/);
+    assert.equal(every({}), null);
   });
 
   test('none when the line names a refspec: the line says where', () => {
-    assert.equal(pushFacts(one('git push origin main'), entries({ 'remote.origin.url': 'a', 'push.default': 'upstream' }), { branch: 'feature' }).target, null);
+    assert.equal(pushFacts(one('git push origin main'), entries({ 'remote.origin.url': 'a', 'push.default': 'upstream' }), { branch: 'feature' }).targets, null);
   });
 
   test('none when HEAD is on no branch', () => {
-    assert.equal(pushFacts(one('git push'), [], { branch: null }).target, null);
+    assert.equal(pushFacts(one('git push'), [], { branch: null }).targets, null);
+  });
+});
+
+// push.followTags sends the annotated tags the pushed commits reach, beside
+// the branch, with no word on the line.
+describe('pushFacts: whether the configuration sends tags with the push', () => {
+  test('push.followTags, read as git reads a boolean', () => {
+    const follows = (value) => pushFacts(one('git push origin x'), entries(value === undefined ? {} : { 'push.followtags': value }), { branch: 'x' }).followTags;
+    for (const value of ['true', 'yes', 'on', '1', null]) assert.equal(follows(value), true, String(value));
+    for (const value of ['false', 'no', 'off', '0', '', undefined]) assert.equal(follows(value), false, String(value));
   });
 });
 

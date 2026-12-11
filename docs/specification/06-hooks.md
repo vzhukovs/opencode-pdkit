@@ -59,8 +59,10 @@ The rules the handlers apply:
 
 | Handler | Rule | Behavior |
 |---|---|---|
-| `pre-bash` | `git push`, `gh pr create` | deny without a valid **`push`** token for that branch; otherwise allow and spend the token. Allowed without a token where the command is proven to act outside podman-desktop (below) |
-| `pre-bash` | `gh pr edit/review/merge/comment`, `gh api` with a mutation | deny without a valid **`reply`** token for that PR. Such writes belong to no branch, and the token is not spent: the unit of consent is the batch |
+| `pre-bash` | `git push`, `gh pr create` | deny without a valid **`push`** token for every branch the line sends — each push of the line, each ref a push sends — otherwise allow and spend each: a push its token's push, `gh pr create` its pull request ([below](#every-write-of-a-line-every-ref-of-a-push)). Allowed without a token where the command is proven to act outside podman-desktop (below) |
+| `pre-bash` | `git push --all`, `--branches`, a `:` or `*` refspec, `remote.<name>.push` set to a pattern, `push.default=matching` with no refspec | deny: it sends every branch, or every one a pattern matches, and a token covers one |
+| `pre-bash` | `git push --tags`, `--follow-tags`, a refspec under `refs/tags/`, or `push.followTags` set where the push runs and no `--no-follow-tags` on the line | deny always: a push token is consent to publish one branch, and pdkit never pushes a tag |
+| `pre-bash` | `gh pr edit/review/merge/comment`, `gh api` with a mutation | deny without a valid **`reply`** token for that PR — for each PR the line writes to. Such writes belong to no branch, and the token is not spent: the unit of consent is the batch |
 | `pre-bash` | `gh issue comment`, `gh issue create/edit/close` | **deny always.** No state authorizes a write to the tracker, and the one route that produces issue text says a human posts it. A gate that cannot open is worse than a refusal that says what to do |
 | `pre-bash` | `git push --force`, `-f` | deny always: it replaces the branch whatever it holds, and overrides a lease written before it or after |
 | `pre-bash` | `git push` with a lease that names no commit: `--force-with-lease` bare, `--force-with-lease=<ref>` alone, or a ref or a short id after the colon | deny always. Such a lease reads the remote-tracking ref, which any fetch moves onto somebody else's commits, and the push then drops them; git reads a ref or a short id after the colon through a ref as well. A forced push reaches the token check only as `--force-with-lease=<ref>:<whole commit id>`, the form `pdkit publish --pr` pushes. Which commit it names is not checked ([below](#a-forced-push-goes-through-only-leased-on-its-commit)) |
@@ -218,6 +220,39 @@ the moment.
 Reply tokens are unchanged: no uses, spent by the TTL rather than on first write,
 because what they authorize is the batch of drafts somebody read in one go.
 
+## Every write of a line, every ref of a push
+
+The gate checked the first gated command of a line, and the first refspec of
+a push, and the token for one branch answered for the rest: with it open, `git
+push origin <b> && git push origin main` and `git push origin <b> main` both
+pushed main, `--all` and `--branches` every branch, and `--tags` every tag. A
+line runs all of its writes or none, so the gate now reads each:
+
+- every gated command of the line, each push and each `gh pr create`, and
+  each write to a pull request;
+- every branch a push sends: each refspec's destination, `HEAD` the branch
+  HEAD is on; with none on the line, each destination its configuration
+  names. A push of every branch, or of a pattern, is refused: no token covers
+  a set of branches;
+- a redirection or a comment is no ref, and the value of an option written
+  apart, `-o ci.skip`, is the option's.
+
+Each must be covered by a token open for it, and they are checked whole before
+any is spent. A push token covers one push of its branch and the pull request
+it exists to open, the push first — `git push origin <b> && gh pr create --head
+<b>` runs on one token, and `gh pr create` spends its pull request's half, not
+the push's, as it did before — while a second push of the branch, in the line
+or after it, is a second publication. A reply token covers its pull request as
+often as the line writes to it. The refusal names each write no token covers.
+
+**Tags do not ride along.** A push token is consent to publish one branch, and
+no phase pushes a tag, so there is no tag a token could be issued for: `--tags`,
+`--follow-tags`, a refspec under `refs/tags/`, and `push.followTags` set in the
+configuration where the push runs are refused, whatever the branch beside
+them. `--follow-tags` sends the annotated tags the pushed commits reach that
+the remote lacks, which on a fork are upstream's releases; `--no-follow-tags`
+on the line pushes the branch alone where the configuration follows them.
+
 ## A forced push goes through only leased on its commit
 
 A push token answered for any shape of `git push`, and so for every way git has
@@ -310,12 +345,13 @@ looks, and the rules judge what will run:
   above, the refusal naming the setting. A setting that forces is refused even
   beside a refspec on the line, which git would push without it: the gate
   holds a push to that remote while it stands.
-- **The token is checked against the branch the push lands on.** A push that
-  names no refspec goes where its configuration sends it: one destination in
+- **The token is checked against the branches the push lands on.** A push that
+  names no refspec goes where its configuration sends it: each destination in
   `remote.<name>.push`, or, under `push.default=upstream`, the branch HEAD
   tracks — a branch made from `origin/main` pushed to `main`, on the token for
-  the branch HEAD is on. Several destinations or a pattern stand for the branch
-  HEAD is on, as `--all` does.
+  the branch HEAD is on. A pattern there, or `push.default=matching`, sends
+  every branch, and is refused as `--all` is
+  ([above](#every-write-of-a-line-every-ref-of-a-push)).
 - **What an alias expands to is read with the line** by the scope of the gate
   ([above](#the-gate-guards-podman-desktop-and-stands-aside-only-where-that-is-proven)):
   an alias that pushes to podman-desktop's URL, or moves into its clone, is

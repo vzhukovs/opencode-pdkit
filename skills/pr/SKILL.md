@@ -371,7 +371,8 @@ follow it.
 
 - No token → the push is blocked. Ask, do not rephrase the command.
 - A token for another branch → blocked. That is the point of one token per
-  branch.
+  branch. So is a line that pushes another branch beside it, a push of two
+  refs, `--all`, and tags: `--tags`, `--follow-tags`.
 - An expired token → blocked. Ten minutes, so consent cannot be accumulated.
 - `--force`, a `--force-with-lease` that names no commit, a `+` refspec, a
   deletion, `--mirror` → blocked always, token or not. The one forced push

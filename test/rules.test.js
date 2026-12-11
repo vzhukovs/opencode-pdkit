@@ -39,8 +39,8 @@ const fired = (line) => select(line)?.rule.id ?? null;
 /** The rule a command read with what resolve.js adds to it trips, or null. */
 const firedOn = (line, added) => judge([{ ...parse(line)[0], ...added }])[0]?.rule.id ?? null;
 
-/** The rules that refuse a push which may drop or delete what the remote holds. */
-const FORCED = ['force-push-without-lease', 'lease-without-commit', 'forced-refspec', 'push-deletes', 'mirror-push'];
+/** The rules that refuse a push which may drop or delete what the remote holds, or send what no token covers. */
+const FORCED = ['force-push-without-lease', 'lease-without-commit', 'forced-refspec', 'push-deletes', 'mirror-push', 'push-tags'];
 
 /** The rules that refuse a push whose configuration, alias or arguments the gate could not read whole. */
 const UNREAD = ['push-filled', 'config-unread', 'shell-alias-push'];
@@ -186,7 +186,6 @@ describe('selectivity', () => {
 
     assert.equal(fired('git push origin main'), 'push');
     assert.equal(fired(`git push --force-with-lease=refs/heads/main:${SHA} origin main`), 'push');
-    assert.equal(fired('git push --follow-tags origin main'), 'push');
   });
 
   test('gh pr writes are gated, gh pr reads are not', () => {
@@ -354,8 +353,8 @@ describe('a push that may drop what the remote holds', () => {
     for (const line of ['git push --forc origin x', 'git push --for origin x', 'git push --fo origin x', 'git push --f origin x']) {
       assert.equal(fired(line), 'force-push-without-lease', line);
     }
-    // --fol can only be --follow-tags.
-    assert.equal(fired('git push --fol origin x'), 'push');
+    // --fol can only be --follow-tags: refused for the tags it sends, not as --force.
+    assert.equal(fired('git push --fol origin x'), 'push-tags');
   });
 
   // git lets a + override any lease, explicit or not: --force-with-lease=
@@ -448,7 +447,7 @@ describe('a push that may drop what the remote holds', () => {
 // not be read. The rules are the same; these are the readings they stand on.
 describe('a command read with its aliases and its configuration', () => {
   const ALIAS = (alias, value, more = {}) => ({ via: [{ alias, value, shell: value.startsWith('!'), readsArguments: false, ...more }] });
-  const PUSH = (settings, target = 'DESKTOP-1/x') => ({ push: { branch: 'DESKTOP-1/x', settings, target, legacy: [] } });
+  const PUSH = (settings, more = {}) => ({ push: { branch: 'DESKTOP-1/x', settings, targets: ['DESKTOP-1/x'], every: null, followTags: false, legacy: [], ...more } });
 
   // An alias's expansion is a command like any other: a plain push is the
   // gate's, a forced one is refused, an everyday one is nobody's.
@@ -493,6 +492,13 @@ describe('a command read with its aliases and its configuration', () => {
   test('a push with ordinary configuration is the gate’s', () => {
     assert.equal(firedOn('git push', PUSH([])), 'push');
     assert.equal(firedOn('git push', PUSH([{ remote: 'origin', key: 'push', value: 'HEAD:refs/heads/x' }, { remote: 'origin', key: 'mirror', value: 'false' }])), 'push');
+  });
+
+  // push.followTags sends tags with the branch, with nothing on the line.
+  test('a push the configuration sends tags with, unless the line says not to', () => {
+    assert.equal(firedOn('git push origin x', PUSH([], { followTags: true })), 'push-tags');
+    assert.equal(firedOn('git push --no-follow-tags origin x', PUSH([], { followTags: true })), 'push');
+    assert.equal(firedOn('git push --follow-tags --no-follow-tags origin x', PUSH([])), 'push');
   });
 
   test('each refusal says which setting it read, and where to change it', () => {
@@ -708,5 +714,38 @@ describe('arguments the shell fills in', () => {
     assert.match(byXargs.rule.detail(byXargs.command), /xargs/);
     const gh = RULES.find((rule) => rule.id === 'gh-write-filled');
     assert.match(gh.reason, /--body-file/);
+  });
+});
+
+// A push token is consent to publish one branch, and pdkit never pushes a tag.
+// `git push --tags origin <b>` went through on the token for <b>, with every
+// tag; `--follow-tags` sends the annotated tags the branch's commits reach,
+// upstream's releases among them on a fork that lacks them.
+describe('tags do not ride along', () => {
+  test('a push that sends tags is refused, token or not', () => {
+    for (const line of [
+      'git push --tags origin DESKTOP-1/x',
+      'git push --tags origin',
+      'git push --follow-tags origin DESKTOP-1/x',
+      'git push --fol origin DESKTOP-1/x',
+      'git push origin refs/tags/v1.0',
+      'git push origin v1.0:refs/tags/v1.0',
+      'git push origin HEAD:refs/tags/x',
+      'git push --no-follow-tags --follow-tags origin x',
+    ]) {
+      assert.equal(fired(line), 'push-tags', line);
+    }
+  });
+
+  test('a push of the branch alone is the gate’s', () => {
+    for (const line of ['git push origin DESKTOP-1/x', 'git push --no-follow-tags origin DESKTOP-1/x', 'git push origin refs/heads/tags', 'git push origin tags']) {
+      assert.equal(fired(line), 'push', line);
+    }
+  });
+
+  test('the refusal says how to push the branch alone', () => {
+    const reason = RULES.find((rule) => rule.id === 'push-tags').reason;
+    assert.match(reason, /--no-follow-tags/);
+    assert.match(reason, /git push <remote> <branch>/);
   });
 });

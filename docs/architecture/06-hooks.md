@@ -6,7 +6,9 @@ Three things are enforced rather than requested, and each closes a failure that
 was actually observed:
 
 - **The push gate.** `git push` and `gh pr create` are denied without a
-  short-lived token for that exact branch. A token knows what it is consent for: a
+  short-lived token for that exact branch — for each branch a line sends, every
+  push of it and every ref of a push, checked before any token is spent; tags
+  never ride along. A token knows what it is consent for: a
   `push` token is keyed by branch and issued only from `preflight-green`; a
   `reply` token is keyed by pull request, for writes that belong to no branch.
   Keys of different kinds cannot be found for one another, so consent to publish

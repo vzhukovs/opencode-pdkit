@@ -388,7 +388,8 @@ Four things worth knowing before you need them:
 
 - **One token covers both writes**, once each. The push spends half, the pull
   request spends the rest.
-- **A token is for one branch.** Confirming slice #1 does not confirm slice #2.
+- **A token is for one branch.** Confirming slice #1 does not confirm slice #2,
+  and a line that pushes another branch beside it, or tags, is refused whole.
 - **Ten minutes.** Consent cannot be banked.
 - **A push may come before the pull request and never after.** New commits on a
   branch already under review are their own publication and need their own token.
@@ -408,7 +409,8 @@ differently.** The parser was written for that second attempt.
 
 | It says | It means | Do this |
 |---|---|---|
-| `No consent token for this branch` | a push needs consent that was read, not assumed | `/pd:pr <n>` — it shows the body and the branch, then issues one |
+| `No consent token for this branch` | a push needs consent that was read, not assumed; the lines under it name each branch of the line no token covers | `/pd:pr <n>` — it shows the body and the branch, then issues one; push the one branch it is for, by name |
+| `A push that sends tags … is never allowed` | `--tags`, `--follow-tags`, `refs/tags/`, or `push.followTags` in the configuration; a token is for the branch alone | `git push <remote> <b>`, with `--no-follow-tags` if the configuration follows tags |
 | `git push --force is never allowed` | force loses somebody's commits silently | `pdkit publish --pr` for an open pull request; by hand, `--force-with-lease=refs/heads/<b>:<commit>`, the whole id of the head you looked at |
 | `git push --force-with-lease must name the commit it replaces` | bare, or with a ref and no commit, it leases on the remote-tracking ref, which a fetch moves onto somebody else's commits | the same explicit lease, with the whole commit id |
 | `A + refspec forces the push as --force does` | git lets a `+` override any lease; a line under it naming `remote.<r>.push` means the repository's configuration forces the push | drop the `+`, and lease the push on its commit; a setting the refusal names stays refused until `git config --unset-all` removes it — ask first if it is not yours |

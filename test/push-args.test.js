@@ -25,7 +25,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parse } from '../lib/hooks/command-parse.js';
-import { couldBe, leases, namesCommit, operands, remoteSettings } from '../lib/hooks/push-args.js';
+import { couldBe, destinations, leases, namesCommit, operands, remoteSettings } from '../lib/hooks/push-args.js';
 
 /** The one command of a line. */
 const one = (line) => {
@@ -105,6 +105,52 @@ describe('operands', () => {
   test('the remote and the refspecs, whatever stands between them', () => {
     assert.deepEqual(operands(one('git push -u origin +HEAD:x --force-with-lease=y :z')), ['origin', '+HEAD:x', ':z']);
     assert.deepEqual(operands(one('git push')), []);
+  });
+
+  // Every ref a push sends is checked against a token now: the value of an
+  // option written apart, read as a refspec, would be a ref no token covers.
+  test('the value of an option written apart is the option’s', () => {
+    for (const line of [
+      'git push -o ci.skip origin x',
+      'git push --push-option ci.skip origin x',
+      'git push --push-o ci.skip origin x',
+      'git push -uo ci.skip origin x',
+      'git push -oci.skip origin x',
+      'git push --receive-pack /usr/bin/git-receive-pack origin x',
+      'git push --exec /usr/bin/git-receive-pack origin x',
+      'git push --recurse-submodules check origin x',
+      'git push --repo origin origin x',
+    ]) {
+      assert.deepEqual(operands(one(line)), ['origin', 'x'], line);
+    }
+    assert.deepEqual(operands(one('git push -- origin -x')), ['origin', '-x']);
+  });
+});
+
+// What a push sends, read off the line: each refspec's destination as a token
+// names a branch. A push of every branch, or of a pattern, names none.
+describe('destinations', () => {
+  const sends = (line, branch = 'DESKTOP-1/x') => destinations(one(line), branch);
+
+  test('each refspec’s destination, refs/heads/ taken off', () => {
+    assert.deepEqual(sends('git push origin a b'), { refs: ['a', 'b'] });
+    assert.deepEqual(sends('git push origin HEAD:refs/heads/x main:y'), { refs: ['x', 'y'] });
+    assert.deepEqual(sends('git push -o ci.skip origin refs/heads/x'), { refs: ['x'] });
+    assert.deepEqual(sends('git push origin'), { refs: [] });
+    assert.deepEqual(sends('git push'), { refs: [] });
+  });
+
+  // `git push origin HEAD` sends the branch HEAD is on, under its own name.
+  test('HEAD and @ are the branch HEAD is on', () => {
+    assert.deepEqual(sends('git push -u origin HEAD'), { refs: ['DESKTOP-1/x'] });
+    assert.deepEqual(sends('git push origin @'), { refs: ['DESKTOP-1/x'] });
+    assert.deepEqual(sends('git push origin HEAD', null), { refs: [], detached: true });
+  });
+
+  test('every branch, every matching one, or a pattern', () => {
+    for (const line of ['git push --all origin', 'git push --branches origin', 'git push --a origin', 'git push origin :', "git push origin 'refs/heads/*:refs/heads/*'", 'git push origin +:']) {
+      assert.match(sends(line).every ?? '', /every/, line);
+    }
   });
 });
 

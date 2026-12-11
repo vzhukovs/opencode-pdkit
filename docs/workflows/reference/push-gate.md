@@ -75,6 +75,12 @@ A push that names no refspec is checked against the branch its configuration
 sends it to: under `push.default=upstream`, the branch HEAD tracks, which for a
 branch made from `origin/main` is `main`.
 
+Every write of a line needs its token, checked before any is spent: `git push
+origin DESKTOP-12345/slug && git push origin main` is refused for main on the
+token for the slice, and so is `git push origin DESKTOP-12345/slug main`. The
+refusal names each branch no token covers. The push and the pull request it
+opens go on one token in one line as in two, the push first.
+
 Refused **always**, token or not:
 
 - `git push --force` and `-f`, whatever lease stands beside them
@@ -89,6 +95,13 @@ Refused **always**, token or not:
   request it carries
 - `git push --mirror`, and `remote.<name>.mirror` set by `-c` or in the
   configuration
+- a push of every branch, or of a pattern: `--all`, `--branches`, `:`, a `*`
+  refspec, and with no refspec `remote.<name>.push` set to a pattern or
+  `push.default=matching`. A token covers one branch: push it by name
+- a push that sends tags: `--tags`, `--follow-tags`, a refspec under
+  `refs/tags/`, or `push.followTags` set in the configuration, unless the line
+  says `--no-follow-tags`. pdkit never pushes a tag, and a token is consent
+  for the branch alone
 - each of those abbreviated: git takes `--force-w` for `--force-with-lease`,
   `--m` for `--mirror`, `--de` for `--delete`, and the gate reads them as git
   does; and each of them through an alias

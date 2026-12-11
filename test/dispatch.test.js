@@ -353,6 +353,125 @@ describe('a command another program runs, and words the shell fills in', () => {
   });
 });
 
+// The gate checked the first gated command of a line, and the first refspec
+// of a push: with the token for one branch, `git push origin <b> && git push
+// origin main` and `git push origin <b> main` both pushed main. Every write a
+// line makes is checked now, and every ref a push sends, before any token is
+// spent.
+describe('every write in the line, and every ref a push sends', () => {
+  const pushLeft = async () => (await gate.verify({ branch: BRANCH, use: 'push', home })).valid;
+  const tokenLeft = async () => (await gate.verify({ branch: BRANCH, home })).valid;
+
+  test('two pushes in one line: each is checked, and the one no token covers is named', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    const decision = await handle(bash(`git push origin ${BRANCH} && git push origin main`));
+    assert.equal(decision.block, true);
+    assert.equal(decision.rule, 'push');
+    assert.match(decision.reason, /\n {2}no consent token for push main\n {2}command: git push origin main$/);
+    assert.equal(await pushLeft(), true, 'nothing is spent when the line is refused');
+  });
+
+  test('the same branch pushed twice in a line: a token covers one push', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    const decision = await handle(bash(`git push origin ${BRANCH}; git push fork ${BRANCH}`));
+    assert.equal(decision.block, true);
+    assert.match(decision.reason, new RegExp(`${BRANCH.replace('/', '\\/')} is pushed by 2 commands of this line, and a token covers one push`));
+    assert.equal(await pushLeft(), true);
+  });
+
+  test('a push of several refs: each must be covered', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const line of [`git push origin ${BRANCH} main`, `git push origin ${BRANCH} HEAD:main`, `git push origin HEAD:refs/heads/main ${BRANCH}`]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.match(decision.reason, /no consent token for push main/, line);
+    }
+    assert.equal(await pushLeft(), true);
+  });
+
+  test('a push of every branch, of the matching ones or of a pattern is refused, naming it', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const line of ['git push --all origin', 'git push --branches origin', 'git push origin :', "git push origin 'refs/heads/*:refs/heads/*'"]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.match(decision.reason, /every/, line);
+    }
+    assert.equal(await pushLeft(), true);
+  });
+
+  test('HEAD is the branch it is on; a redirection and a comment are no refs', async () => {
+    for (const line of [`git push -u origin HEAD`, `git push origin ${BRANCH} 2>&1 | tail -3`, `git push origin ${BRANCH} # the first slice`, `git push -o ci.skip origin ${BRANCH}`]) {
+      await gate.open({ issue: 2001, branch: BRANCH, home });
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, false, `${line}: ${decision.reason}`);
+      assert.equal(await pushLeft(), false, line);
+    }
+  });
+
+  // One consent, two writes: in one line as in two.
+  test('a push and the pull request it opens, in one line, on one token', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    const decision = await handle(bash(`git push -u origin ${BRANCH} && gh pr create --base main --head ${BRANCH} --title t`));
+    assert.equal(decision.block, false, decision.reason);
+    assert.equal(await tokenLeft(), false, 'both halves are spent');
+  });
+
+  test('the pull request before its push is refused: opening it spends the token whole', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    const decision = await handle(bash(`gh pr create --base main --head ${BRANCH} --title t && git push origin ${BRANCH}`));
+    assert.equal(decision.block, true);
+    assert.match(decision.reason, /opened before it is pushed/);
+    assert.equal(await tokenLeft(), true);
+  });
+
+  // gh pr create spent the push's half: after a push by hand, the pull
+  // request the same consent covers was refused, "already pushed".
+  test('gh pr create spends the pull request’s half, after the push spent its own', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    assert.equal((await handle(bash(`git push origin ${BRANCH}`))).block, false);
+    const opened = await handle(bash(`gh pr create --base main --head ${BRANCH} --title t`));
+    assert.equal(opened.block, false, opened.reason);
+    assert.equal(await tokenLeft(), false);
+  });
+
+  test('a reply to each of two pull requests needs the token of each', async () => {
+    await readyIssue(2004);
+    await transition(2004, 'pr-open', { home });
+    await gate.open({ issue: 2004, pr: 17577, kind: 'reply', home });
+    const decision = await handle(bash('gh pr comment 17577 --body a && gh pr comment 17578 --body b'));
+    assert.equal(decision.block, true);
+    assert.match(decision.reason, /no consent token for reply #17578\n {2}command: gh pr comment 17578 --body b$/);
+  });
+
+  test('tags do not ride along on a token, on the line or from the configuration', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const line of [`git push --tags origin ${BRANCH}`, `git push --follow-tags origin ${BRANCH}`]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, 'push-tags', line);
+    }
+
+    const following = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-tags-'));
+    try {
+      await run('git', ['init', '-q', '-b', BRANCH], { cwd: following });
+      await run('git', ['remote', 'add', 'upstream', 'https://github.com/podman-desktop/podman-desktop.git'], { cwd: following });
+      await run('git', ['config', 'push.followTags', 'true'], { cwd: following });
+      const inThere = (command) => handle({ tool_name: 'Bash', tool_input: { command }, cwd: following });
+
+      const refused = await inThere(`git push upstream ${BRANCH}`);
+      assert.equal(refused.block, true);
+      assert.equal(refused.rule, 'push-tags');
+      assert.match(refused.reason, /push\.followTags is true in the configuration git reads here/);
+      assert.equal(await pushLeft(), true);
+
+      const alone = await inThere(`git push --no-follow-tags upstream ${BRANCH}`);
+      assert.equal(alone.block, false, alone.reason);
+    } finally {
+      await rm(following, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('failing closed', () => {
   test('a push outside a repository is refused, not allowed', async () => {
     const outside = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-nogit-'));

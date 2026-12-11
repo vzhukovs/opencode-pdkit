@@ -569,6 +569,32 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **One token pushed several branches.** The gate checked the first gated
+  command of a line and the first refspec of a push: on the token for one
+  branch, `git push origin <b> && git push origin main` and `git push origin
+  <b> main` pushed main too, `--all` and `--branches` every branch, `--tags`
+  every tag. Now every write of a line is checked, and every branch a push
+  sends — each refspec, `HEAD` as the branch it is on, or with none on the line
+  each destination its configuration names — before any token is spent, and
+  the refusal names each branch no token covers. A push of every branch or of
+  a pattern is refused: `--all`, `--branches`, `:`, a `*` refspec, and with no
+  refspec a pattern in `remote.<name>.push` or `push.default=matching`. A
+  redirection, a comment and the value of `-o` are no longer read as refs, so
+  `git push origin <b> 2>&1` and `git push -o ci.skip origin <b>` go through
+  on the token for <b>; `git push origin HEAD` does too, where it was refused
+  for want of a token named HEAD.
+  - Tags never ride along: `--tags`, `--follow-tags`, a refspec under
+    `refs/tags/`, and `push.followTags` set in the configuration are refused,
+    whatever the branch beside them; `--no-follow-tags` pushes the branch
+    alone. A token is consent to publish one branch, and pdkit pushes no tag.
+  - `gh pr create` through the hook spent the push's half of the token, so a
+    pull request opened by hand after a push by hand was refused, "already
+    pushed". It spends the pull request's half now, and `git push origin <b> &&
+    gh pr create --head <b>` runs on one token, the push first; a second push
+    of the branch, in the line or after it, is still a second publication.
+  - `pdkit doctor --gate-selftest` drives two pushes in one line, a push of
+    two refs and `--tags` beside the branch through the hook with a token open,
+    and lets `git push -u origin <b>` through on it.
 - **A push another program ran, or whose branch the shell filled in, went
   through with no token.** The gate read the line's own commands and stopped
   there: `bash -c "git push --force origin main"`, the same in `sh`, `zsh`,

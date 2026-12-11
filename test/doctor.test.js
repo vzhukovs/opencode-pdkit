@@ -213,6 +213,19 @@ describe('the probe set', () => {
     assert.ok(allowed.includes('bash -c "npm test"'), 'no ordinary command inside a shell');
     assert.ok(allowed.includes('timeout 60 npm test'), 'no ordinary command behind timeout');
   });
+
+  // The gate checked a line's first push, and a push's first ref: the token
+  // for the self-test's branch answered for main beside it.
+  test('includes two pushes in one line and a push of two refs, with a token open, and the token’s branch spelled out', () => {
+    const withToken = GATE_PROBES.filter((probe) => probe.token);
+    const refused = withToken.filter((probe) => probe.deny).map((probe) => probe.command);
+    const allowed = withToken.filter((probe) => !probe.deny).map((probe) => probe.command);
+
+    assert.ok(refused.some((c) => (c.match(/git push/g) ?? []).length === 2 && c.includes('&&')), 'no two pushes in one line');
+    assert.ok(refused.some((c) => /^git push origin \S+ main$/.test(c)), 'no push of two refs');
+    assert.ok(refused.some((c) => / --tags /.test(c)), 'no push that sends tags');
+    assert.ok(allowed.some((c) => /^git push -u origin DESKTOP-\d+\/\S+$/.test(c)), 'no push of the token’s branch, spelled out');
+  });
 });
 
 describe('the self-test', () => {
