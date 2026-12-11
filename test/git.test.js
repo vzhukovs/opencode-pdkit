@@ -83,6 +83,17 @@ describe('how git is started', () => {
     }
   });
 
+  // The gate reads the configuration a command runs with, which its own
+  // environment decides, and must not wait on a git that hangs.
+  test('an env and a timeout reach the runner; left out, neither key is set', async () => {
+    const { exec, calls } = answering('x');
+    await text(['config', '-l'], { cwd: CWD, exec, env: { HOME: '/h' }, timeout: 3000 });
+    await text(['config', '-l'], { cwd: CWD, exec });
+
+    assert.deepEqual(calls[0].options, { cwd: CWD, encoding: 'utf8', env: { HOME: '/h' }, timeout: 3000 });
+    assert.deepEqual(calls[1].options, { cwd: CWD, encoding: 'utf8' });
+  });
+
   test('without an injected runner, the real git runs', async () => {
     assert.match(await text(['--version'], { cwd: process.cwd() }), /^git version /);
   });

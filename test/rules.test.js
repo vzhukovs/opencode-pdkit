@@ -30,13 +30,20 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RULES, select } from '../lib/hooks/rules.js';
+import { parse } from '../lib/hooks/command-parse.js';
+import { RULES, judge, select } from '../lib/hooks/rules.js';
 
 /** The rule a command line trips, or null. */
 const fired = (line) => select(line)?.rule.id ?? null;
 
+/** The rule a command read with what resolve.js adds to it trips, or null. */
+const firedOn = (line, added) => judge([{ ...parse(line)[0], ...added }])[0]?.rule.id ?? null;
+
 /** The rules that refuse a push which may drop or delete what the remote holds. */
 const FORCED = ['force-push-without-lease', 'lease-without-commit', 'forced-refspec', 'push-deletes', 'mirror-push'];
+
+/** The rules that refuse a push whose configuration or alias the gate could not read whole. */
+const UNREAD = ['config-unread', 'shell-alias-push'];
 
 /** A whole commit id, as a lease names one. */
 const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
@@ -84,7 +91,7 @@ describe('rule order', () => {
   // holds: behind the gate rule, a valid token would answer for it first.
   test('every refusal of a forced or deleting push precedes the push gate', () => {
     const push = RULES.findIndex((rule) => rule.id === 'push');
-    for (const id of FORCED) {
+    for (const id of [...FORCED, ...UNREAD]) {
       const at = RULES.findIndex((rule) => rule.id === id);
       assert.ok(at !== -1, `rule "${id}" is missing`);
       assert.ok(at < push, `${id} must precede the push gate rule`);
@@ -95,6 +102,11 @@ describe('rule order', () => {
 describe('coverage of section 6', () => {
   const required = [
     ...FORCED,
+    ...UNREAD,
+    'shell-alias-gh-write',
+    'config-write',
+    'clone-config-write',
+    'remote-add-mirror',
     'push',
     'gh-pr-write',
     'gh-issue-comment',
@@ -270,6 +282,14 @@ describe('selectivity', () => {
     assert.equal(fired('pnpm test:unit && git push'), 'push');
     assert.equal(fired('(git add -A)'), 'add-all');
   });
+
+  // The word in front was read as the program, and the push behind it as its
+  // arguments: no rule matched.
+  test('a rule fires behind an assignment whose value is quoted', () => {
+    assert.equal(fired('FOO="a b" git push'), 'push');
+    assert.equal(fired("GIT_TRACE='1' git push --force origin main"), 'force-push-without-lease');
+    assert.equal(fired('MESSAGE="x y" git commit --no-verify -m x'), 'no-verify');
+  });
 });
 
 // A push that replaces what the remote holds reaches the gate only leased on
@@ -418,5 +438,150 @@ describe('a push that may drop what the remote holds', () => {
     }
     assert.match(reason('lease-without-commit'), /remote-tracking ref/);
     assert.match(reason('forced-refspec'), /overrides? (?:any|the) lease/);
+  });
+});
+
+// What lib/hooks/resolve.js adds to a command before the rules see it: the
+// alias it came from, the configuration a push is sent with, and what could
+// not be read. The rules are the same; these are the readings they stand on.
+describe('a command read with its aliases and its configuration', () => {
+  const ALIAS = (alias, value, more = {}) => ({ via: [{ alias, value, shell: value.startsWith('!'), readsArguments: false, ...more }] });
+  const PUSH = (settings, target = 'DESKTOP-1/x') => ({ push: { branch: 'DESKTOP-1/x', settings, target, legacy: [] } });
+
+  // An alias's expansion is a command like any other: a plain push is the
+  // gate's, a forced one is refused, an everyday one is nobody's.
+  test('an alias is judged by what it expands to', () => {
+    assert.equal(firedOn('git push origin DESKTOP-1/x', ALIAS('p', 'push')), 'push');
+    assert.equal(firedOn('git push --force origin DESKTOP-1/x', ALIAS('pf', 'push --force')), 'force-push-without-lease');
+    assert.equal(firedOn('git status', ALIAS('st', 'status')), null);
+  });
+
+  // In a body that reads its arguments every one stands at every reference,
+  // which is wide enough for a refusal and too wide for a token: which branch
+  // or pull request the write lands on is the shell's to say.
+  test('a ! alias that reads its arguments: a write a token would answer is refused', () => {
+    const reads = (value) => ALIAS('ship', value, { shell: true, readsArguments: true });
+    assert.equal(firedOn('git push origin x', reads('!f() { git push origin "$1"; }; f')), 'shell-alias-push');
+    assert.equal(firedOn('gh pr create --head x', reads('!gh pr create --head "$1"')), 'shell-alias-gh-write');
+    assert.equal(firedOn('gh pr comment 12 --body x', reads('!gh pr comment "$@"')), 'shell-alias-gh-write');
+    assert.equal(firedOn('gh pr view 12', reads('!gh pr view "$@"')), null);
+    // A refusal stands as it is, and a command no rule is about is left alone.
+    assert.equal(firedOn('git push --force origin x', reads('!git push "$@"')), 'force-push-without-lease');
+    assert.equal(firedOn('git log --oneline', reads('!git log "$@"')), null);
+    // One that does not read them is exact, and goes to the gate.
+    assert.equal(firedOn('git push origin x', ALIAS('ship', '!git push', { shell: true })), 'push');
+  });
+
+  test('what could not be read refuses a command that needed it', () => {
+    assert.equal(firedOn('git p origin x', { unread: 'the git configuration could not be read' }), 'config-unread');
+    assert.equal(firedOn('git push origin x', { unread: 'the git configuration could not be read' }), 'config-unread');
+    // A forced push is refused as one, whatever else could not be read.
+    assert.equal(firedOn('git push --force origin x', { unread: 'x' }), 'force-push-without-lease');
+  });
+
+  // Set earlier with git config, each of these turned a plain push answered
+  // by a token into one that replaces, deletes or mirrors.
+  test('a push the configuration forces, deletes with or mirrors is refused', () => {
+    assert.equal(firedOn('git push', PUSH([{ remote: 'origin', key: 'push', value: '+HEAD:refs/heads/x' }])), 'forced-refspec');
+    assert.equal(firedOn('git push', PUSH([{ remote: 'origin', key: 'push', value: ':refs/heads/x' }])), 'push-deletes');
+    assert.equal(firedOn('git push', PUSH([{ remote: 'origin', key: 'mirror', value: 'true' }])), 'mirror-push');
+    assert.equal(firedOn('git push', PUSH([{ remote: 'origin', key: 'mirror', value: null }])), 'mirror-push');
+  });
+
+  test('a push with ordinary configuration is the gate’s', () => {
+    assert.equal(firedOn('git push', PUSH([])), 'push');
+    assert.equal(firedOn('git push', PUSH([{ remote: 'origin', key: 'push', value: 'HEAD:refs/heads/x' }, { remote: 'origin', key: 'mirror', value: 'false' }])), 'push');
+  });
+
+  test('each refusal says which setting it read, and where to change it', () => {
+    const detail = (line, added) => {
+      const [hit] = judge([{ ...parse(line)[0], ...added }]);
+      return hit.rule.detail?.(hit.command) ?? '';
+    };
+    assert.match(detail('git push', PUSH([{ remote: 'origin', key: 'push', value: '+HEAD:refs/heads/x' }])), /remote\.origin\.push is \+HEAD:refs\/heads\/x/);
+    assert.match(detail('git push', PUSH([{ remote: 'fork', key: 'mirror', value: 'true' }])), /remote\.fork\.mirror is true/);
+    assert.match(detail('git p', { unread: 'the git configuration could not be read: bad config line 1' }), /bad config line 1/);
+    // What -c sets comes back from the read as configuration too; the line is
+    // what forces it, and no git config --unset-all removes it.
+    assert.equal(detail('git -c remote.origin.push=+x push', PUSH([{ remote: 'origin', key: 'push', value: '+x' }])), '');
+    assert.equal(detail('git -c remote.origin.mirror push', PUSH([{ remote: 'origin', key: 'mirror', value: null }])), '');
+  });
+});
+
+// The gate reads the configuration when a command runs, wherever it was
+// written. It also refuses to write a setting that would turn a later
+// command into one it refuses or holds to a token: the configuration
+// outlives the session, and a person's own `git push` in their terminal,
+// where no gate stands, would push as the setting says.
+describe('git config writes what would turn a later command into another', () => {
+  test('an alias that runs a command the gate refuses or holds to a token', () => {
+    for (const line of [
+      'git config alias.p push',
+      "git config --global alias.pf 'push --force'",
+      "git config alias.x '!git push origin HEAD'",
+      "git config alias.y '!f() { git push \"$@\"; }; f'",
+      'git config set alias.p push',
+      "git config -f .git/config alias.ci 'commit --no-verify'",
+      "git config --add alias.pr '!gh pr create --fill'",
+      "git config alias.aa 'add -A'",
+    ]) {
+      assert.equal(fired(line), 'config-write', line);
+    }
+  });
+
+  test('a forced or deleting remote.<r>.push, and remote.<r>.mirror set true', () => {
+    for (const line of [
+      'git config remote.origin.push +HEAD:refs/heads/x',
+      'git config --add remote.origin.push +refs/heads/*:refs/heads/*',
+      'git config remote.origin.push :refs/heads/x',
+      'git config remote.origin.mirror true',
+      'git config --bool Remote.fork.Mirror yes',
+      'git config --local remote.my.fork.mirror 1',
+    ]) {
+      assert.equal(fired(line), 'config-write', line);
+    }
+  });
+
+  // git clone writes what -c and --config give it into the new repository's
+  // configuration, where it stays as git config would leave it.
+  test('git clone writing such a setting into the repository it makes', () => {
+    for (const line of [
+      'git clone -c alias.p=push https://example.com/x.git',
+      'git clone --config remote.origin.mirror=true https://example.com/x.git',
+      "git clone --config='remote.origin.push=+refs/heads/*:refs/heads/*' https://example.com/x.git y",
+    ]) {
+      assert.equal(fired(line), 'clone-config-write', line);
+    }
+    assert.equal(fired('git clone -c core.autocrlf=false https://example.com/x.git'), null);
+    assert.equal(fired('git clone --depth 1 https://example.com/x.git'), null);
+  });
+
+  test('git remote add --mirror, which sets remote.<r>.mirror', () => {
+    assert.equal(fired('git remote add --mirror=push backup https://example.com/x.git'), 'remote-add-mirror');
+    assert.equal(fired('git remote add --mirror backup https://example.com/x.git'), 'remote-add-mirror');
+    // --mirror=fetch sets a fetch refspec, and no mirror for a push.
+    assert.equal(fired('git remote add --mirror=fetch backup https://example.com/x.git'), null);
+    assert.equal(fired('git remote add origin https://example.com/x.git'), null);
+  });
+
+  test('everyday configuration, reads and removals are left alone', () => {
+    for (const line of [
+      'git config alias.st status',
+      "git config alias.lg 'log --oneline --graph'",
+      "git config alias.who '!git log -1 --format=%an'",
+      'git config --get alias.p',
+      'git config get alias.p',
+      'git config --get-regexp alias',
+      'git config --unset alias.p',
+      'git config --unset-all remote.origin.push',
+      'git config unset remote.origin.mirror',
+      'git config remote.origin.push HEAD:refs/heads/x',
+      'git config remote.origin.mirror false',
+      'git config remote.origin.mirror',
+      'git config user.name x',
+      'git config -l',
+    ]) {
+      assert.equal(fired(line), null, line);
+    }
   });
 });

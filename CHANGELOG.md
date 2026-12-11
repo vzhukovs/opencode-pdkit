@@ -569,6 +569,55 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A git alias pushed with no rule matching it, and the repository's
+  configuration could force a push the token answered.** The gate matched the
+  command as written: `git -c alias.p=push p`, `git p` with the alias in the
+  repository's, global or system configuration or in `GIT_CONFIG_*` in front of
+  it, and a `!` alias running `git push --force` in a shell went through with
+  no token; `remote.<name>.push` set to a `+` refspec, or
+  `remote.<name>.mirror`, set earlier with `git config`, made a plain push the
+  token answered a forced or mirror one. Now the hook reads the line as git
+  will run it before any rule looks. A builtin reads nothing; any other
+  subcommand may be an alias, and one `git config`, run where the command runs
+  with its own `-c`, `-C` and the variables in front of it, says what it runs.
+  The expansion is judged by the same rules: an alias of a plain push asks for
+  the push token, an alias of a forced one is refused, `git st` runs. A `!`
+  alias is the shell command it runs, its arguments after it and at every
+  `"$@"` or `$1` in it; a push or a `gh` write a token would answer is refused
+  inside one that reads its arguments, since which branch or pull request it
+  lands on is the shell's to say. A chain is followed eight deep. A push is read
+  with the configuration it is sent with: the remote git chooses when the line
+  names none, and `remote.<name>.push` and `.mirror` of every remote it may go
+  to; a setting that forces, deletes or mirrors refuses it, the refusal naming
+  the setting, and the token is checked against the branch the push lands on —
+  under `push.default=upstream`, the branch HEAD tracks, where a branch made
+  from `origin/main` pushed to `main` on the token for itself. A refusal of an
+  alias says what it went through.
+  - Failing closed: where the configuration cannot be read — git cannot parse
+    it, the shell fills in a value in front of the command or the subcommand,
+    the line changes directory to a place the gate cannot name or one it makes
+    itself, or sets such a variable for the commands after it, a chain runs
+    past eight, a remote is defined by a file under `.git/remotes` or
+    `.git/branches`, which git still reads and `git config` does not show — a
+    push, and a subcommand that may be an alias, is refused, saying why. A
+    builtin never is.
+  - `git config` may no longer set an alias that runs a command the gate
+    refuses or holds to a token, a forced or deleting `remote.<name>.push`, or
+    `remote.<name>.mirror`, nor `git clone -c` or `--config` set one in the
+    clone, and `git remote add --mirror` is refused: the gate reads such a
+    setting when a command runs, but it outlives the session, and a push from a
+    terminal where no gate stands would follow it.
+  - The cost, measured on macOS with git 2.54: nothing for a builtin or a
+    command that is not git; one `git config`, 27 ms end to end, for a
+    subcommand that may be an alias; 30 ms for a push that names its branch.
+  - An assignment in front of a command whose value was quoted —
+    `FOO="a b" git push` — was read as the program, and the command behind it
+    as its arguments: no rule matched any command written after one. It is read
+    as an assignment, as the shell reads it.
+  - `pdkit doctor --gate-selftest` drives an alias set by `-c`, one from the
+    repository's configuration, a `!` alias, and a push the configuration
+    forces and one it mirrors through the hook with a push token open, and
+    lets `git st` and an alias of a plain push with its token through.
 - **After the cut, a series of the codified e2e stood for code it never ran
   on.** A fix after the cut — a review round in `/pd:pr-sync`, a round of
   fixes after `/pd:pr`'s review, an amendment's tasks — lands on the slice's

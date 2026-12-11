@@ -377,6 +377,9 @@ follow it.
   deletion, `--mirror` → blocked always, token or not. The one forced push
   let through is `--force-with-lease=refs/heads/<b>:<whole commit id>`, with
   the token.
+- A git alias is judged as the push it runs, and a push with the
+  configuration it is sent with: one the repository's configuration forces or
+  mirrors is blocked always, the setting named in the refusal.
 
 If a refusal looks wrong, `pdkit doctor --gate-selftest` answers whether the
 gate is working. A refusal that is genuinely wrong is a bug worth a report;

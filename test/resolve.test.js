@@ -1,0 +1,339 @@
+/**********************************************************************
+ * Copyright (C) 2026 Red Hat, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ ***********************************************************************/
+
+// Tests for lib/hooks/resolve.js: a command line read as git runs it, with
+// the configuration it runs with, read where it runs.
+//
+// Against real repositories and a real git: the configuration is git's to
+// read — files, includes, -c, GIT_CONFIG_* — and a fake would only confirm
+// what the fake believes. The person's own configuration stays out: every
+// read here gets a global file of the suite's and no system one.
+
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { expansions, resolve } from '../lib/hooks/resolve.js';
+import { cleanup, git, initRepo } from './helpers/repo-fixture.js';
+
+const run = promisify(execFile);
+
+let scratch;
+let globalFile;
+let env;
+let repo;
+let other;
+
+before(async () => {
+  scratch = await mkdtemp(join(tmpdir(), 'pdkit-resolve-'));
+  globalFile = join(scratch, 'global.gitconfig');
+  await writeFile(globalFile, '');
+  env = { ...process.env, GIT_CONFIG_GLOBAL: globalFile, GIT_CONFIG_NOSYSTEM: '1' };
+
+  repo = await initRepo('pdkit-resolve-repo-');
+  await git(['checkout', '-q', '-b', 'feature'], repo);
+  await git(['remote', 'add', 'origin', 'https://example.com/someone/project.git'], repo);
+  await git(['config', 'alias.st', 'status'], repo);
+
+  other = await initRepo('pdkit-resolve-other-');
+  await git(['config', 'alias.p', 'push'], other);
+});
+
+after(async () => {
+  await cleanup(scratch, repo, other);
+});
+
+/** A runner that counts what it runs, then runs it. */
+function counting() {
+  const calls = [];
+  const exec = (file, args, options) => {
+    calls.push(args);
+    return run(file, args, options);
+  };
+  return { exec, calls };
+}
+
+const reading = (line, options = {}) => resolve(line, { cwd: repo, env, ...options });
+const shape = (command) => [command.program, ...command.args].join(' ');
+
+describe('what reading costs', () => {
+  // The gate runs on every command a session runs.
+  test('a builtin reads nothing', async () => {
+    const { exec, calls } = counting();
+    const commands = await reading('git status && git diff --stat && git log -1 && pnpm test', { exec });
+    assert.deepEqual(calls, []);
+    assert.deepEqual(commands.map(shape), ['git status', 'git diff --stat', 'git log -1', 'pnpm test']);
+  });
+
+  test('a subcommand that may be an alias reads the configuration once', async () => {
+    const { exec, calls } = counting();
+    const commands = await reading('git st && git st -s', { exec });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].slice(-4), ['config', '-z', '--get-regexp', '^(alias|branch|push|remote)\\.']);
+    assert.deepEqual(commands.map(shape), ['git status', 'git status -s']);
+    assert.deepEqual(commands[0].via, [{ alias: 'st', value: 'status', shell: false, readsArguments: false }]);
+  });
+
+  test('an unknown subcommand with no alias stays what it is', async () => {
+    const [command] = await reading('git frobnicate');
+    assert.equal(shape(command), 'git frobnicate');
+    assert.equal(command.unread, undefined);
+    assert.equal(command.via, undefined);
+  });
+});
+
+describe('where an alias is defined', () => {
+  test('-c on the line', async () => {
+    const [command] = await reading('git -c alias.p=push p origin feature');
+    assert.equal(shape(command), 'git push origin feature');
+    assert.equal(command.via[0].alias, 'p');
+  });
+
+  test('the repository’s configuration, and one -C points at', async () => {
+    assert.equal(shape((await reading('git p origin x', { cwd: other }))[0]), 'git push origin x');
+    assert.equal(shape((await reading(`git -C ${other} p origin x`))[0]), 'git push origin x');
+    assert.equal(shape((await reading('git p origin x'))[0]), 'git p origin x');
+  });
+
+  test('a global file the line names', async () => {
+    const file = join(scratch, 'elsewhere.gitconfig');
+    await writeFile(file, '[alias]\n\tp = push --force\n');
+    assert.equal(shape((await reading(`GIT_CONFIG_GLOBAL=${file} git p origin x`))[0]), 'git push --force origin x');
+  });
+
+  test('GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS in front of the command', async () => {
+    const counted = await reading('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p origin x');
+    assert.equal(shape(counted[0]), 'git push origin x');
+    const parameters = await reading("GIT_CONFIG_PARAMETERS=\"'alias.p'='push --mirror'\" git p origin");
+    assert.equal(shape(parameters[0]), 'git push --mirror origin');
+    const wrapped = await reading('env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p origin x');
+    assert.ok(wrapped.some((command) => shape(command) === 'git push origin x'));
+  });
+
+  test('--config-env, with the variable in front of the command', async () => {
+    assert.equal(shape((await reading('V=push git --config-env=alias.p=V p origin x'))[0]), 'git push origin x');
+  });
+});
+
+describe('what an alias expands to', () => {
+  test('a chain, each step kept', async () => {
+    const [command] = await reading('git -c alias.a=b -c alias.b=push a origin x');
+    assert.equal(shape(command), 'git push origin x');
+    assert.deepEqual(command.via.map((step) => step.alias), ['a', 'b']);
+  });
+
+  test('a ! alias is the shell command it runs, with the arguments after it', async () => {
+    const commands = await reading("git -c 'alias.ship=!git fetch && git push --force' ship origin x");
+    assert.deepEqual(commands.map(shape), ['git fetch', 'git push --force origin x']);
+    assert.deepEqual(commands[1].via, [{ alias: 'ship', value: '!git fetch && git push --force', shell: true, readsArguments: false }]);
+  });
+
+  test('a ! alias that reads its arguments says so', async () => {
+    const commands = await reading("git -c 'alias.ship=!f() { git push \"$@\"; }; f' ship --force origin x");
+    const push = commands.find((command) => command.args[0] === 'push');
+    assert.ok(push.args.includes('--force'));
+    assert.equal(push.via[0].readsArguments, true);
+  });
+
+  // The shell a ! alias starts inherits the -c of the git that started it.
+  test('a ! alias that calls an alias of the same line', async () => {
+    const commands = await reading("git -c alias.p=push -c 'alias.sh=!git p origin x' sh");
+    assert.deepEqual(commands.map(shape), ['git push origin x']);
+    assert.deepEqual(commands[0].via.map((step) => step.alias), ['sh', 'p']);
+  });
+
+  test('the text each alias expanded to, as a command line, for the scope of the line', async () => {
+    const commands = await reading("git -c 'alias.ship=!cd /elsewhere && git push' ship");
+    assert.deepEqual(expansions(commands), ['cd /elsewhere && git push']);
+    assert.deepEqual(expansions(await reading('git -c alias.p=push p origin x')), ['git push']);
+    assert.deepEqual(expansions(await reading('git status')), []);
+  });
+});
+
+// Failing closed: where the configuration a command runs with cannot be read,
+// the command is marked, and the rules refuse it if it is a push or may be an
+// alias of one. A builtin is never marked.
+describe('what cannot be read', () => {
+  let broken;
+
+  before(async () => {
+    broken = await initRepo('pdkit-resolve-broken-');
+    await writeFile(join(broken, '.git', 'config'), '[core\n\tbroken\n');
+  });
+
+  after(async () => {
+    await cleanup(broken);
+  });
+
+  test('a configuration git cannot parse: an alias and a push are unread, a builtin is not', async () => {
+    const commands = await resolve('git st; git push origin x; git status', { cwd: broken, env });
+    assert.match(commands[0].unread, /could not be read/);
+    assert.match(commands[1].unread, /could not be read/);
+    assert.equal(commands[2].unread, undefined);
+  });
+
+  test('--config-env naming a variable the gate cannot see', async () => {
+    const [command] = await reading('git --config-env=alias.p=NOT_SET_HERE p origin x');
+    assert.match(command.unread, /could not be read/);
+  });
+
+  test('an alias chain past the bound', async () => {
+    const [command] = await reading('git -c alias.a=b -c alias.b=a a');
+    assert.match(command.unread, /alias/);
+  });
+
+  test('a variable set for the commands after it rather than in front of one', async () => {
+    const commands = await reading('export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; git p origin x; git status');
+    const p = commands.find((command) => command.args[0] === 'p');
+    assert.match(p.unread, /GIT_CONFIG_COUNT/);
+    assert.equal(commands.find((command) => command.args[0] === 'status').unread, undefined);
+  });
+
+  test('a value in front of the command the shell fills in', async () => {
+    const [command] = await reading('GIT_CONFIG_GLOBAL=$HOME/x.gitconfig git p origin x');
+    assert.match(command.unread, /GIT_CONFIG_GLOBAL/);
+  });
+
+  test('a subcommand the shell fills in', async () => {
+    const [command] = await reading('git $SUBCOMMAND origin x');
+    assert.match(command.unread, /\$SUBCOMMAND/);
+  });
+});
+
+// A line that changes directory may run git where the configuration differs
+// from the directory it starts in. The gate reads every directory the line
+// names and holds them to one answer.
+describe('a line that changes directory', () => {
+  test('the same configuration in each: read once in each, and expanded', async () => {
+    const commands = await reading(`cd ${join(repo, '.git')} && git st`);
+    assert.equal(shape(commands.find((command) => command.program === 'git')), 'git status');
+  });
+
+  test('an alias defined in only one of them', async () => {
+    const commands = await reading(`cd ${other} && git p origin x`);
+    assert.match(commands.find((command) => command.program === 'git').unread, /changes directory/);
+  });
+
+  test('a directory the gate cannot name', async () => {
+    for (const line of ['cd $DIR && git p', 'cd - && git p', 'pushd /tmp && popd && git p']) {
+      const commands = await reading(line);
+      assert.match(commands.find((command) => command.program === 'git').unread, /directory/, line);
+    }
+  });
+
+  // `git clone -c alias.p=push <url> r && cd r && git p`: the directory, and
+  // the configuration git will read there, are made by the line itself.
+  test('a directory that does not exist yet, where git will read what the line wrote', async () => {
+    const commands = await reading('git clone -c alias.p=push https://example.com/x.git fresh && cd fresh && git p origin x');
+    assert.match(commands.find((command) => command.args[0] === 'p').unread, /does not exist/);
+  });
+
+  test('a builtin after it reads nothing', async () => {
+    const { exec, calls } = counting();
+    await reading('cd $DIR && git status', { exec });
+    assert.deepEqual(calls, []);
+  });
+});
+
+describe('the configuration a push is sent with', () => {
+  let pushing;
+
+  before(async () => {
+    pushing = await initRepo('pdkit-resolve-push-');
+    await git(['checkout', '-q', '-b', 'feature'], pushing);
+    await git(['remote', 'add', 'origin', 'https://example.com/someone/project.git'], pushing);
+    await git(['config', 'remote.origin.push', '+HEAD:refs/heads/forced'], pushing);
+    await git(['config', 'push.default', 'upstream'], pushing);
+    await git(['config', 'branch.feature.remote', 'origin'], pushing);
+    await git(['config', 'branch.feature.merge', 'refs/heads/main'], pushing);
+    await mkdir(join(pushing, '.git', 'remotes'), { recursive: true });
+    await writeFile(join(pushing, '.git', 'remotes', 'legacy'), 'URL: https://example.com/x.git\nPush: +HEAD:refs/heads/x\n');
+  });
+
+  after(async () => {
+    await cleanup(pushing);
+  });
+
+  test('the settings of the remote it goes to, and the branch HEAD is on', async () => {
+    const [command] = await resolve('git push', { cwd: pushing, env });
+    assert.equal(command.unread, undefined);
+    assert.equal(command.push.branch, 'feature');
+    assert.deepEqual(command.push.settings, [{ remote: 'origin', key: 'push', value: '+HEAD:refs/heads/forced' }]);
+  });
+
+  // A worktree shares the configuration; HEAD differs. A push that names its
+  // branch is the same push from either place, and one that does not lands on
+  // whichever branch HEAD is on where it runs.
+  test('a line that moves into another tree of the repository: the branch it names decides', async () => {
+    const tree = join(scratch, 'pushing-tree');
+    await git(['commit', '-q', '--allow-empty', '-m', 'x'], pushing);
+    await git(['config', '--unset', 'remote.origin.push'], pushing);
+    await git(['worktree', 'add', '-q', '-b', 'other-branch', tree], pushing);
+    try {
+      const named = await resolve(`cd ${tree} && git push origin other-branch`, { cwd: pushing, env });
+      const push = named.find((command) => command.program === 'git');
+      assert.equal(push.unread, undefined, push.unread);
+
+      const plain = await resolve(`cd ${tree} && git push`, { cwd: pushing, env });
+      assert.match(plain.find((command) => command.program === 'git').unread, /lands on main from .* and on other-branch from /);
+    } finally {
+      await git(['worktree', 'remove', '--force', tree], pushing);
+      await git(['config', 'remote.origin.push', '+HEAD:refs/heads/forced'], pushing);
+    }
+  });
+
+  test('a push to a remote defined by a file under .git/remotes is unread', async () => {
+    const [command] = await resolve('git push legacy', { cwd: pushing, env });
+    assert.match(command.unread, /\.git\/remotes|remotes\/legacy|legacy/);
+  });
+
+  test('read where -C points', async () => {
+    const [command] = await reading(`git -C ${pushing} push`);
+    assert.equal(command.push.branch, 'feature');
+  });
+
+  test('-c on the line is read with it', async () => {
+    const [command] = await reading('git -c remote.origin.mirror=true push');
+    assert.deepEqual(command.push.settings, [{ remote: 'origin', key: 'mirror', value: 'true' }]);
+  });
+
+  test('a push an alias expands to is sent with the configuration too', async () => {
+    const [command] = await resolve('git -c alias.p=push p', { cwd: pushing, env });
+    assert.equal(command.args[0], 'push');
+    assert.equal(command.push.settings[0].value, '+HEAD:refs/heads/forced');
+  });
+
+  test('upstream mode: the branch it sends to', async () => {
+    const plain = await initRepo('pdkit-resolve-upstream-');
+    try {
+      await git(['checkout', '-q', '-b', 'feature'], plain);
+      await git(['remote', 'add', 'origin', 'https://example.com/someone/project.git'], plain);
+      await git(['config', 'push.default', 'upstream'], plain);
+      await git(['config', 'branch.feature.remote', 'origin'], plain);
+      await git(['config', 'branch.feature.merge', 'refs/heads/main'], plain);
+      const [command] = await resolve('git push', { cwd: plain, env });
+      assert.equal(command.push.target, 'main');
+    } finally {
+      await cleanup(plain);
+    }
+  });
+});

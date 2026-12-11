@@ -33,7 +33,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parse, matches, hasFlag, optionValue } from '../lib/hooks/command-parse.js';
+import { environmentChanges, leadingOptions, parse, matches, hasFlag, optionValue } from '../lib/hooks/command-parse.js';
 
 describe('parse', () => {
   test('splits on && so a chained push is still seen', () => {
@@ -237,6 +237,65 @@ describe('shapes the contract did not name', () => {
   test('survives an unterminated quote and an unterminated substitution', () => {
     assert.equal(matches("git push 'unclosed", 'git', ['push']), true);
     assert.equal(matches('echo $(git push', 'git', ['push']), true);
+  });
+});
+
+// An assignment whose value is quoted is still an assignment: the shell reads
+// `NAME=` unquoted and the value however it is quoted. Read as a program, the
+// word in front hid the command behind it: `FOO="a b" git push` parsed as the
+// program `FOO=a b` with the arguments `git push`, and matched no rule. The
+// git configuration a line can set in its environment has to be quoted —
+// GIT_CONFIG_PARAMETERS holds quotes of its own — so this was the way in for
+// the aliases a command line defines.
+describe('assignments in front of a command', () => {
+  test('a quoted value is still an assignment, and the command behind it is seen', () => {
+    for (const line of ['FOO="a b" git push', "FOO='a b' git push", 'FOO=a"b c" git push', 'FOO="" git push', 'FOO=$(date) git push']) {
+      const [command] = parse(line);
+      assert.equal(command.program, 'git', line);
+      assert.deepEqual(command.args, ['push'], line);
+    }
+  });
+
+  test('a quoted name is a word, not an assignment, as the shell reads it', () => {
+    assert.equal(parse('"FOO=a" git push')[0].program, 'FOO=a');
+    assert.equal(parse('F\\OO=a git push')[0].program, 'FOO=a');
+  });
+
+  test('what the command is given in front of it is kept, a wrapper’s too', () => {
+    assert.deepEqual(parse("GIT_CONFIG_PARAMETERS=\"'alias.p'='push'\" git p")[0].assignments, ["GIT_CONFIG_PARAMETERS='alias.p'='push'"]);
+    assert.deepEqual(parse('A=1 B="x y" git status')[0].assignments, ['A=1', 'B=x y']);
+    const [wrapped] = parse('env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p');
+    assert.equal(wrapped.program, 'git');
+    assert.deepEqual(wrapped.assignments, ['GIT_CONFIG_COUNT=1', 'GIT_CONFIG_KEY_0=alias.p', 'GIT_CONFIG_VALUE_0=push']);
+    assert.deepEqual(parse('git status')[0].assignments, []);
+  });
+});
+
+// What a line sets for the commands after it, rather than in front of one:
+// the configuration a later git command reads can come from there, and the
+// gate reads a command's configuration with what is written in front of it.
+describe('environmentChanges', () => {
+  test('an export, a declaration, an assignment on its own, an unset', () => {
+    assert.deepEqual(environmentChanges('export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p; git p'), ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0']);
+    assert.deepEqual(environmentChanges('declare -x HOME=/tmp/x && git p'), ['HOME']);
+    assert.deepEqual(environmentChanges('GIT_CONFIG_GLOBAL=/tmp/g; export GIT_CONFIG_GLOBAL; git p'), ['GIT_CONFIG_GLOBAL']);
+    assert.deepEqual(environmentChanges('(unset HOME; git p)'), ['HOME']);
+  });
+
+  test('an assignment in front of a command is that command’s own, and changes nothing after it', () => {
+    assert.deepEqual(environmentChanges('GIT_CONFIG_COUNT=1 git p'), []);
+    assert.deepEqual(environmentChanges('git status && pnpm test'), []);
+    assert.deepEqual(environmentChanges('echo "export HOME=/x"'), []);
+  });
+});
+
+describe('leadingOptions', () => {
+  test('the options git takes before its subcommand, with their values', () => {
+    assert.deepEqual(leadingOptions('git', ['-c', 'remote.origin.mirror=true', '-p', 'push', '--force']), {
+      globals: ['-c', 'remote.origin.mirror=true', '-p'],
+      args: ['push', '--force'],
+    });
+    assert.deepEqual(leadingOptions('npm', ['-w', 'x', 'test']), { globals: [], args: ['-w', 'x', 'test'] });
   });
 });
 

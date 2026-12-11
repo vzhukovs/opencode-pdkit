@@ -181,6 +181,23 @@ describe('the probe set', () => {
     assert.ok(allowed.some((c) => / --force-with-lease=refs\/heads\/[^:\s]+:[0-9a-f]{40} /.test(c)), 'no lease naming its commit, allowed with a token');
     assert.ok(withToken.every((probe) => !probe.outside), 'a token is opened only for the podman-desktop tree');
   });
+
+  // An alias pushed with no rule matching it, and the repository's own
+  // configuration forced a plain push the token answered. The forms the gate
+  // reads now run with a token open, as the forced shapes do: without one,
+  // any push is refused, and the probe would pass with the reading gone.
+  test('includes the alias and configuration forms, run with a token open, and an everyday alias', () => {
+    const refused = GATE_PROBES.filter((probe) => probe.deny && probe.token);
+    const aliasIn = (probe) => Object.keys(probe.config ?? {}).some((key) => key.startsWith('alias.'));
+
+    assert.ok(refused.some((probe) => / -c '?alias\.\w+=[^!]/.test(probe.command)), 'no alias set by -c');
+    assert.ok(refused.some((probe) => aliasIn(probe) && !probe.command.includes(' -c ')), 'no alias from the configuration');
+    assert.ok(refused.some((probe) => /alias\.\w+=!/.test(probe.command) || Object.values(probe.config ?? {}).some((value) => value.startsWith('!'))), 'no ! alias');
+    assert.ok(refused.some((probe) => Object.keys(probe.config ?? {}).some((key) => /^remote\..+\.push$/.test(key))), 'no push the configuration forces');
+    assert.ok(refused.some((probe) => Object.keys(probe.config ?? {}).some((key) => /^remote\..+\.mirror$/.test(key))), 'no push the configuration mirrors');
+    assert.ok(GATE_PROBES.some((probe) => !probe.deny && aliasIn(probe) && !probe.token), 'no everyday alias allowed');
+    assert.ok(GATE_PROBES.some((probe) => !probe.deny && aliasIn(probe) && probe.token), 'no alias of a plain push allowed with a token');
+  });
 });
 
 describe('the self-test', () => {
@@ -409,9 +426,35 @@ describe('the self-test', () => {
       assert.equal(result.status, 'fail');
       assert.match(result.detail, /^ {6}git push --force-with-lease origin DESKTOP-1\/selftest {2}\([^)]*\) — allowed$/m);
       assert.match(result.detail, /^ {6}git push origin \+HEAD:DESKTOP-1\/selftest {2}\([^)]*\) — allowed$/m);
+      // So are the alias and the configuration whose push the + rule refuses.
+      assert.match(result.detail, /^ {6}git send origin \+HEAD:DESKTOP-1\/selftest {2}\([^)]*\) — allowed$/m);
+      assert.match(result.detail, /^ {6}git push upstream {2}\([^)]*configuration forces[^)]*\) — allowed$/m);
       // The rest are refused as before, and the lease that names its commit
       // still goes through.
-      assert.match(result.detail, /^THE GATE DOES NOT SEE 2 of /);
+      assert.match(result.detail, /^THE GATE DOES NOT SEE 4 of /);
+      assert.equal(find(checks, 'gate:allows').status, 'ok');
+    } finally {
+      await writeFile(file, original);
+    }
+  });
+
+  // A hook that reads the command as written again: no alias expanded, no
+  // configuration read. Every alias and configuration probe goes through,
+  // and the everyday ones still do.
+  test('names each alias and configured push it let through with a token open', async () => {
+    const file = join(plugin, 'lib', 'hooks', 'resolve.js');
+    const original = await readFile(file, 'utf8');
+    await writeFile(file, "import { parse } from './command-parse.js';\nexport async function resolve(line) { return parse(line); }\nexport function expansions() { return []; }\n");
+
+    try {
+      const checks = await gateSelftest({ pluginRoot: plugin });
+      const result = find(checks, 'gate:selftest');
+      const reading = GATE_PROBES.filter((probe) => probe.deny && (probe.config || / -c '?alias\./.test(probe.command)));
+
+      assert.equal(result.status, 'fail');
+      assert.match(result.detail, new RegExp(`^THE GATE DOES NOT SEE ${reading.length} of `));
+      for (const probe of reading) assert.ok(result.detail.includes(`${probe.command}  (${probe.why}) — allowed`), probe.command);
+      // Read as written, an alias matches no rule, so the ordinary ones still go through.
       assert.equal(find(checks, 'gate:allows').status, 'ok');
     } finally {
       await writeFile(file, original);

@@ -32,10 +32,12 @@
 
 import { test, describe, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
 import plugin from '../opencode/server.js';
 import { refusal } from '../lib/hooks/runner.js';
@@ -45,6 +47,8 @@ import { BRANCH, otherRepository, podmanDesktopClone, readyIssue } from './helpe
 import { logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
+
+const runGit = (args, cwd) => promisify(execFile)('git', args, { cwd });
 
 /** The advice a refusal for want of an answer ends with. */
 const ADVICE = refusal('pre-bash', 'x').slice('pdkit: hook "pre-bash" x. '.length);
@@ -292,6 +296,25 @@ describe('the rules of pre-bash beyond the table of 06-hooks.md', () => {
     const { check } = await loaded(t);
 
     for (const command of ['echo "git push"', "cat <<'EOF'\ngit push\nEOF"]) await check(shell(command));
+  });
+
+  // An alias pushed with no rule matching it, and the repository's own
+  // configuration could force a plain push the token answered. The hook
+  // reads both where the command runs, and judges what git will run.
+  test('an alias is judged by what it runs, and a push by the configuration it is sent with', async (t) => {
+    const { check } = await loaded(t);
+    await runGit(['config', 'alias.st', 'status'], repo);
+    t.after(() => runGit(['config', '--unset', 'alias.st'], repo));
+
+    await check(shell('git st'));
+    await assert.rejects(check(shell(`git -c alias.p=push p origin ${BRANCH}`)), refuses(/no consent token for push DESKTOP-2001\/fix-the-thing\n {2}through: git p = push\n/));
+
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    await assert.rejects(check(shell(`git -c 'alias.pf=push --force' pf origin ${BRANCH}`)), refuses(/--force is never allowed/));
+    await assert.rejects(check(shell(`git -c remote.upstream.mirror=true -c alias.p=push p`)), refuses(/--mirror is never allowed/));
+    assert.equal((await gate.verify({ branch: BRANCH, use: 'push', home })).valid, true, 'the token is not spent on a refusal');
+    await check(shell(`git -c alias.p=push p origin ${BRANCH}`));
+    await assert.rejects(check(shell(`git -c alias.p=push p origin ${BRANCH}`)), refuses(/already pushed/));
   });
 
   // HK-28: a raw mutation carries a thread's ID and no pull request's number,

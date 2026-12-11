@@ -46,7 +46,9 @@ and nothing more. Either way the parsing happens in code: leading assignments,
 `argv[0]`, and wrapper programs. That last one is not about any particular
 tool — the plugin is loaded from the global config into every session on the
 machine, so a wrapper can appear in this project without this project being
-told.
+told. And what git reads besides the line: an alias is judged as what it runs,
+and a push with the configuration it is sent with, both read where the command
+runs ([section 6](../specification/06-hooks.md#what-git-reads-besides-the-line)).
 
 **How the hooks reach Open Code.** The rules know nothing of Open Code. They
 live in `lib/hooks/` and run as they did under Claude Code: an event that

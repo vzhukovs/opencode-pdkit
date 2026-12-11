@@ -32,7 +32,7 @@
 import { test, describe, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -528,5 +528,162 @@ describe('outside podman-desktop', () => {
     } finally {
       await rm(nowhere, { recursive: true, force: true });
     }
+  });
+
+  // What an alias expands to is where it acts: a line that names nothing
+  // can still push to podman-desktop through an alias defined in the
+  // repository it runs in.
+  test('an alias whose expansion names podman-desktop, or moves into it, is gated', async () => {
+    await run('git', ['config', 'alias.up', 'push git@github.com:podman-desktop/podman-desktop.git'], { cwd: other });
+    await run('git', ['config', 'alias.there', `!cd ${repo} && git push`], { cwd: other });
+    try {
+      assert.equal((await elsewhere('git up main')).block, true);
+      assert.equal((await elsewhere('git there')).block, true);
+    } finally {
+      await run('git', ['config', '--unset', 'alias.up'], { cwd: other });
+      await run('git', ['config', '--unset', 'alias.there'], { cwd: other });
+    }
+  });
+});
+
+// Until the gate read them, an alias pushed with no rule matching it — `git
+// -c alias.p=push p`, one in a configuration file, one in GIT_CONFIG_* on the
+// line, a `!` alias — and the repository's configuration could turn a plain
+// push, answered by a token, into a forced or mirror one. Each is read now,
+// where the command runs, and judged by the same rules.
+describe('aliases, and the configuration a push is sent with', () => {
+  let configured;
+  const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+  const pushLeft = async () => (await gate.verify({ branch: BRANCH, use: 'push', home })).valid;
+  const inClone = (command, cwd) => handle({ tool_name: 'Bash', tool_input: { command }, cwd });
+
+  /** A podman-desktop clone on BRANCH, with this configuration. */
+  async function cloneWith(settings) {
+    const dir = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-configured-'));
+    await run('git', ['init', '-q', '-b', BRANCH], { cwd: dir });
+    await run('git', ['remote', 'add', 'upstream', 'https://github.com/podman-desktop/podman-desktop.git'], { cwd: dir });
+    for (const [key, value] of Object.entries(settings)) await run('git', ['config', key, value], { cwd: dir });
+    return dir;
+  }
+
+  before(async () => {
+    await run('git', ['config', 'alias.st', 'status'], { cwd: repo });
+    await run('git', ['config', 'alias.send', 'push'], { cwd: repo });
+  });
+
+  after(async () => {
+    await run('git', ['config', '--unset', 'alias.st'], { cwd: repo });
+    await run('git', ['config', '--unset', 'alias.send'], { cwd: repo });
+    if (configured) await rm(configured, { recursive: true, force: true });
+  });
+
+  test('an everyday alias runs, and is written nowhere', async () => {
+    const before = (await journal.read({ event: 'denied' }, { home })).length;
+    assert.equal((await handle(bash('git st'))).block, false);
+    assert.equal((await handle(bash('git st -s && git status'))).block, false);
+    assert.equal((await journal.read({ event: 'denied' }, { home })).length, before);
+  });
+
+  test('an alias of a push, from -c or the configuration, is a push: refused without a token, saying through what', async () => {
+    for (const line of [`git -c alias.p=push p origin ${BRANCH}`, `git send origin ${BRANCH}`, `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p origin ${BRANCH}`]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, 'push', line);
+      assert.match(decision.reason, /\n {2}through: git \w+ = push\n/, line);
+      assert.match(decision.reason, new RegExp(`\\n {2}command: ${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), line);
+    }
+  });
+
+  test('and allowed with one, which it spends', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    const decision = await handle(bash(`git send origin ${BRANCH}`));
+    assert.equal(decision.block, false, decision.reason);
+    assert.equal(await pushLeft(), false);
+  });
+
+  test('an alias of a forced push is refused with a token, which stays unspent', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const [line, rule] of [
+      [`git -c 'alias.pf=push --force' pf origin ${BRANCH}`, 'force-push-without-lease'],
+      [`git send origin +HEAD:${BRANCH}`, 'forced-refspec'],
+      [`git -c alias.p=send p --force-with-lease origin ${BRANCH}`, 'lease-without-commit'],
+      [`git -c 'alias.m=!git push --mirror' m origin`, 'mirror-push'],
+      [`git -c 'alias.p=-c remote.origin.mirror=true push' p origin`, 'mirror-push'],
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, rule, line);
+    }
+    assert.equal(await pushLeft(), true, 'the token is not spent on a refusal');
+  });
+
+  // Which branch a body that reads its arguments pushes is the shell's to
+  // say, so no token answers for it.
+  test('a ! alias that reads its arguments is refused with a token; one that does not is the gate’s', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    const reads = await handle(bash(`git -c 'alias.ship=!f() { git push "$@"; }; f' ship origin ${BRANCH}`));
+    assert.equal(reads.block, true);
+    assert.equal(reads.rule, 'shell-alias-push');
+    assert.equal(await pushLeft(), true);
+
+    const exact = await handle(bash(`git -c 'alias.ship=!git push origin ${BRANCH}' ship`));
+    assert.equal(exact.block, false, exact.reason);
+    assert.equal(await pushLeft(), false);
+  });
+
+  test('a push the configuration forces or mirrors is refused with a token, naming the setting', async () => {
+    configured = await cloneWith({ 'remote.upstream.push': `+HEAD:refs/heads/${BRANCH}` });
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+
+    const forced = await inClone('git push upstream', configured);
+    assert.equal(forced.block, true);
+    assert.equal(forced.rule, 'forced-refspec');
+    assert.match(forced.reason, new RegExp(`remote\\.upstream\\.push is \\+HEAD:refs/heads/${BRANCH.replace('/', '\\/')}`));
+    // The same push leased on its commit and naming its refspec is git's
+    // ordinary push; the setting is refused all the same while it stands.
+    assert.equal((await inClone(`git push --force-with-lease=refs/heads/${BRANCH}:${SHA} upstream ${BRANCH}`, configured)).block, true);
+
+    await rm(configured, { recursive: true, force: true });
+    configured = await cloneWith({ 'remote.upstream.mirror': 'true' });
+    const mirrored = await inClone('git push', configured);
+    assert.equal(mirrored.block, true);
+    assert.equal(mirrored.rule, 'mirror-push');
+    assert.equal(await pushLeft(), true, 'the token is not spent on a refusal');
+  });
+
+  // push.default=upstream sent a branch tracking main to main: the token for
+  // the branch HEAD is on is no consent to that.
+  test('a push the configuration sends to another branch is checked against that branch', async () => {
+    if (configured) await rm(configured, { recursive: true, force: true });
+    configured = await cloneWith({ 'push.default': 'upstream', [`branch.${BRANCH}.remote`]: 'upstream', [`branch.${BRANCH}.merge`]: 'refs/heads/main' });
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+
+    const decision = await inClone('git push', configured);
+    assert.equal(decision.block, true);
+    assert.match(decision.reason, /no consent token for push main/);
+    assert.equal(await pushLeft(), true);
+  });
+
+  test('a configuration the gate cannot read refuses a push and an alias, never a builtin', async () => {
+    if (configured) await rm(configured, { recursive: true, force: true });
+    configured = await cloneWith({});
+    await writeFile(join(configured, '.git', 'config'), '[core\n\tbroken\n');
+
+    for (const line of ['git push', 'git st']) {
+      const decision = await inClone(line, configured);
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, 'config-unread', line);
+      assert.match(decision.reason, /could not be read/, line);
+    }
+    assert.equal((await inClone('git status', configured)).block, false);
+  });
+
+  test('git config refuses an alias of a push and a setting that forces one, and writes the rest', async () => {
+    for (const line of ['git config alias.p push', 'git config remote.origin.push +HEAD:refs/heads/x', 'git config remote.origin.mirror true']) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, 'config-write', line);
+    }
+    assert.equal((await handle(bash('git config alias.lg "log --oneline"'))).block, false);
   });
 });

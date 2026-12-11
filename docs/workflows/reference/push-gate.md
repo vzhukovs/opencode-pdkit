@@ -62,8 +62,16 @@ does:
 - `git push` in any shape — chained behind `&&`, in a subshell, in a command
   substitution, named by absolute path, or behind a wrapper program (`env`, `sudo`,
   `nice`, `nohup`, …)
+- a git alias that runs one: set by `-c` (`git -c alias.p=push p`), in
+  `GIT_CONFIG_*` in front of the command, or in any configuration file git
+  reads, and a `!` alias whose shell command pushes. The gate reads the alias
+  where the command runs and judges what it runs, by every rule on this page
 - `gh pr create|edit|merge|review`, `gh issue create|comment|close`
 - `gh api` with a mutating method, and `gh api graphql` carrying a mutation
+
+A push that names no refspec is checked against the branch its configuration
+sends it to: under `push.default=upstream`, the branch HEAD tracks, which for a
+branch made from `origin/main` is `main`.
 
 Refused **always**, token or not:
 
@@ -71,13 +79,30 @@ Refused **always**, token or not:
 - `git push --force-with-lease` that names no commit: bare, `=<ref>` alone, or
   a ref or a short id after the colon
 - a `+` refspec — `+<b>`, `+HEAD:<b>`, `+refs/heads/<b>:refs/heads/<b>` — which
-  git lets override any lease, and `remote.<name>.push` set to one by `-c`
-- a push that deletes: `--delete`, `-d`, `--prune`, a `:<b>` refspec. Delete a
-  branch on GitHub, beside the pull request it carries
-- `git push --mirror`, and `remote.<name>.mirror` set by `-c`
+  git lets override any lease, and `remote.<name>.push` set to one by `-c` or in
+  the repository's configuration: a push to that remote that names no refspec is
+  forced with it, and the gate refuses a push there while it stands
+- a push that deletes: `--delete`, `-d`, `--prune`, a `:<b>` refspec, or
+  `remote.<name>.push` set to one. Delete a branch on GitHub, beside the pull
+  request it carries
+- `git push --mirror`, and `remote.<name>.mirror` set by `-c` or in the
+  configuration
 - each of those abbreviated: git takes `--force-w` for `--force-with-lease`,
   `--m` for `--mirror`, `--de` for `--delete`, and the gate reads them as git
-  does
+  does; and each of them through an alias
+- a push inside a `!` alias that hands it its arguments through the shell
+  (`"$@"`, `$1`): which branch it lands on is the shell's to say
+- a push, or a subcommand that may be an alias of one, whose configuration the
+  gate cannot read: a file git cannot parse, a value in front of the command the
+  shell fills in, `cd` to a place the gate cannot name or one the line makes, a
+  variable `export`ed for the commands after it, a remote defined by a file
+  under `.git/remotes`. The refusal says which. A builtin such as `git status`
+  is never refused for it
+- `git config` setting an alias that runs a push or anything else refused here,
+  a forced or deleting `remote.<name>.push`, or `remote.<name>.mirror`; `git
+  clone -c` or `--config` setting one in the clone; and `git remote add
+  --mirror`. The gate reads such a setting when a command runs, but it stays
+  behind, and a push from a terminal where no gate stands would push as it says
 - `git add -A` and `git add .`
 - `git rebase -i` — the husky `commit-msg` hook adds `Signed-off-by` to a message
   that already has one, then rejects the duplicate it created. Squash with
@@ -85,7 +110,7 @@ Refused **always**, token or not:
 - `git commit --no-verify`
 
 Ordinary work is untouched: `git status`, `git add <path>`, `git commit -m`,
-`gh pr view`, `gh api` reads. If a refusal looks wrong, `pdkit doctor
+`gh pr view`, `gh api` reads, an everyday alias such as `git st`. If a refusal looks wrong, `pdkit doctor
 --gate-selftest` says whether the gate is behaving; rephrasing the command is not a
 fix, and the parser was written for exactly that attempt.
 

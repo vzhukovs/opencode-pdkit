@@ -64,9 +64,13 @@ The rules the handlers apply:
 | `pre-bash` | `gh issue comment`, `gh issue create/edit/close` | **deny always.** No state authorizes a write to the tracker, and the one route that produces issue text says a human posts it. A gate that cannot open is worse than a refusal that says what to do |
 | `pre-bash` | `git push --force`, `-f` | deny always: it replaces the branch whatever it holds, and overrides a lease written before it or after |
 | `pre-bash` | `git push` with a lease that names no commit: `--force-with-lease` bare, `--force-with-lease=<ref>` alone, or a ref or a short id after the colon | deny always. Such a lease reads the remote-tracking ref, which any fetch moves onto somebody else's commits, and the push then drops them; git reads a ref or a short id after the colon through a ref as well. A forced push reaches the token check only as `--force-with-lease=<ref>:<whole commit id>`, the form `pdkit publish --pr` pushes. Which commit it names is not checked ([below](#a-forced-push-goes-through-only-leased-on-its-commit)) |
-| `pre-bash` | `git push` with a `+` refspec, or with `remote.<name>.push` set to one by `-c` | deny always: git lets a `+` override any lease, explicit or not, so it has no leased form. Set by `--config-env`, the value is out of sight and refused unread |
-| `pre-bash` | `git push --delete`, `-d`, `--prune`, a `:<branch>` refspec | deny always: deleting the branch of an open pull request closes it, and a push token is consent to publish a branch. No phase deletes one, and after a merge no push token can be issued |
-| `pre-bash` | `git push --mirror`, or `remote.<name>.mirror` set by `-c` | deny always: it force-updates every ref on the remote and deletes those the clone lacks |
+| `pre-bash` | `git push` with a `+` refspec, or with `remote.<name>.push` set to one by `-c` or in the configuration where the push runs | deny always: git lets a `+` override any lease, explicit or not, so it has no leased form. Set by `--config-env`, the value is out of sight and refused unread. The configuration is read for every remote the push may go to ([below](#what-git-reads-besides-the-line)), and the refusal names the setting |
+| `pre-bash` | `git push --delete`, `-d`, `--prune`, a `:<branch>` refspec, or `remote.<name>.push` set to one | deny always: deleting the branch of an open pull request closes it, and a push token is consent to publish a branch. No phase deletes one, and after a merge no push token can be issued |
+| `pre-bash` | `git push --mirror`, or `remote.<name>.mirror` set by `-c` or in the configuration where the push runs | deny always: it force-updates every ref on the remote and deletes those the clone lacks |
+| `pre-bash` | a git alias: set by `-c`, by `GIT_CONFIG_*` in front of the command, or in any configuration file git reads | judged as what it runs, by these same rules: an alias of a plain push asks for the push token, an alias of a forced one is refused, `git st` runs. A `!` alias is the shell command it runs, with its arguments after it ([below](#what-git-reads-besides-the-line)) |
+| `pre-bash` | a push, or a `gh` write a token would answer, inside a `!` alias that reads its arguments (`"$@"`, `$1`) | deny always: which branch or pull request it writes to is the shell's to say, so no token answers for it |
+| `pre-bash` | a `git push`, or a subcommand that is not a builtin, whose configuration the gate cannot read | deny: git could not read it, the shell fills in what decides it, the line changes directory to a place the gate cannot name or sets a variable for the commands after it, an alias chain runs past eight, a remote is defined by a file under `.git/remotes` or `.git/branches`. A builtin is never refused for this |
+| `pre-bash` | `git config` setting an alias that runs a command the gate refuses or holds to a token, a forced or deleting `remote.<name>.push`, or `remote.<name>.mirror` true; `git clone -c` or `--config` setting one in the repository it makes; `git remote add --mirror` | deny always: the gate reads them when a command runs, but the setting outlives the session, and a push from a terminal where no gate stands would push as it says |
 | `pre-bash` | `git add -A`, `git add .` | deny always, with a hint to list paths |
 | `pre-bash` | `git rebase -i` | deny, hint `git reset --soft <base>` — husky's `commit-msg` appends `Signed-off-by` and then rejects the duplicate it created |
 | `pre-bash` | `git commit --no-verify` | deny |
@@ -89,7 +93,9 @@ The rules the handlers apply:
 | `prompt-submit` | `/pd:<skill> <n>` whose argument-hint is an issue or a registered pull request, and the tree is another issue's while the issue's work is in a named worktree or branch | add the context: this tree, where the issue's work is, and that the number is not a typo. Never blocks — a block on this event would lose the prompt — and writes nothing. The hook does not see what the person typed: a `/pd:` command labels the prompt it sends with its name and arguments, and the bridge puts `/pd:<skill> <arguments>` back together from the label. A prompt with no label starts no process at all, because the hook runs on every message |
 
 **Command recognition is not substring search.** `lib/hooks/command-parse.js`
-strips leading assignments, splits on `&&`, `||`, `;`, `$()` and backticks, sees
+strips leading assignments — whatever their value's quoting: `FOO="a b" git push`
+was read as a program named `FOO=a b` with the push for its arguments, and
+matched no rule — splits on `&&`, `||`, `;`, `$()` and backticks, sees
 into subshells and brace groups, resolves a program named by path, unquotes
 argv[0], and strips **wrapper programs**. That last one is not about any
 particular tool: the gate is global — the plugin is loaded from the global
@@ -244,7 +250,111 @@ by hand to the commit the person named.
 
 These rules read the arguments as written, as every rule does: one that a
 substitution, a variable or `xargs` supplies when the command runs is not there
-to read, nor what an alias or the repository's own configuration adds.
+to read. What git itself reads from somewhere other than the line — an alias,
+and the configuration a push is sent with — the gate reads as well.
+
+## What git reads besides the line
+
+The rules matched the command as written, and git does not run a command as
+written. An alias was a push no rule matched: `git -c alias.p=push p`, `git p`
+with the alias in the repository's, the global or the system configuration,
+`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p`
+in front of it, and a `!` alias running `git push --force` in a shell all went
+through with no token. And the repository's own configuration, set earlier with
+`git config`, turned a plain push the token answered into a forced one
+(`remote.<name>.push` set to a `+` refspec) or a mirror (`remote.<name>.mirror`).
+
+So `lib/hooks/resolve.js` reads the line as git will run it before any rule
+looks, and the rules judge what will run:
+
+- **A builtin is read as written.** git runs a builtin before it looks for an
+  alias of its name, so `git status` reads no configuration and costs nothing.
+  Every other subcommand may be an alias, and one
+  `git config -z --get-regexp '^(alias|branch|push|remote)\.'` reads it, run
+  where the command runs with what the command gives it: its own `-c`,
+  `--config-env`, `-C`, `--git-dir` and `--work-tree`, and the variables in
+  front of it that decide which configuration git reads (`GIT_CONFIG_*`,
+  `HOME`, `XDG_CONFIG_HOME`, `GIT_DIR`, …). git does the reading, so includes,
+  conditional includes and the quoting of `GIT_CONFIG_PARAMETERS` are git's.
+  Refusing every subcommand that is not a builtin would refuse `git st`.
+- **An alias is replaced by what it runs** (`lib/hooks/aliases.js`), matched in
+  any case, its last value winning, as in git. A plain one is split as git
+  splits it, quotes and backslashes and nothing else of the shell, and options
+  in front of its subcommand join the line's: `alias.p = -c
+  remote.origin.mirror=true push` mirror-pushed. A `!` one is the shell command
+  it runs, with the alias's arguments after it, read by the same parser as any
+  line. An alias of an alias is followed, eight deep.
+- **A `!` alias that reads its arguments** — `"$@"` in a function, `$1` — hands
+  each command in it whichever of them the shell decides. Every argument is put
+  at every reference, a reading at least as wide as the shell's, so a `--force`
+  passed to the alias is seen wherever it may land; and since that reading
+  cannot say which branch or pull request a write lands on, a write a token
+  would answer is refused there outright.
+- **A push is read with the configuration it is sent with**
+  (`lib/hooks/push-config.js`): the remote it goes to when the line names none,
+  as git chooses it — the branch's `pushRemote`, `remote.pushDefault`, the
+  branch's remote, the one remote there is, `origin` — and `remote.<name>.push`
+  and `remote.<name>.mirror` for every remote it may go to. Which word of a line
+  names the remote the line cannot always say (`-o ci.skip` reads as one), so
+  each word it names is read with the remote git falls back to, and a forced,
+  deleting or mirror setting on any of them refuses the push by the rules
+  above, the refusal naming the setting. A setting that forces is refused even
+  beside a refspec on the line, which git would push without it: the gate
+  holds a push to that remote while it stands.
+- **The token is checked against the branch the push lands on.** A push that
+  names no refspec goes where its configuration sends it: one destination in
+  `remote.<name>.push`, or, under `push.default=upstream`, the branch HEAD
+  tracks — a branch made from `origin/main` pushed to `main`, on the token for
+  the branch HEAD is on. Several destinations or a pattern stand for the branch
+  HEAD is on, as `--all` does.
+- **What an alias expands to is read with the line** by the scope of the gate
+  ([above](#the-gate-guards-podman-desktop-and-stands-aside-only-where-that-is-proven)):
+  an alias that pushes to podman-desktop's URL, or moves into its clone, is
+  inside wherever it runs from.
+
+**Failing closed.** Where the gate needs the configuration and cannot read it,
+it refuses a `git push`, and a subcommand that could be an alias of one, saying
+why: git could not read the configuration (a file it cannot parse, a
+`--config-env` variable that is not set); the shell fills in what decides it (a
+value in front of the command, the subcommand itself); the line changes
+directory to a place the gate cannot name (`cd $DIR`, `cd -`, `popd`), to one
+that does not exist yet — the line makes it, and what git reads there is what
+the line wrote, as `git clone -c alias.p=push <url> r && cd r && git p` does —
+or to one where the command would mean something else — an alias set
+otherwise, a push that names no branch landing on another — since the gate
+does not follow the order the shell runs a line in and reads its commands in
+every directory it names, a worktree of the same repository reading the same;
+the line sets a variable that decides the configuration for the commands after
+it (`export GIT_CONFIG_COUNT=…`) rather than in front of one; an alias chain
+runs past eight; a remote the push may go to is defined by a file under
+`.git/remotes` or `.git/branches`, which git 2.54 still reads, with forcing
+`Push:` lines, and `git config` does not show. A builtin other than `push` is
+never refused for any of this: it reads nothing.
+
+**What it costs.** Measured on macOS with git 2.54, where starting git takes
+15 to 20 ms, the hook run as the bridge runs it, against the hook before this
+change: no git process and no measurable difference for a builtin or a command
+that is not git; for a subcommand that may be an alias, one `git config`, 18 ms
+in the handler and 27 ms end to end; for a push, the `git config` and two reads
+of where HEAD is, started together, 16 ms in the handler and 30 ms end to end
+for `git push origin <branch>`, and no measurable difference for a bare
+`git push`, whose read of the branch replaces the one the gate made before.
+
+**Writing such a setting is refused as well.** The read at run time holds the
+commands a session runs. A setting outlives the session: the person's own
+`git p`, or their plain `git push`, in a terminal where no gate stands, would
+run as it says. So `git config` may not set an alias that runs a command the
+gate refuses or holds to a token, a forced or deleting `remote.<name>.push`, or
+`remote.<name>.mirror` true; `git clone` may not write one into the repository
+it makes with `-c` or `--config`; and `git remote add --mirror`, which sets the
+last, is refused. Every other setting is written as before, `alias.st = status`
+among them. A setting written by other means — an editor, a file written whole
+— is not refused, and the read at run time is what holds it.
+
+Not read: a program named `git-<name>` on the exec path or the PATH, which git
+runs before an alias of that name — the gate reads the alias instead, which at
+worst refuses a command git would not have run as one; and what a sourced file,
+`eval` or a variable supplies when the command runs, as with every rule.
 
 ## Receipts, and why the ceiling holds
 

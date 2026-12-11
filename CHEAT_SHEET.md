@@ -411,9 +411,15 @@ differently.** The parser was written for that second attempt.
 | `No consent token for this branch` | a push needs consent that was read, not assumed | `/pd:pr <n>` — it shows the body and the branch, then issues one |
 | `git push --force is never allowed` | force loses somebody's commits silently | `pdkit publish --pr` for an open pull request; by hand, `--force-with-lease=refs/heads/<b>:<commit>`, the whole id of the head you looked at |
 | `git push --force-with-lease must name the commit it replaces` | bare, or with a ref and no commit, it leases on the remote-tracking ref, which a fetch moves onto somebody else's commits | the same explicit lease, with the whole commit id |
-| `A + refspec forces the push as --force does` | git lets a `+` override any lease | drop the `+`, and lease the push on its commit |
+| `A + refspec forces the push as --force does` | git lets a `+` override any lease; a line under it naming `remote.<r>.push` means the repository's configuration forces the push | drop the `+`, and lease the push on its commit; a setting the refusal names stays refused until `git config --unset-all` removes it — ask first if it is not yours |
 | `A push that deletes a branch on the remote … is never allowed` | deleting an open pull request's branch closes it | delete it on GitHub, beside the pull request it carries |
-| `git push --mirror is never allowed` | it force-updates every ref on the remote and deletes the rest | push the one branch: `git push <remote> <b>` |
+| `git push --mirror is never allowed` | it force-updates every ref on the remote and deletes the rest, and `remote.<r>.mirror` in the configuration does the same | push the one branch: `git push <remote> <b>` |
+| `through: git <name> = …` under a refusal | what you typed is an alias, judged as what it runs | the refusal above it is the push's; answer that one |
+| `The gate could not read what decides this git command` | a push, or a subcommand that may be an alias, whose configuration is out of sight; the line under it says why | write the command out where it runs, with nothing the shell fills in in front of it |
+| `This push runs inside a ! alias that hands it its arguments through the shell` | which branch it lands on is the shell's to say | write the push out: `git push <remote> <b>` |
+| `git config may not set an alias that runs a command the gate refuses …` | the setting outlives the session, and a push where no gate stands would follow it | run the command itself; leave such a setting to the person |
+| `git clone -c and --config may not set an alias …` | the same setting, written into the clone | clone without it |
+| `git remote add --mirror sets remote.<name>.mirror` | every push to it that names no refspec would mirror | add the remote without `--mirror` |
 | `Opening a pull request requires a consent token` | same gate, second half | `pdkit gate open --issue <n> --branch <b>` first |
 | `Writing to an open pull request requires a consent token for that pull request` | editing a live PR is publishing again | `pdkit gate open --issue <n> --pr <k> --kind reply` |
 | `Commenting on an upstream issue is a human action` | it is not our tracker | draft it, show it, let a human post it |
