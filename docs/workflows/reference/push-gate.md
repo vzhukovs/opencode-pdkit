@@ -74,7 +74,10 @@ does:
   or `insteadOf`: the gate reads where a push goes as git computes it, not
   where the tree fetches from
 - `gh pr create|new|edit|review|comment|close`; `gh issue create|new|comment|close|develop`
-  are refused always
+  are refused always. A gh alias of one — `gh p` with `gh alias set p 'pr
+  create …'`, or under a group, `gh pr m` — is judged as what it runs, a shell
+  alias (`--shell`, `!`) as the line it runs; and an option in front of the
+  subcommand hides nothing: `gh pr -R <repo> merge 1` is the merge it is
 - `gh api` with a mutating method, or with none named a field or a body, in
   any spelling gh takes (`-XDELETE`, `-iX DELETE`, `--field=…`; of two
   methods, the last), and `gh api graphql` carrying a mutation or reading its
@@ -145,6 +148,17 @@ Refused **always**, token or not:
   clone -c` or `--config` setting one in the clone; and `git remote add
   --mirror`. The gate reads such a setting when a command runs, but it stays
   behind, and a push from a terminal where no gate stands would push as it says
+- `gh alias set` writing an alias that runs anything refused or gated here, or
+  one the gate cannot read (from standard input, from a variable, starting
+  with an alias or an extension), and `gh alias import`, which reads a file the
+  gate does not: set each alias with `gh alias set`
+- a gh extension — `gh <name>` that is neither a command gh ships nor an alias —
+  and `gh extension exec`: an extension is a program the gate cannot read. Run
+  it yourself, outside the session, if it is yours to run; installing one is not
+  refused
+- a gh command whose subcommand the shell fills in (`gh pr "$SUB" 1`), or
+  whose aliases cannot be read — a `GH_CONFIG_DIR` the shell fills in, or
+  exported for the commands after it
 - `git add -A` and `git add .`
 - `git rebase -i` — the husky `commit-msg` hook adds `Signed-off-by` to a message
   that already has one, then rejects the duplicate it created. Squash with
@@ -153,7 +167,7 @@ Refused **always**, token or not:
 
 Ordinary work is untouched: `git status`, `git add <path>`, `git commit -m`,
 `git commit -m "$(cat msg)"`, `gh pr view`, `gh api` reads, an everyday alias
-such as `git st`, `bash -c "npm test"`, `timeout 60 npm test`. If a refusal looks wrong, `pdkit doctor
+such as `git st` or `gh co 12`, `bash -c "npm test"`, `timeout 60 npm test`. If a refusal looks wrong, `pdkit doctor
 --gate-selftest` says whether the gate is behaving; rephrasing the command is not a
 fix, and the parser was written for exactly that attempt.
 

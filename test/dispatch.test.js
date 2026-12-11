@@ -31,7 +31,7 @@
 
 import { test, describe, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -927,5 +927,119 @@ describe('aliases, and the configuration a push is sent with', () => {
       assert.equal(decision.rule, 'config-write', line);
     }
     assert.equal((await handle(bash('git config alias.lg "log --oneline"'))).block, false);
+  });
+});
+
+// gh runs an alias, at the top or under a group, and an extension, which no
+// rule about gh's own commands matched: `gh land 12` merged, and `gh ship`
+// pushed with --force, read as words no rule was about. The aliases are read
+// by the real gh, from a configuration of the test's own.
+describe('gh aliases and extensions', () => {
+  const installed = (() => {
+    try {
+      execFileSync('gh', ['--version'], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  const WITH_GH = { skip: installed ? false : 'gh is not on the PATH' };
+  let configDir;
+  let previous;
+  const pushLeft = async () => (await gate.verify({ branch: BRANCH, use: 'push', home })).valid;
+
+  before(async () => {
+    configDir = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-gh-'));
+    await writeFile(
+      join(configDir, 'config.yml'),
+      [
+        'aliases:',
+        '    co: pr checkout',
+        '    land: pr merge --squash',
+        `    p: pr create --head ${BRANCH} --title t`,
+        '    pr land: pr merge',
+        '    pv: pr view',
+        `    ship: '!git push --force origin ${BRANCH}'`,
+        `    shipit: '!git push origin "$1"'`,
+        `    send: '!git push origin ${BRANCH}'`,
+        '',
+      ].join('\n'),
+    );
+    previous = process.env.GH_CONFIG_DIR;
+    process.env.GH_CONFIG_DIR = configDir;
+  });
+
+  after(async () => {
+    if (previous === undefined) delete process.env.GH_CONFIG_DIR;
+    else process.env.GH_CONFIG_DIR = previous;
+    await rm(configDir, { recursive: true, force: true });
+  });
+
+  test('an alias of a write is judged as the write, and the refusal says through what', WITH_GH, async () => {
+    for (const [line, rule, through] of [
+      ['gh land 12', 'gh-pr-branch', 'gh land = pr merge --squash'],
+      ['gh pr land 12', 'gh-pr-branch', 'gh pr land = pr merge'],
+      ['gh p', 'gh-pr-create', `gh p = pr create --head ${BRANCH} --title t`],
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, rule, line);
+      assert.ok(decision.reason.includes(`\n  through: ${through}\n`), decision.reason);
+    }
+  });
+
+  test('an alias of a write a token answers is the gate’s: allowed with the token, which it spends', WITH_GH, async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    const pushed = await handle(bash('gh send'));
+    assert.equal(pushed.block, false, pushed.reason);
+    assert.equal(await pushLeft(), false);
+    const opened = await handle(bash('gh p'));
+    assert.equal(opened.block, false, opened.reason);
+  });
+
+  test('a shell alias that forces a push, or hands it its arguments, is refused with a token open', WITH_GH, async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const [line, rule] of [
+      ['gh ship', 'force-push-without-lease'],
+      [`gh shipit ${BRANCH}`, 'shell-alias-push'],
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, rule, line);
+    }
+    assert.equal(await pushLeft(), true, 'the token is not spent on a refusal');
+  });
+
+  test('an everyday alias runs', WITH_GH, async () => {
+    for (const line of ['gh pv 12', 'gh co 12', 'gh pr view 12']) assert.equal((await handle(bash(line))).block, false, line);
+  });
+
+  // An extension is a program; the gate cannot read what it writes.
+  test('an extension, or a name that is no command at all, is refused inside podman-desktop only', WITH_GH, async () => {
+    const decision = await handle(bash('gh frobnicate --all'));
+    assert.equal(decision.block, true);
+    assert.equal(decision.rule, 'gh-unread');
+    assert.match(decision.reason, /extension gh-frobnicate/);
+
+    const elsewhere = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-gh-elsewhere-'));
+    try {
+      await run('git', ['init', '-q', '-b', 'main'], { cwd: elsewhere });
+      await run('git', ['remote', 'add', 'origin', 'https://example.com/someone/project.git'], { cwd: elsewhere });
+      assert.equal((await handle({ tool_name: 'Bash', tool_input: { command: 'gh frobnicate --all' }, cwd: elsewhere })).block, false);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  // cobra finds `merge` past `-R o/r`, and the rule looked where -R stood.
+  test('a flag in front of a subcommand no longer hides it', async () => {
+    const decision = await handle(bash('gh pr -R podman-desktop/podman-desktop merge 1'));
+    assert.equal(decision.block, true);
+    assert.equal(decision.rule, 'gh-pr-branch');
+  });
+
+  test('gh alias set refuses an alias of a write, and writes an everyday one', async () => {
+    assert.equal((await handle(bash("gh alias set land2 'pr merge'"))).rule, 'gh-alias-write');
+    assert.equal((await handle(bash("gh alias set pv2 'pr view'"))).block, false);
   });
 });

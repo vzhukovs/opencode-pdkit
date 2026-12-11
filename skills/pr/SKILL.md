@@ -380,7 +380,9 @@ follow it.
   the token.
 - A git alias is judged as the push it runs, and a push with the
   configuration it is sent with: one the repository's configuration forces or
-  mirrors is blocked always, the setting named in the refusal.
+  mirrors is blocked always, the setting named in the refusal. A gh alias is
+  judged as what it runs too, and a gh extension, which the gate cannot read,
+  is blocked: open the pull request with `pdkit publish`, not through one.
 - A push with a word the shell fills in → blocked always: write
   `git push origin <b>` with the branch spelled out, never
   `"$(git branch --show-current)"`. A push inside `bash -c`, `eval` or behind

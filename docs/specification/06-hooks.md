@@ -73,7 +73,11 @@ The rules the handlers apply:
 | `pre-bash` | `git push --delete`, `-d`, `--prune`, a `:<branch>` refspec, or `remote.<name>.push` set to one | deny always: deleting the branch of an open pull request closes it, and a push token is consent to publish a branch. No phase deletes one, and after a merge no push token can be issued |
 | `pre-bash` | `git push --mirror`, or `remote.<name>.mirror` set by `-c` or in the configuration where the push runs | deny always: it force-updates every ref on the remote and deletes those the clone lacks |
 | `pre-bash` | a git alias: set by `-c`, by `GIT_CONFIG_*` in front of the command, or in any configuration file git reads | judged as what it runs, by these same rules: an alias of a plain push asks for the push token, an alias of a forced one is refused, `git st` runs. A `!` alias is the shell command it runs, with its arguments after it ([below](#what-git-reads-besides-the-line)) |
-| `pre-bash` | a push, or a `gh` write a token would answer, inside a `!` alias that reads its arguments (`"$@"`, `$1`) | deny always: which branch or pull request it writes to is the shell's to say, so no token answers for it |
+| `pre-bash` | a gh alias, at the top or under a group (`gh pr m`), in gh's configuration | judged as what it runs, by these same rules: an alias of `pr merge` is refused, an alias of `pr create` asks for the push token, `gh co` runs. A shell alias is the line `sh -c` runs, its arguments at `$1` and on ([below](#what-gh-reads-besides-the-line)) |
+| `pre-bash` | a push, or a `gh` write a token would answer, inside a `!` alias of git or a shell alias of gh that reads its arguments (`"$@"`, `$1`) | deny always: which branch or pull request it writes to is the shell's to say, so no token answers for it |
+| `pre-bash` | a gh command whose name is neither one gh ships nor an alias — an extension — and `gh extension exec` | deny: gh runs an extension's program, which the gate cannot read |
+| `pre-bash` | a gh command whose subcommand the shell fills in, or whose aliases the gate cannot read | deny: what it runs could be a write, and the gate cannot read it. gh's configuration is read with what is in front of the command; a variable the line sets for the commands after it, a value the shell fills in, a chain past eight, a gh that cannot be run or cannot read it, refuse it. A command gh ships is never refused for this |
+| `pre-bash` | `gh alias set` writing an alias that runs a command the gate refuses or holds to a token, or one out of its sight — from standard input, filled in by the shell, starting with a name gh does not ship; `gh alias import` | deny always: the gate reads an alias when it runs, but the alias outlives the session, and the person's own gh, where no gate stands, would run it as it says |
 | `pre-bash` | a `git push` with a word the shell fills in when it runs — a variable, a substitution, arithmetic, a pattern — or with arguments `xargs`, `parallel` or `find -exec` add | deny always: which branch it sends, or how, is not on the line, and no token answers for it. `git push -u origin "$(git branch --show-current)"` among them: the refusal shows it with the branch spelled out ([below](#what-another-program-runs-and-what-the-shell-fills-in)) |
 | `pre-bash` | a `gh` write a token would answer, with such a word: `--body "$(cat reply.md)"`, a number in a variable, a graphql document from a substitution | deny always, the same way; a body goes in with `--body-file` |
 | `pre-bash` | a command whose program the shell fills in (`$(which git) push`, `"$GIT" push`, `eval "$CMD"`), a shell reading its commands from a pipe or a process substitution, a shell whose syntax the gate does not read running a string (`fish -c`, `pwsh -c`, `cmd /c`), command lines nested more than eight deep | deny: what it runs could be a gated write, and the gate cannot read it |
@@ -429,6 +433,102 @@ runs before an alias of that name — the gate reads the alias instead, which at
 worst refuses a command git would not have run as one; and what a sourced file
 supplies when the command runs, as with every rule. What `eval` and a variable
 supply is the next section's.
+
+## What gh reads besides the line
+
+gh does not run a command as written either. Its rules matched gh's words, and
+each of these went through with no rule matching: `gh p` with `gh alias set p
+'pr create …'`, an alias of a write; `gh pr m 1` with `gh alias set 'pr m' 'pr
+merge'`, an alias under a group, which gh documents (`gh alias set 'issue mine'
+…`); `gh ship` with a shell alias, `gh alias set --shell ship 'git push --force
+…'`; aliases loaded in bulk with `gh alias import`; `gh <name>` running an
+extension, a program gh runs from its extensions directory; and `gh pr -R o/r
+merge 1`, gh's own merge, with the rule looking for `merge` where `-R` stood.
+`lib/hooks/resolve.js` reads a gh command as gh runs it before any rule looks,
+with `lib/hooks/gh-aliases.js` and `gh-config.js`:
+
+- **A command is found as gh finds it**, cobra's way: a word at a time through
+  the commands gh ships, each option in front of a subcommand skipped with the
+  word after it — but `--help`, and `--version` at the top, which take none.
+  The words that name the command go first and the options after them, where
+  gh reads them as well, so `gh pr -R o/r merge 1` is judged as `gh pr merge -R
+  o/r 1`. Which commands gh ships, and which of them run nothing of their own —
+  groups, such as `pr` or `repo autolink`, where an alias may stand — is a
+  table of gh 2.83's commands, with gh's other names for them (`pr co`,
+  `release new`, `ext`), held by `test/gh-aliases.test.js` to the gh the suite
+  runs on, both ways: a command missing from it would be refused as an
+  extension, and a name it lists that an older gh lacks is an alias of that
+  name the gate does not read on that gh.
+- **A command gh ships is read as written**, and reads nothing: gh runs one
+  before an alias of its name, and installs no alias or extension under one,
+  so `gh pr view` and `gh api` cost nothing.
+- **Any other word may be an alias**, at the top or under a group. One `gh
+  alias list` reads them, through `lib/gh.js`, run with the environment the
+  command runs with: `GH_CONFIG_DIR`, then `XDG_CONFIG_HOME`, then the home
+  directory, in gh's order, with the variables written in front of the
+  command. gh does the reading, so its YAML is read as gh reads it — an anchor,
+  a folded block — and the gate takes apart what `gh alias list` prints, in the
+  forms gh writes, each held to gh by a test that sets it through gh and reads
+  it back. An alias's name is split as gh splits it, and matched under the
+  command it names by any of its names.
+- **A plain alias is replaced as gh replaces it**: each argument put as text
+  where its placeholder stands, `$1` and on, while any `$` is left; the
+  arguments appended once none is; the whole split with quotes and
+  backslashes, `#` beginning a comment. An argument the shell fills in stays
+  filled in the words it lands in. A placeholder left without its argument, or
+  a quote left open, runs nothing.
+- **A shell alias is the line `sh -c` runs** — one starting with `!`, or set
+  with `--shell` — and gh hands it its arguments as its positional parameters
+  and nowhere else: unlike git's `!` alias, nothing is appended. Every argument
+  is put at every reference, as for git, and a push or a gh write a token would
+  answer inside one that reads them is refused. A chain of aliases is followed,
+  eight deep, and what each expands to is read with the line by the scope of the
+  gate.
+- **An extension is not read, and inside podman-desktop it is refused.** A
+  word at the top that is neither a command gh ships nor an alias is an
+  extension, `gh-<name>` in gh's extensions directory, which gh runs before an
+  alias of its name — or nothing, and gh says it knows no such command. Either
+  way the gate cannot read what runs: an extension is a program, installed to
+  work with GitHub and run with the person's gh credentials, which can write
+  anything the gate guards. A handler that cannot decide denies, and refusing a
+  name gh would not run costs nothing. `gh extension exec <name>`, which runs
+  one by a command gh ships, is refused the same way. Outside podman-desktop
+  the gate stands aside, as for every rule. Under a group there is no
+  extension: a word that is neither is a command a later gh ships, or one gh
+  says it does not know, and it is let be.
+
+**Failing closed.** Where the gate needs gh's configuration and cannot read it
+— gh cannot be run, cannot read its configuration, or prints what the gate does
+not read; the shell fills in a value in front of the command that decides which
+configuration gh reads (`GH_CONFIG_DIR=$D gh p`), or the subcommand itself (`gh
+pr $(echo merge) 1`); the line sets such a variable for the commands after it;
+an alias chain runs past eight; a hand-written configuration names one alias
+twice — the command is refused, saying why. A command gh ships never is.
+
+**What it costs.** Measured on macOS with gh 2.83, where starting gh takes about
+30 ms, the hook run as the bridge runs it, against the hook before this change,
+the medians of 60 runs of each, interleaved: nothing for a command gh ships —
+0.05 ms in the handler for `gh pr view 12` against 0.04, and end to end 81 ms
+against 84 — and one `gh alias list` for an alias, 31 ms in the handler and 113
+ms end to end for `gh pv 12` against 83, where it was read as written.
+
+**Writing such an alias is refused as well**, as `git config` may not write
+one: the read at run time holds the commands a session runs, and an alias
+outlives the session. `gh alias set` may not write one that runs a command the
+gate refuses or holds to a token, read as gh would run it, nor one out of its
+sight: an expansion from standard input or the shell, or one starting with a
+name gh does not ship, an alias or an extension the gate reads only when it
+runs. `gh alias import`, which sets the aliases of a file or of standard input,
+is refused: each can be set with `gh alias set`, which the gate reads. An
+everyday alias, `gh alias set pv 'pr view'`, is written as before.
+`gh extension install` is not refused: an extension changes no command the
+person already runs — gh installs none under the name of a command or an
+alias — running one inside podman-desktop is refused, and what a person runs
+elsewhere is theirs.
+
+Not read: an extension directory put in place by hand under an alias's name,
+where gh runs the extension and the gate judges the alias; gh's own installer
+refuses that name, and so does `gh alias set` the other way round.
 
 ## What another program runs, and what the shell fills in
 

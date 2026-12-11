@@ -569,6 +569,36 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A gh alias, an extension, or an option in front of a subcommand wrote
+  with no rule matching.** The gate matched gh's words as written: `gh p`
+  with `gh alias set p 'pr create …'`, `gh pr m 1` with an alias under `pr`
+  of `pr merge`, `gh ship` with a shell alias running `git push --force …`,
+  and `gh <name>` running an extension went through, and so did `gh pr -R
+  <repo> merge 1`, gh's own merge behind its `-R`. Now a gh command is read as
+  gh runs it before any rule looks: its subcommand found past the options in
+  front of it, as gh finds it; a command gh ships read as written, at no cost;
+  any other word, at the top or under a group, looked up among gh's aliases,
+  read by gh itself with `gh alias list` and the configuration the command
+  runs with — `GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, the home directory, what is
+  written in front of it — and judged as what it runs: a plain alias as gh
+  expands it, a shell alias as the line `sh -c` runs. A chain is followed
+  eight deep, and a refusal says what it went through.
+  - An extension — at the top, a name that is neither a command gh ships nor
+    an alias — is refused inside podman-desktop, and so is `gh extension
+    exec`: it is a program the gate cannot read. Installing one is not
+    refused.
+  - `gh alias set` may not write an alias that runs a command the gate
+    refuses or holds to a token, or one out of its sight, and `gh alias
+    import` is refused; an everyday alias is written as before.
+  - Failing closed: a gh command whose subcommand the shell fills in, or
+    whose aliases cannot be read, is refused, saying why. A command gh ships
+    never is.
+  - The cost, measured on macOS with gh 2.83: nothing for a command gh ships;
+    one `gh alias list`, 31 ms end to end, for a name it does not.
+  - `pdkit doctor --gate-selftest` drives a gh alias of a merge, one under
+    `pr`, a shell alias of a forced push with a token open, an extension, a
+    merge behind `-R`, and a gh alias write through the hook, and lets an
+    everyday gh alias and its write through.
 - **A push whose push URL was podman-desktop went past the gate from a tree
   that fetches from elsewhere.** The gate stands aside where a command is
   proven to act outside podman-desktop, and it read where a tree is by the

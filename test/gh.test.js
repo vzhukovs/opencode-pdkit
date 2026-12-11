@@ -29,11 +29,14 @@
 
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  aliasList,
+  aliases,
   checkRunsForCommit,
   createPullRequest,
   discussion,
@@ -831,5 +834,124 @@ describe('closing a superseded pull request', () => {
   test('a token for another pull request does not close this one', async () => {
     await gate.open({ issue: 6001, pr: 19830, kind: 'reply', home });
     await assert.rejects(() => closeSuperseded({ pr: 19831, body: 'x', config: CONFIG, home, exec: fakeGh('') }), /no consent token/);
+  });
+});
+
+// What gh's configuration makes of a gh command the gate reads
+// (lib/hooks/resolve.js): the aliases, read by gh itself, `gh alias list`,
+// whose YAML is taken apart here. gh writes it with the forms below; anything
+// else is not read, and the gate refuses what it could not read.
+describe('the aliases gh alias list prints', () => {
+  test('every form gh writes a key or a value in', () => {
+    const printed = [
+      '"1": pr view',
+      "'!odd': pr view",
+      "amp: '!&x'",
+      'co: pr checkout',
+      "colon: 'pr view --json title --jq \".title: x\"'",
+      'ctl: "!echo \\abell"',
+      "dq: '!echo \"a\\b\" ''c'''",
+      'issue mine: issue list --mention @me',
+      'keep: |+',
+      '    !echo a',
+      '',
+      'multi: |',
+      '    !git fetch',
+      '    git push origin "$1"',
+      'multi2: |-',
+      '    !echo a',
+      '      echo b',
+      'tab: "!echo\\ttab"',
+      'uni: "!echo \\u00e9 \\U0001F600 \\x41"',
+      '',
+    ].join('\n');
+
+    assert.deepEqual(
+      Object.fromEntries(aliasList(printed)),
+      {
+        1: 'pr view',
+        '!odd': 'pr view',
+        amp: '!&x',
+        co: 'pr checkout',
+        colon: 'pr view --json title --jq ".title: x"',
+        ctl: '!echo \u0007bell',
+        dq: "!echo \"a\\b\" 'c'",
+        'issue mine': 'issue list --mention @me',
+        keep: '!echo a\n\n',
+        multi: '!git fetch\ngit push origin "$1"\n',
+        multi2: '!echo a\n  echo b',
+        tab: '!echo\ttab',
+        uni: '!echo é \u{1F600} A',
+      },
+    );
+  });
+
+  test('nothing printed is no alias', () => {
+    assert.deepEqual([...aliasList('')], []);
+  });
+
+  // Read wrong, an alias is a command the gate judges as something else.
+  test('what gh does not write is not read', () => {
+    for (const text of ['x: {a: 1}\n', 'x: >\n    pr view\n', 'x: &a pr view\n', 'x pr view\n', "x: 'pr view\n", 'x: "pr view\n', 'x: |\n\tpr view\n', '  x: pr view\n']) {
+      assert.equal(aliasList(text), null, JSON.stringify(text));
+    }
+  });
+
+  test('read by gh, with the environment it is given and a deadline', async () => {
+    const read = await aliases({ env: { GH_CONFIG_DIR: '/somewhere' }, exec: fakeGh('co: pr checkout\np: pr create\n') });
+    assert.deepEqual(read, { ok: true, aliases: new Map([['co', 'pr checkout'], ['p', 'pr create']]) });
+    assert.deepEqual(calls[0].args, ['alias', 'list']);
+    assert.equal(calls[0].options.env.GH_CONFIG_DIR, '/somewhere');
+    assert.ok(calls[0].options.timeout > 0);
+  });
+
+  test('a gh that fails, and one that prints what is not read, are said so', async () => {
+    const failed = await aliases({ env: {}, exec: fakeGh('', Object.assign(new Error('boom'), { code: 1 })) });
+    assert.equal(failed.ok, false);
+    assert.match(failed.error, /gh alias failed/);
+    const odd = await aliases({ env: {}, exec: fakeGh('x: {a: 1}\n') });
+    assert.deepEqual(odd, { ok: false, error: 'gh alias list printed what the gate does not read' });
+  });
+
+  // The reader held to gh itself: each value set through gh, in a
+  // configuration of the test's own, read back as it was set.
+  const installed = (() => {
+    try {
+      execFileSync('gh', ['--version'], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  test('what gh writes, read back as it was set', { skip: installed ? false : 'gh is not on the PATH' }, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'pdkit-gh-aliases-'));
+    const env = { PATH: process.env.PATH, HOME: scratch, GH_CONFIG_DIR: join(scratch, 'gh'), GH_NO_UPDATE_NOTIFIER: '1', GH_PROMPT_DISABLED: '1' };
+    const values = {
+      p: 'pr create --title "a b"',
+      'pr m': 'pr merge',
+      x: '!git push origin "$1" && echo done',
+      quote: "!echo it's",
+      multi: '!git fetch\ngit push origin "$1"\n',
+      strip: '!echo a\n  echo b',
+      keep: '!echo a\n\n',
+      tab: '!echo\ttab',
+      bell: '!echo \u0007',
+      yes: 'pr view',
+      1: 'pr view',
+    };
+    try {
+      for (const [name, value] of Object.entries(values)) {
+        await new Promise((resolve, reject) => {
+          const child = execFile('gh', ['alias', 'set', name, '-'], { env }, (error) => (error ? reject(error) : resolve()));
+          child.stdin.end(value);
+        });
+      }
+      const read = await aliases({ env });
+      assert.equal(read.ok, true, read.error);
+      assert.deepEqual(Object.fromEntries(read.aliases), { co: 'pr checkout', ...values });
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   });
 });

@@ -303,6 +303,130 @@ describe('a line that changes directory', () => {
   });
 });
 
+// gh runs a command as gh dispatches it: a command it ships, or an alias, at
+// the top or under a group, or an extension. The aliases are gh's to read —
+// here a stand-in for gh answers `gh alias list` as gh prints it.
+describe('a gh command read as gh runs it', () => {
+  /** A gh that answers `gh alias list` with `printed`, and counts what it is asked. */
+  function ghSays(printed, error = null) {
+    const calls = [];
+    const ghExec = (file, args, options, callback) => {
+      calls.push({ args, env: options.env });
+      queueMicrotask(() => callback(error, printed, ''));
+      return { stdin: { end() {} } };
+    };
+    return { ghExec, calls };
+  }
+
+  const ALIASES = [
+    "a: b",
+    "b: pr merge --squash",
+    "co: pr checkout",
+    "e: pr view $1 --json title",
+    "issue mine: issue list --mention @me",
+    "loop1: loop2",
+    "loop2: loop1",
+    "p: pr create --head DESKTOP-1/x",
+    "pr m: pr merge",
+    "ship: '!git push --force \"$1\" main'",
+    "sync: '!git fetch && gh pr view 1'",
+    '',
+  ].join('\n');
+
+  const reading = (line, gh = ghSays(ALIASES), options = {}) => resolve(line, { cwd: repo, env, ghExec: gh.ghExec, ...options });
+
+  test('a command gh ships reads nothing', async () => {
+    const gh = ghSays(ALIASES);
+    const commands = await reading('gh pr view 12 && gh api repos/o/r && gh run list && gh pr co 12 && gh', gh);
+    assert.deepEqual(gh.calls, []);
+    assert.deepEqual(commands.map(shape), ['gh pr view 12', 'gh api repos/o/r', 'gh run list', 'gh pr co 12', 'gh']);
+  });
+
+  test('an alias: read once, and judged as what it runs', async () => {
+    const gh = ghSays(ALIASES);
+    const commands = await reading('gh p --title x && gh co 12', gh);
+    assert.equal(gh.calls.length, 1);
+    assert.deepEqual(gh.calls[0].args, ['alias', 'list']);
+    assert.deepEqual(commands.map(shape), ['gh pr create --head DESKTOP-1/x --title x', 'gh pr checkout 12']);
+    assert.deepEqual(commands[0].via, [{ alias: 'p', value: 'pr create --head DESKTOP-1/x', shell: false, readsArguments: false, program: 'gh' }]);
+  });
+
+  test('an alias under a group, and its arguments, flags in front included', async () => {
+    assert.deepEqual((await reading('gh pr m 12')).map(shape), ['gh pr merge 12']);
+    assert.deepEqual((await reading('gh pr -R o/r m 12')).map(shape), ['gh pr merge -R o/r 12']);
+    assert.deepEqual((await reading('gh -R o/r p')).map(shape), ['gh pr create --head DESKTOP-1/x -R o/r']);
+    assert.deepEqual((await reading('gh issue mine')).map(shape), ['gh issue list --mention @me']);
+  });
+
+  test('$1 put in as gh puts it', async () => {
+    assert.deepEqual((await reading('gh e 12')).map(shape), ['gh pr view 12 --json title']);
+  });
+
+  test('a chain, each step kept', async () => {
+    const [command] = await reading('gh a 12');
+    assert.equal(shape(command), 'gh pr merge --squash 12');
+    assert.deepEqual(command.via.map((step) => step.alias), ['a', 'b']);
+  });
+
+  test('a shell alias is the line sh runs, its arguments at its positional parameters only', async () => {
+    const commands = await reading('gh ship origin');
+    assert.deepEqual(commands.map(shape), ['git push --force origin main']);
+    assert.equal(commands[0].via[0].readsArguments, true);
+    assert.equal(commands[0].via[0].shell, true);
+    // No argument is appended to the line: gh hands them to sh as $1 and on.
+    assert.deepEqual((await reading('gh sync --force')).map(shape), ['git fetch', 'gh pr view 1']);
+  });
+
+  test('what an alias expands to, as a command line, for the scope of the line', async () => {
+    assert.deepEqual(expansions(await reading('gh p')), ['gh pr create --head DESKTOP-1/x']);
+    assert.deepEqual(expansions(await reading('gh ship origin')), ['git push --force "$1" main']);
+  });
+
+  test('flags in front of a subcommand gh ships are read past', async () => {
+    assert.deepEqual((await reading('gh pr -R o/r merge 1')).map(shape), ['gh pr merge -R o/r 1']);
+    assert.deepEqual((await reading('gh pr --repo=o/r create --head x')).map(shape), ['gh pr create --repo=o/r --head x']);
+  });
+
+  // An extension is a program gh runs for `gh <name>`, which the gate cannot
+  // read; a name that is neither a command gh ships nor an alias is one, or
+  // nothing gh runs.
+  test('a name that is neither gh’s nor an alias, at the top, is unread', async () => {
+    const [command] = await reading('gh frobnicate --all');
+    assert.match(command.unread, /extension/);
+    assert.match((await reading('gh extension exec frobnicate'))[0].unread, /extension/);
+    assert.match((await reading('gh ext exec frobnicate'))[0].unread, /extension/);
+  });
+
+  test('a name under a group that is neither gh’s nor an alias stays what it is: gh runs no extension there', async () => {
+    const [command] = await reading('gh pr frobnicate');
+    assert.equal(shape(command), 'gh pr frobnicate');
+    assert.equal(command.unread, undefined);
+  });
+
+  test('what cannot be read is unread', async () => {
+    assert.match((await reading('gh loop1'))[0].unread, /aliases/);
+    assert.match((await reading('gh $(echo pr) create'))[0].unread, /fills in/);
+    assert.match((await reading('gh pr "$SUB" 12'))[0].unread, /fills in/);
+    assert.match((await reading('gh p', ghSays('', Object.assign(new Error('gone'), { code: 1 }))))[0].unread, /could not be read/);
+  });
+
+  test('the configuration gh reads: what is set in front of the command, and what the shell fills in there', async () => {
+    const gh = ghSays(ALIASES);
+    await reading('GH_CONFIG_DIR=/elsewhere/gh gh p', gh);
+    assert.equal(gh.calls[0].env.GH_CONFIG_DIR, '/elsewhere/gh');
+    assert.match((await reading('GH_CONFIG_DIR=$D gh p'))[0].unread, /GH_CONFIG_DIR/);
+    const exported = await reading('export GH_CONFIG_DIR=/x; gh p');
+    assert.match(exported.find((command) => command.program === 'gh').unread, /GH_CONFIG_DIR/);
+    // A command gh ships reads nothing, whatever is in front of it.
+    assert.equal((await reading('GH_CONFIG_DIR=$D gh pr view 1'))[0].unread, undefined);
+  });
+
+  test('a word the shell fills in, put in by an alias, stays filled', async () => {
+    const [command] = await reading('gh e "$N"');
+    assert.deepEqual(command.filled.args, [false, false, true, false, false]);
+  });
+});
+
 describe('the configuration a push is sent with', () => {
   let pushing;
 

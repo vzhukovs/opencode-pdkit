@@ -787,6 +787,52 @@ describe('a push without git push', () => {
   });
 });
 
+// The gate reads a gh alias when it runs, and the alias outlives the session:
+// the person's own `gh land 12`, where no gate stands, would merge. So an
+// alias that runs what the gate refuses or holds to a token is not written,
+// as git config may not write one (config-write).
+describe('writing a gh alias', () => {
+  test('one that runs a command the gate refuses or holds to a token is refused', () => {
+    for (const line of [
+      "gh alias set land 'pr merge --squash'",
+      "gh alias set p 'pr create --head x --title t'",
+      "gh alias set 'pr land' 'pr merge'",
+      "gh alias set land 'pr -R o/r merge'",
+      "gh alias set --shell ship 'git push --force origin main'",
+      "gh alias set -s ship 'git push origin main'",
+      "gh alias set ship '!git push origin main'",
+      "gh alias set --clobber co 'pr merge'",
+      "gh alias set c 'issue comment 1 --body x'",
+      "gh alias set x 'api -X DELETE repos/o/r/git/refs/heads/main'",
+      // Out of sight: read from standard input, or filled in by the shell.
+      'gh alias set x -',
+      'gh alias set x "$EXPANSION"',
+      // A first word gh does not ship is an alias or an extension, which the
+      // gate does not read when the alias is written.
+      'gh alias set m p',
+      "gh alias set m 'pr m 12'",
+      "gh alias set m 'extension exec x'",
+    ]) {
+      assert.equal(fired(line), 'gh-alias-write', line);
+    }
+  });
+
+  test('an everyday alias is written', () => {
+    for (const line of ["gh alias set pv 'pr view'", "gh alias set --clobber co 'pr checkout'", "gh alias set -s mine 'gh pr list --author @me | head'", "gh alias set 'issue mine' 'issue list --mention @me'"]) {
+      assert.equal(fired(line), null, line);
+    }
+  });
+
+  // gh alias import reads the aliases from a file, or from standard input,
+  // which the gate does not read.
+  test('gh alias import is refused, from a file or standard input', () => {
+    assert.equal(fired('gh alias import aliases.yml'), 'gh-alias-import');
+    assert.equal(fired('gh alias import - < aliases.yml'), 'gh-alias-import');
+    assert.equal(fired('gh alias list'), null);
+    assert.equal(fired('gh alias delete land'), null);
+  });
+});
+
 // gh writes a branch through the API, with no push the gate sees: a sync that
 // resets the fork's branch, a merge into upstream's, an update that rebases
 // the pull request's branch, a close that deletes it. No phase does any of
@@ -906,6 +952,16 @@ describe('gh commands that write a branch without a push', () => {
     ]) {
       assert.equal(fired(line), 'gh-api-write', line);
     }
+  });
+
+  // What resolve.js could not read of a gh command — an extension, an alias
+  // past the bound, a subcommand the shell fills in — is refused, with what
+  // it could not read under the reason.
+  test('a gh command the gate could not read', () => {
+    assert.equal(firedOn('gh frobnicate --all', { unread: 'an extension' }), 'gh-unread');
+    assert.equal(firedOn('gh pr view 1', { unread: 'x' }), 'gh-unread');
+    const [hit] = judge([{ ...parse('gh frobnicate')[0], unread: 'gh frobnicate is not a command gh ships' }]);
+    assert.equal(hit.rule.detail(hit.command), 'gh frobnicate is not a command gh ships');
   });
 
   // An option that takes a value takes the next word whatever it starts with,

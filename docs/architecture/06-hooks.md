@@ -60,6 +60,11 @@ push with the configuration it is sent with, both read where the command runs
 — the URL a push goes to among it, so a tree that fetches from somebody else's
 project is still podman-desktop's to a push its `pushurl` or `pushInsteadOf`
 sends there ([section 6](../specification/06-hooks.md#what-git-reads-besides-the-line)).
+And what gh reads: a gh alias, at the top or under a group, is judged as what
+it runs, the words that name a gh command are read past the options in front
+of them, and an extension, a program the gate cannot read, is refused inside
+podman-desktop
+([section 6](../specification/06-hooks.md#what-gh-reads-besides-the-line)).
 
 **How the hooks reach Open Code.** The rules know nothing of Open Code. They
 live in `lib/hooks/` and run as they did under Claude Code: an event that

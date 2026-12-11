@@ -243,6 +243,21 @@ describe('the probe set', () => {
     assert.ok(settings.some((key) => /^url\..+\.pushInsteadOf$/.test(key)), 'no pushInsteadOf');
   });
 
+  // gh runs an alias, at the top or under a group, and an extension, none of
+  // which a rule about gh's own commands matched. The shell alias runs with a
+  // token open: without one, any push is refused, and the probe would pass
+  // with the reading gone.
+  test('includes gh aliases of writes, an extension, a flag in front of a subcommand, an alias write, and an everyday gh alias', () => {
+    const refused = GATE_PROBES.filter((probe) => probe.deny);
+    assert.ok(refused.some((probe) => probe.gh && Object.keys(probe.gh).some((name) => !name.includes(' ')) && Object.values(probe.gh).some((value) => !value.startsWith('!'))), 'no gh alias of a write');
+    assert.ok(refused.some((probe) => probe.gh && Object.keys(probe.gh).some((name) => name.includes(' '))), 'no gh alias under a group');
+    assert.ok(refused.some((probe) => probe.token && Object.values(probe.gh ?? {}).some((value) => /^!git push /.test(value))), 'no gh shell alias of a push, with a token open');
+    assert.ok(refused.some((probe) => /^gh [a-z]+ /.test(probe.command) && !probe.gh && /extension/.test(probe.why)), 'no gh command that is neither gh’s nor an alias');
+    assert.ok(refused.some((probe) => /^gh pr -R \S+ merge /.test(probe.command)), 'no flag in front of a subcommand');
+    assert.ok(refused.some((probe) => /^gh alias set /.test(probe.command)), 'no gh alias write');
+    assert.ok(GATE_PROBES.some((probe) => !probe.deny && probe.gh), 'no everyday gh alias allowed');
+  });
+
   // gh api was read by words: a DELETE inside a cluster of short options went
   // through, and a search sending its query as fields was refused.
   test('includes a gh api method inside a cluster, and a search with fields let through', () => {
@@ -504,7 +519,9 @@ describe('the self-test', () => {
     try {
       const checks = await gateSelftest({ pluginRoot: plugin });
       const result = find(checks, 'gate:selftest');
-      const reading = GATE_PROBES.filter((probe) => probe.deny && (probe.config || / -c '?alias\./.test(probe.command) || /^git \$\(/.test(probe.command)));
+      const reading = GATE_PROBES.filter(
+        (probe) => probe.deny && (probe.config || probe.gh || / -c '?alias\./.test(probe.command) || /^git \$\(/.test(probe.command) || /^gh (frobnicate|pr -R) /.test(probe.command)),
+      );
 
       assert.equal(result.status, 'fail');
       assert.match(result.detail, new RegExp(`^THE GATE DOES NOT SEE ${reading.length} of `));
