@@ -799,9 +799,10 @@ describe('subagent-stop', () => {
   });
 
   // The ID task-completed.js names the run by, and counts its stops by: the
-  // child session's, which is one for every stop of it (F58).
+  // child session's, which is one for every stop of it (F58). A made-up ID in
+  // the shape Open Code gives one (see test/invariants.test.js).
   test('the run is the child session, as Open Code names it', () => {
-    assert.equal(subagentStop(idle('ses_e2183eb1affeClZK6uyktKPxSZ'), { session: record(), root: 'ses_root', held: false })[0].agent_id, 'ses_e2183eb1affeClZK6uyktKPxSZ');
+    assert.equal(subagentStop(idle('ses_0123456789abcdefghijklmnop'), { session: record(), root: 'ses_root', held: false })[0].agent_id, 'ses_0123456789abcdefghijklmnop');
   });
 
   test('not held before is false, as Claude Code sent it', () => {

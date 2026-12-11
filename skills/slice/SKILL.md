@@ -86,13 +86,13 @@ A change that is one concern across layers — an IPC signature through main,
 preload and renderer — is **one slice with a commit per layer**:
 
 ```json
-{ "slug": "image-by-engine-id", "title": "resolve images by engine and id",
+{ "slug": "volume-list-options", "title": "pass volume list options as one object",
   "files": ["packages/main/…", "packages/preload/…", "packages/renderer/…"],
   "baseSlice": null,
   "commits": [
-    { "subject": "refactor(main): resolve images by engine and id", "files": ["packages/main/…"] },
-    { "subject": "refactor(preload): pass engine and image ids", "files": ["packages/preload/…"] },
-    { "subject": "refactor(renderer): call checker and files by id", "files": ["packages/renderer/…"] }
+    { "subject": "refactor(main): take volume list options as one object", "files": ["packages/main/…"] },
+    { "subject": "refactor(preload): pass the options object through", "files": ["packages/preload/…"] },
+    { "subject": "refactor(renderer): build the options object at each call", "files": ["packages/renderer/…"] }
   ] }
 ```
 

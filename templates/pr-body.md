@@ -75,7 +75,8 @@
 
      No requirement table. R-IDs are how this plugin tracks its own work — they
      mean nothing to a reviewer, who has the issue and the diff — and a table
-     mapping them to files is the "changes per file" upstream asked us to drop.
+     mapping them to files lists the changes file by file, which upstream asked
+     us to drop.
      The trace lives in the issue record and in `prs/<k>.md`, where the people
      who need it can read it.
 

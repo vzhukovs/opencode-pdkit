@@ -54,9 +54,9 @@ numbers — the numbers are already in the JSON.
 Two rules about how you write it:
 
 - **Quote rather than paraphrase into agreement.** "Reviewers had concerns
-  about the CSS" is a sentence that survives contact with any evidence.
-  "`maintainer1`: do not embed custom css directive → use tailwind" tells the next
-  person what to do.
+  about the state handling" is a sentence that survives contact with any
+  evidence. "`maintainer1`: no second copy of the list in the component → read
+  it from the store" tells the next person what to do.
 - **Say what you could not establish.** An unstated revert reason, a discussion
   held somewhere you cannot see, a regression issue nobody filed. A redo that
   starts by pretending it knows why the last one failed is worse off than one

@@ -27,9 +27,9 @@ Two things to carry into the requirements, and they are easy to lose:
   against belongs in the R-set alongside the original ask, or the redo lands
   and is reverted for the same reason.
 - **A blocking objection to the approach means the plan is different, not
-  longer.** If a reviewer said "this seems really hacky, it should not be
-  merged", re-submitting the same approach with better tests is a slower way to
-  be reverted again.
+  longer.** If a reviewer held that the approach itself should not be merged,
+  re-submitting the same approach with better tests is a slower way to be
+  reverted again.
 
 Whether the objection still holds, and what this attempt does differently, are
 questions for section 6. `pd-archaeologist`'s answers are your recommendations

@@ -37,8 +37,11 @@ import { handle } from '../lib/hooks/task-completed.js';
 const agentDone = (detail) => ({ at: '2026-11-18T10:00:00Z', issue: 1, slice: null, event: 'agent-done', detail });
 
 describe('an agent-done of this harness', () => {
-  // Open Code's session IDs, as the bridge passes a subagent's run (F91).
-  const RUN = 'ses_e1ab4dbd8ffeAGRhkvVT6EWLR0';
+  // Open Code's session IDs, as the bridge passes a subagent's run (F91):
+  // made up, in their shape (see test/invariants.test.js).
+  const RUN = 'ses_0123456789abcdefghijklmnop';
+  // Claude Code's, `a` and 16 hex digits: made up the same way.
+  const OTHER = 'a0123456789abcdef';
 
   test('is one whose run is an Open Code session, whatever follows it', () => {
     for (const detail of [
@@ -54,8 +57,8 @@ describe('an agent-done of this harness', () => {
 
   test("is not one of Claude Code's, a run with no ID, or anything else", () => {
     for (const detail of [
-      'agent task ae54bced346c9abb3; pd:pd-plan-critic',
-      'agent task a778bdca6338c5c09',
+      `agent task ${OTHER}; pd:pd-plan-critic`,
+      `agent task ${OTHER}`,
       'agent task unnamed',
       'agent task unnamed; pd-implementer; while T1 was active',
       'agent task ses_',
@@ -94,7 +97,7 @@ describe('an agent-done of this harness', () => {
     try {
       for (const [agent_id, agent_type] of [
         [RUN, 'pd-scout'],
-        ['ae54bced346c9abb3', 'pd:pd-plan-critic'],
+        [OTHER, 'pd:pd-plan-critic'],
         [undefined, 'pd-scout'],
       ]) {
         await handle({ hook_event_name: 'SubagentStop', ...(agent_id ? { agent_id } : {}), agent_type, cwd, session_id: 'ses_parent' }, {});
@@ -107,7 +110,7 @@ describe('an agent-done of this harness', () => {
         entries.map((entry) => [entry.event, entry.detail, isOwnRun(entry)]),
         [
           ['agent-done', `agent task ${RUN}; pd-scout`, true],
-          ['agent-done', 'agent task ae54bced346c9abb3; pd:pd-plan-critic', false],
+          ['agent-done', `agent task ${OTHER}; pd:pd-plan-critic`, false],
           ['agent-done', 'agent task unnamed; pd-scout', false],
           ['task-receipt', `T1 accepted; agent task ${RUN}`, false],
         ],

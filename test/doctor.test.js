@@ -100,7 +100,7 @@ function clock() {
 
 // What a shell of an Open Code session carries, as the doctor reads it: the
 // session the shell tool names, and the plugin's labels (opencode/environment.js).
-const SESSION = { OPENCODE_SESSION_ID: 'ses_e1ab4dbd8ffeAGRhkvVT6EWLR0' };
+const SESSION = { OPENCODE_SESSION_ID: 'ses_0123456789abcdefghijklmnop' };
 const EVENTS = Object.keys(HOOK_HANDLERS);
 const labeled = (hooks = EVENTS, more = {}) => ({ ...SESSION, PDKIT_HOOKS: hooks.join(','), ...more });
 const POSIX = platform() !== 'win32';
@@ -572,9 +572,10 @@ describe('the agent-done liveness check', () => {
   let home;
 
   // Open Code's form (the bridge passes the subagent's session as the run,
-  // F91) and Claude Code's, as each writes them (task-completed.js).
-  const OPEN_CODE = 'agent task ses_e1ab4cdafffd9uGCEIYqzzA0zh; pd-implementer; while T1 was active';
-  const CLAUDE_CODE = 'agent task ac7658da6ee90e084; pd:pd-plan-critic';
+  // F91) and Claude Code's, as each writes them (task-completed.js), the IDs
+  // made up in each one's shape (see test/invariants.test.js).
+  const OPEN_CODE = 'agent task ses_123456789abcdefghijklmnopq; pd-implementer; while T1 was active';
+  const CLAUDE_CODE = 'agent task a0123456789abcdef; pd:pd-plan-critic';
 
   beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), 'pdkit-doctor-agents-'));
@@ -609,7 +610,7 @@ describe('the agent-done liveness check', () => {
 
   test("Open Code's, recent, are green, with the count and the latest", async () => {
     await appendJournal({ issue: 1, event: 'agent-done', detail: OPEN_CODE }, { home });
-    await appendJournal({ issue: 1, event: 'agent-done', detail: 'agent task ses_e1ab4d3c7ffeYCqjow47esP8tm; pd-scout' }, { home });
+    await appendJournal({ issue: 1, event: 'agent-done', detail: 'agent task ses_23456789abcdefghijklmnopqr; pd-scout' }, { home });
 
     const [entry] = await checkAgentRuns(home, Date.now());
 
@@ -649,7 +650,7 @@ describe('the agent-done liveness check', () => {
 
   // T4.11 writes a receipt with the run in it: not an agent-done.
   test('a receipt that names its run is not a run', async () => {
-    await appendJournal({ issue: 1, event: 'task-receipt', detail: 'T1 accepted; agent task ses_e1ab4cdafffd9uGCEIYqzzA0zh' }, { home });
+    await appendJournal({ issue: 1, event: 'task-receipt', detail: 'T1 accepted; agent task ses_123456789abcdefghijklmnopq' }, { home });
 
     assert.equal((await checkAgentRuns(home, Date.now()))[0].status, 'warn');
   });
@@ -703,7 +704,7 @@ describe('the agent-done check against Open Code’s sessions', () => {
       messages: [],
     });
 
-  const wrote = (at, detail = OWN('e1ab4cdafffd9uGCEIYqzzA0zh')) =>
+  const wrote = (at, detail = OWN('123456789abcdefghijklmnopq')) =>
     appendJournal({ issue: 1, event: 'agent-done', detail, at: new Date(at).toISOString().slice(0, 19) + 'Z' }, { home });
 
   const checked = async (more = {}) => (await checkAgentRuns(home, NOW, { db, repoRoot: repo, agents: AGENTS, ...more }))[0];
@@ -727,7 +728,7 @@ describe('the agent-done check against Open Code’s sessions', () => {
       ['child-1', 'pd-implementer', 3 * HOUR],
       ['child-2', 'pd-scout', 2 * HOUR],
     ]);
-    await wrote(NOW - HOUR, 'agent task ac7658da6ee90e084; pd:pd-plan-critic');
+    await wrote(NOW - HOUR, 'agent task a0123456789abcdef; pd:pd-plan-critic');
 
     const entry = await checked();
 

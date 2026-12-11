@@ -1077,6 +1077,110 @@ describe('the code and its tests name no real branch or tree', () => {
   });
 });
 
+// A harness names each session and each subagent's run by an ID, and the
+// journal, Open Code's session database and the hooks' payloads carry them:
+// Open Code's, `ses_` or `msg_` before twelve hex digits of time and fourteen
+// random characters of base 62, and Claude Code's for a run, `a` and sixteen
+// hex digits, which the journal shared with that version still holds. One
+// copied into a test or an example leads back to a session on one machine, and
+// AGENTS.md keeps what ships clear of anything copied from one session. Seven
+// had stayed in three test files, four of Open Code's and three of Claude
+// Code's, taken from the journal and the database to give a test a run of the
+// real shape.
+//
+// Most tests need no real shape and name a session `ses_child` or
+// `ses_person`, which this leaves alone. Where the shape is the point, the ID
+// is made up the way an issue's number is above: its characters count up
+// through 0-9, a-z and A-Z from wherever it starts —
+// `ses_0123456789abcdefghijklmnop`, `ses_123456789abcdefghijklmnopq` beside
+// it, and `a0123456789abcdef` for Claude Code. Random characters are taken for
+// a live ID.
+//
+// Read: every file that ships or tests, and the root *.md files, CHANGELOG.md
+// among them, since it holds none; the shape anywhere in a line, its prefix or
+// not, since a test may build the ID from its tail, `ses_${id}`. Twenty-six
+// characters with none past `f` are a slice of a digest, not an ID. Not
+// caught: an ID cut short, changed by hand or put together from pieces; a
+// Claude Code session's UUID, which no pattern tells from another UUID; and an
+// ID of another shape, should a later Open Code give one.
+describe('nothing that ships names a live session or run', () => {
+  /** The directories read: all that ships, and what tests and checks it. */
+  const DIRS = ['agents', 'bin', 'defaults', 'docs', 'knowledge', 'lib', 'opencode', 'scripts', 'skills', 'templates', 'test'];
+
+  /** What the characters of a made-up ID count up through, from wherever it starts. */
+  const COUNTING = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+  /**
+   * The shape of each harness's IDs, read with no prefix, and the part of an
+   * ID that counts up when it is made up. Open Code's random part has a
+   * character past `f` somewhere in it, or it is hex, as a digest is.
+   */
+  const SHAPES = [
+    { pattern: /(?<![0-9A-Za-z])[0-9a-f]{12}(?=[0-9A-Za-z]{0,13}[g-zA-Z])[0-9A-Za-z]{14}(?![0-9A-Za-z])/g, counted: (id) => id },
+    { pattern: /(?<![0-9A-Za-z])a[0-9a-f]{16}(?![0-9A-Za-z])/g, counted: (id) => id.slice(1) },
+  ];
+
+  /**
+   * Each ID of a harness's shape in a line that is not made up.
+   *
+   * @param {string} line
+   * @returns {string[]}
+   */
+  function liveIds(line) {
+    return SHAPES.flatMap(({ pattern, counted }) => [...line.matchAll(pattern)].map(([id]) => id).filter((id) => !COUNTING.includes(counted(id))));
+  }
+
+  test('what ships, and what tests it, names a session or a run only by a made-up ID', async () => {
+    const files = (await readdir(ROOT, { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith('.md')).map((entry) => entry.name);
+    for (const dir of DIRS) {
+      for (const entry of await readdir(join(ROOT, dir), { recursive: true, withFileTypes: true })) {
+        if (entry.isFile() && !entry.name.startsWith('.')) files.push(join(entry.parentPath, entry.name).slice(ROOT.length).split(sep).join('/'));
+      }
+    }
+    files.sort();
+    // Nothing read would pass as nothing found.
+    assert.ok(files.includes('README.md') && files.includes('CHANGELOG.md'), `the root *.md files were not read: ${files.filter((file) => !file.includes('/')).join(', ')}`);
+    for (const dir of DIRS) assert.ok(files.some((file) => file.startsWith(`${dir}/`)), `nothing read under ${dir}/`);
+
+    const problems = [];
+    for (const file of files) {
+      (await readFile(join(ROOT, file), 'utf8')).split('\n').forEach((line, index) => {
+        for (const id of liveIds(line)) problems.push(`${file}:${index + 1}: ${id}`);
+      });
+    }
+
+    assert.deepEqual(
+      problems,
+      [],
+      'these have the shape of a live session or run; a test names one `ses_child`, or, where the shape is the point, ' +
+        `takes characters counting up, ses_0123456789abcdefghijklmnop or a0123456789abcdef:\n  ${problems.join('\n  ')}`,
+    );
+  });
+
+  // Each form an ID takes, so a check that stops reading one fails here. The
+  // IDs it must report are put together as the test runs rather than written
+  // out: this file is one of those the check reads.
+  test('an ID is read in each form it takes, and only one counting up passes', () => {
+    const open = `${'f'.repeat(12)}${'Z'.repeat(14)}`;
+    const claude = `a${'f'.repeat(16)}`;
+    for (const line of [`'ses_${open}'`, `agent task ses_${open}; pd-scout`, `messageID: 'msg_${open}'`, `OWN('${open}')`, `agent task ${claude}; pd:pd-plan-critic`, `[${claude}, 'pd:pd-plan-critic']`]) {
+      assert.equal(liveIds(line).length, 1, line);
+    }
+    for (const line of [
+      "'ses_0123456789abcdefghijklmnop'",
+      'agent task ses_456789abcdefghijklmnopqrst; pd-scout',
+      "OWN('123456789abcdefghijklmnopq')",
+      'agent task a0123456789abcdef; pd:pd-plan-critic',
+      "'ses_child_held', 'ses_t6b', 'ses_named-bare'",
+      '0123456789abcdef'.repeat(3),
+      'f'.repeat(26),
+      '00000000-0000-4000-8000-000000000001',
+    ]) {
+      assert.deepEqual(liveIds(line), [], line);
+    }
+  });
+});
+
 // The unknown-flag check is only as good as its table, and a table kept by hand
 // beside the code it describes is a table that falls behind. Both halves of the
 // drift are checked here rather than in a behavior test, because neither is

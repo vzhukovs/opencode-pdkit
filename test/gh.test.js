@@ -354,20 +354,20 @@ describe('reading a pull request', () => {
   // The verdict says whose the red is; only the log says what broke, and that
   // is the half scenario 9 leaves to a reader.
   describe('the log behind a failed job', () => {
-    const JOB = 'https://github.com/podman-desktop/podman-desktop/actions/runs/26822485130/job/79279993554';
+    const JOB = 'https://github.com/podman-desktop/podman-desktop/actions/runs/1234567890/job/9876543210';
 
     test('the job id comes out of the URL and the repository is named', async () => {
       const log = await failedJobLog(JOB, { config: CONFIG, exec: fakeGh('Windows\tRun tests\terror TS2345\n') });
 
       assert.equal(log.available, true);
-      assert.equal(log.jobId, '79279993554');
+      assert.equal(log.jobId, '9876543210');
       assert.deepEqual(calls[0].args, [
         'run',
         'view',
         '--repo',
         'podman-desktop/podman-desktop',
         '--job',
-        '79279993554',
+        '9876543210',
         '--log-failed',
       ]);
     });
@@ -446,7 +446,7 @@ describe('reading a pull request', () => {
       });
 
       assert.equal(log.available, false);
-      assert.equal(log.jobId, '79279993554');
+      assert.equal(log.jobId, '9876543210');
       assert.match(log.reason, /gh run failed/);
     });
 

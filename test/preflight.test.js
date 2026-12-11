@@ -968,11 +968,11 @@ describe('the artefact checks', () => {
     assert.equal(result.status, 'fail');
   });
 
-  // podman-desktop#19317: "unnecessary long and verbose ... this makes it
-  // harder to review because of the content to read". Measured across the
-  // author's upstream pull requests, the hand-written ones ran 378-2551
-  // characters and the generated ones up to 14015 — and the complaint arrived
-  // on one of the smaller generated ones.
+  // On podman-desktop#19317 a reviewer asked for a shorter body, its length
+  // being in the way of the review. Measured across the author's upstream
+  // pull requests, the hand-written ones ran 378-2551 characters and the
+  // generated ones up to 14015 — and the complaint arrived on one of the
+  // smaller generated ones.
   describe('pr-body-size', () => {
     /** A body of a given shape, with every section the check knows. */
     const sized = ({ what = 'It was broken. Now it is not.', notes = '- Checked on macOS.', steps = '1. Build → it builds\n2. Run → it runs\n3. Restart → still fine' } = {}) =>

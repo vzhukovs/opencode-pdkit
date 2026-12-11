@@ -136,7 +136,7 @@ const LIVE = {
       additions: 130,
       deletions: 12,
       reviews: [
-        { author: { login: 'maintainer1' }, state: 'CHANGES_REQUESTED', body: 'typecheck is failing, css is used rather than class attributes', submittedAt: '2026-05-10T00:00:00Z' },
+        { author: { login: 'maintainer1' }, state: 'CHANGES_REQUESTED', body: 'the build is red, and the new layout rules belong in the shared stylesheet', submittedAt: '2026-05-10T00:00:00Z' },
         { author: { login: 'someone' }, state: 'APPROVED', body: 'looks fine', submittedAt: '2026-05-18T00:00:00Z' },
       ],
       comments: [{ author: { login: 'coderabbitai' }, body: 'Walkthrough of the changes', createdAt: '2026-05-02T00:00:00Z' }],
@@ -146,7 +146,7 @@ const LIVE = {
           isResolved: false,
           path: 'packages/renderer/src/AppNavigation.svelte',
           line: 10,
-          comments: { nodes: [{ author: { login: 'reviewer3' }, body: 'issue(blocking): this seems really hacky to me', createdAt: '2026-05-11T00:00:00Z' }] },
+          comments: { nodes: [{ author: { login: 'reviewer3' }, body: 'issue(blocking): this patches the symptom and leaves the cause in place', createdAt: '2026-05-11T00:00:00Z' }] },
         },
       ],
     },
@@ -215,14 +215,14 @@ describe('what the reviewers said', () => {
       report.discussion.changesRequested.map((review) => review.author),
       ['maintainer1'],
     );
-    assert.match(report.discussion.changesRequested[0].summary, /use.*class attributes|typecheck is failing/);
+    assert.match(report.discussion.changesRequested[0].summary, /shared stylesheet|the build is red/);
   });
 
   test('a blocking thread survives to the report, and bots are marked rather than dropped', async () => {
     const report = await dig({ exec: fakeGh(LIVE) });
 
     const blocking = report.discussion.threads.find((thread) => thread.author === 'reviewer3');
-    assert.match(blocking.summary, /really hacky/);
+    assert.match(blocking.summary, /patches the symptom/);
     assert.equal(blocking.isBot, false);
 
     const bot = report.discussion.comments.find((comment) => comment.author === 'coderabbitai');
