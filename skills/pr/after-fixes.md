@@ -10,7 +10,6 @@ once they are brought into it. Then `--force` rebuilds the slice's commit, or
 one per group, with the fixes in it.
 
 A rebuild from the cut on record alone would drop the fixes, and it is
-refused. A rebuild that does not apply on the base as it is today leaves the
-branch as it was and names the files. Rebase the branch onto the base first,
-each conflict resolved as `/pd:resume` resolves one, then cut and rebuild
-again.
+refused. A rebuild is made where the branch stands, on the commit it forked
+from: it reshapes the branch and rebases nothing. Moving the slice onto a
+newer base is `/pd:resume`'s job, not this phase's.

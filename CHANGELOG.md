@@ -569,6 +569,22 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A rebuild of a slice's branch rebased it onto upstream as well.**
+  `pdkit slice materialize --force` applied the slice on the base as it was
+  that day, so rebuilding a branch cut weeks before moved it onto today's
+  `upstream/main` too. On every issue with a pull request open, that no
+  longer applied: the branch was put back, and nothing could reshape a
+  branch — squash it — without rebasing it. A rebuild is now made where the
+  branch stands: on the commit it forks from, or, for a stacked slice, on the
+  branch below as that is now, which restacks it as `pdkit slice cascade`
+  does. Neither moves onto upstream; that is `/pd:resume`'s, slice by slice.
+  A slice's first branch is still made on the base as it is then. A change
+  set cut on another base than the branch stands on — the working branch,
+  where the work began, under a branch materialized or rebased later — need
+  not apply there: the branch is put back, and the refusal names both forks,
+  the graph cut again from the branch as the way on, and the move as
+  `/pd:resume`'s. The commit a branch was built on is kept in its
+  `materialized` record as `base`, and a rebuild says where it was made.
 - **A setting that runs a command could be written with `git config`, and a
   push ran what its configuration gave it unread.** The same settings that
   run a command on the line (next) outlive the session in a configuration
@@ -901,9 +917,9 @@ and their links go into the repository they were released from.
     `materialized`, so a squash made in place is told from the cut. A branch
     cut before this version has its cut read from its own history: the first
     commit over its base, or the last of its groups.
-  - A rebuild that stops partway — a slice that no longer applies to the base
-    as the base is now, a commit the repository's hook refuses — puts the
-    branch back where it was. It used to leave the branch on its base.
+  - A rebuild that stops partway — a slice that does not apply where the
+    branch stands, a commit the repository's hook refuses — puts the branch
+    back where it was. It used to leave the branch on its base.
   - A stored graph is a proposal: `slice set` takes the deviation the person
     approved from it, and a joined slice set again as it stands keeps its pull
     request, where it used to lose it, and with it the record that

@@ -343,8 +343,9 @@ pdkit self-review record --issue <n> --whole --report <review.md>
 ```bash
 pdkit slice materialize --issue <n> --slice <i> --subject "fix(main): …"
                                            # a slice with commits: no --subject, one commit each
-                                           # --force rebuilds the branch from the cut on record;
-                                           # refused while the branch holds work the cut does not
+                                           # --force rebuilds the branch from the cut on record, where it
+                                           # stands, rebasing nothing; refused while the branch holds work
+                                           # the cut does not
 pdkit slice join --issue <n> --slices 1,2,3   # review wants one PR: a commit per old slice
 pdkit pr supersede <old> --by <new> --body <f> [--confirm]
                                            # close a replaced PR upstream, with the comment

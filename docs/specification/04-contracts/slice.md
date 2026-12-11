@@ -160,11 +160,33 @@ hold it: the graph set again from the slice's branch, which holds the whole
 change set when there is one slice, or with several the work brought into the
 working branch first. `--force` then rebuilds with the work in it, one commit
 or one per group, as a squash would. There is no flag past the refusal. A rebuild that stops
-partway, on a slice that no longer applies to the base or a commit the hook
-refuses, puts the branch back where it was. A stored graph is a proposal too:
+partway, on a slice that does not apply where the branch stands or a commit
+the hook refuses, puts the branch back where it was. A stored graph is a proposal too:
 `pdkit slice show --json` given back to `slice set` is the cut as it stands,
 with the deviation the person approved and, for a joined slice, its own pull
 request.
+
+**A rebuild reshapes a branch where it stands.** A slice's first branch is
+built on the base as it is then. A rebuild — `--force`, after a re-cut or
+over a change set that moved on — is built on the commit the branch already
+stands on: where it forks from the base it declares, or, stacked, the branch
+below as that is now. Built on the base as it was that day, the rebuild of a
+branch cut weeks before rebased it onto upstream as well. On every issue with
+a pull request open that no longer applied, and the branch was put back:
+there was no way to squash a branch without rebasing it. A stacked slice
+rebuilt on the branch below is restacked, as `slice cascade` restacks it, and
+neither moves the stack onto upstream. Moving a slice onto a newer upstream
+is `/pd:resume`'s job, done slice by slice and on purpose. A change set cut
+on another base than the branch stands on need not apply where it stands.
+The working branch forks where the work began, and a slice's branch where it
+was materialized or `/pd:resume` moved it, often hundreds of upstream
+commits later; a file upstream changed in between is a hunk that applies on
+one and not on the other. Then the branch is put back, and the refusal names
+both forks and the way on: the graph cut again from the branch, which puts
+the change set where the branch stands. On one of the issues with a pull
+request open, that was the only thing between its branch and a rebuild. The
+commit a branch was built on is recorded in `materialized` as `base`, which
+answers where git finds no fork at all.
 
 **Freshness is checked by digest.** `slices.json` stores, per slice, the `sha256`
 of that exact diff and the base SHA. `slice-standalone` in preflight recomputes

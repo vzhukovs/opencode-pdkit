@@ -292,7 +292,8 @@ code and report, and what they find goes back to the phase that writes it.
   - the branch, `pdkit branch create`, or under a graph
     `pdkit slice materialize`; after a round of fixes, which landed on the
     slice's branch, the graph cut again from that branch and the branch
-    rebuilt from it, as the refusal of `materialize` names;
+    rebuilt from it where it stands, as the refusal of `materialize` names —
+    a reshape, not a rebase, which is `/pd:resume`'s;
   - the squash, `git reset --soft <base> && git commit` — none for a slice cut
     into commits;
   - preflight, its first pass. On the slice that ships the codified spec,

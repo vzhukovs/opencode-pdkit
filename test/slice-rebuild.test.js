@@ -356,49 +356,238 @@ describe('a branch that holds nothing the change set lacks', () => {
   });
 });
 
-// The other way --force lost a branch: `checkout -B` moved it to the base
-// before the slice was applied, so a slice that no longer applied there, or a
-// commit the repository's hook refused, left the branch on its base, with its
-// commits in the reflog alone and the next push emptying the pull request.
-describe('a rebuild that stops partway', () => {
+// A rebuild applied the change set on the base as it was that day, so the
+// rebuild of a branch cut weeks before rebased it onto upstream as well — and
+// on every issue with a pull request open, that no longer applied. There was
+// no way to reshape a branch, to squash it, without rebasing it. A rebuild is
+// now made where the branch stands, and moving it onto a newer upstream stays
+// /pd:resume's, slice by slice, on purpose.
+describe('a rebuild of a branch whose base moved on upstream since the cut', () => {
   const ISSUE = 4663;
   const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
-  let main;
+  let cutOn;
+  let upstream;
 
   before(async () => {
     await approvedIssue(ISSUE, { slices: [{ slug: 'theme-everywhere', title: 'a theme for exec', files: [EXEC, THEME] }] });
     const made = await materialize(ISSUE);
     assert.equal(made.ok, true, made.error);
-    main = await git(['rev-parse', 'main'], repo);
-  });
+    cutOn = await git(['rev-parse', 'main'], repo);
 
-  after(async () => {
-    await git(['branch', '-f', 'main', main], repo);
-  });
-
-  test('puts the branch back where it was', async () => {
-    // The change set moved on, so the branch holds nothing it lacks; and the
-    // base moved under the line the slice changes, so the slice cannot apply.
+    // The change set moved on, so the branch holds nothing it lacks...
     await git(['checkout', working(ISSUE)], repo);
     await writeFiles(repo, { [EXEC]: FIXED });
     await commitAll(repo, 'fix(main): trim the theme');
     const reset = await slice.set({ issue: ISSUE, config: config(), home, facts: await factsOf(ISSUE, working(ISSUE)), proposal: await storedCut(ISSUE) });
     assert.equal(reset.ok, true, JSON.stringify(reset.problems));
 
+    // ...and upstream changed the line the slice changes, so the slice no
+    // longer applies to the base as it is today.
     await git(['checkout', 'main'], repo);
     await writeFiles(repo, { [EXEC]: '// SPDX-License-Identifier: Apache-2.0\nexport function exec(_theme: unknown) { return null; }\n' });
-    await commitAll(repo, 'refactor(main): somebody else changed exec upstream');
+    upstream = await commitAll(repo, 'refactor(main): somebody else changed exec upstream');
+    await git(['checkout', BRANCH], repo);
+  });
+
+  after(async () => {
+    await git(['branch', '-f', 'main', cutOn], repo);
+  });
+
+  test('--force rebuilds it where it stands, and does not rebase it', async () => {
+    const result = await materialize(ISSUE, { force: true });
+
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.rebuilt, true);
+    assert.equal(result.onto, cutOn);
+    // On the commit it forked from: upstream's commit since is not under it.
+    assert.equal(await git(['merge-base', 'main', BRANCH], repo), cutOn);
+    assert.equal(await git(['rev-list', '--count', `${cutOn}..${BRANCH}`], repo), '1');
+    await assert.rejects(git(['merge-base', '--is-ancestor', upstream, BRANCH], repo));
+    assert.equal(await git(['show', `${BRANCH}:${EXEC}`], repo), FIXED.trimEnd());
+
+    // Recorded beside what the rebuild put there.
+    const stored = (await slice.read(ISSUE, { home })).slices[0];
+    assert.equal(stored.materialized.base, cutOn);
+    assert.equal(stored.materialized.commit, await git(['rev-parse', `refs/heads/${BRANCH}`], repo));
+  });
+
+  // The other way --force lost a branch: `checkout -B` moved it to the base
+  // before the slice was applied, so a slice that no longer applied there, or
+  // a commit the repository's hook refused, left the branch on its base, with
+  // its commits in the reflog alone and the next push emptying the pull
+  // request. Where the branch stands, the slice no longer applies when the
+  // change set was cut on another base: here, upstream as it is now.
+  test('a change set cut on a newer base than the branch stands on: put back, and the move is named as /pd:resume\'s', async () => {
+    const newer = `DESKTOP-${ISSUE}/on-the-newer-base`;
+    await git(['checkout', '-B', newer, 'main'], repo);
+    await writeFiles(repo, { [EXEC]: '// SPDX-License-Identifier: Apache-2.0\nexport function exec(theme: unknown) { return String(theme); }\n', [THEME]: CUT[THEME] });
+    await commitAll(repo, 'feat: the change set, on the newer base');
+    const recut = await slice.set({ issue: ISSUE, config: config(), home, facts: await factsOf(ISSUE, newer), proposal: await storedCut(ISSUE) });
+    assert.equal(recut.ok, true, JSON.stringify(recut.problems));
     await git(['checkout', BRANCH], repo);
     const before = await git(['rev-parse', `refs/heads/${BRANCH}`], repo);
 
     const result = await materialize(ISSUE, { force: true });
 
     assert.equal(result.ok, false);
-    assert.match(result.error, /does not apply to main/);
+    assert.match(result.error, new RegExp(`does not apply to ${cutOn.slice(0, 12)}, where ${BRANCH} stands on main`));
+    assert.match(result.error, new RegExp(`forks from main at ${upstream.slice(0, 12)}, and ${BRANCH} stands on ${cutOn.slice(0, 12)}`));
+    assert.match(result.error, /\/pd:resume's job/);
     assert.match(result.error, new RegExp(`${BRANCH} is back on ${before.slice(0, 12)}, as it was`));
     assert.equal(await git(['rev-parse', `refs/heads/${BRANCH}`], repo), before);
     assert.equal(await git(['status', '--porcelain'], repo), '');
-    assert.equal(await git(['show', `${BRANCH}:${EXEC}`], repo), CUT[EXEC].trimEnd());
+    assert.equal(await git(['show', `${BRANCH}:${EXEC}`], repo), FIXED.trimEnd());
+  });
+});
+
+// The other way round, and the shape of an issue with a pull request open: the
+// change set stayed where the work began, while the slice's branch was moved
+// onto a newer base, its conflicts resolved there, and it was cut before the
+// record of what the cut put on it. It holds nothing the change set lacks, and
+// a diff from where the work began does not apply where the branch stands. The
+// graph cut again from the branch puts the change set there.
+describe('a branch moved onto a newer base, its change set where the work began', () => {
+  const ISSUE = 4667;
+  const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
+  const MERGED = '// SPDX-License-Identifier: Apache-2.0\nexport const theme = "dark";\nexport const contrast = 1;\n';
+  let seed;
+  let newer;
+
+  before(async () => {
+    await approvedIssue(ISSUE, { slices: [{ slug: 'theme-everywhere', title: 'a theme for exec', files: [EXEC, THEME] }] });
+    seed = await git(['rev-parse', 'main'], repo);
+    const made = await materialize(ISSUE);
+    assert.equal(made.ok, true, made.error);
+
+    // Upstream added a line to a file of the slice, and the branch was moved
+    // onto it with the conflict resolved, as /pd:resume moves one.
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { [THEME]: '// SPDX-License-Identifier: Apache-2.0\nexport const theme = "light";\nexport const contrast = 1;\n' });
+    newer = await commitAll(repo, 'feat(ui): a contrast setting upstream');
+    await git(['checkout', '-B', BRANCH, newer], repo);
+    await writeFiles(repo, { [EXEC]: CUT[EXEC], [THEME]: MERGED });
+    await commitAll(repo, 'feat(main): exec takes a theme');
+
+    const path = join(issueDir(home, ISSUE), 'slices.json');
+    const graph = JSON.parse(await readFile(path, 'utf8'));
+    for (const entry of graph.slices) delete entry.materialized;
+    await writeFiles(home, { [join('issues', String(ISSUE), 'slices.json')]: `${JSON.stringify(graph, null, 2)}\n` });
+  });
+
+  after(async () => {
+    await git(['branch', '-f', 'main', seed], repo);
+  });
+
+  test('the rebuild stops where the branch stands, naming both forks, and puts it back', async () => {
+    const before = await git(['rev-parse', `refs/heads/${BRANCH}`], repo);
+
+    const result = await materialize(ISSUE, { force: true });
+
+    assert.equal(result.ok, false);
+    assert.match(result.error, new RegExp(`forks from main at ${seed.slice(0, 12)}, and ${BRANCH} stands on ${newer.slice(0, 12)}`));
+    assert.match(result.error, /cut the graph again from the branch/);
+    assert.equal(await git(['rev-parse', `refs/heads/${BRANCH}`], repo), before);
+  });
+
+  test('cut again from the branch, it is rebuilt where it stands, the same content', async () => {
+    const recut = await slice.set({ issue: ISSUE, config: config(), home, facts: await factsOf(ISSUE, BRANCH), proposal: await storedCut(ISSUE) });
+    assert.equal(recut.ok, true, JSON.stringify(recut.problems));
+
+    const result = await materialize(ISSUE, { force: true });
+
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.onto, newer);
+    assert.equal(await git(['show', `${BRANCH}:${THEME}`], repo), MERGED.trimEnd());
+    assert.equal(await git(['rev-list', '--count', `${newer}..${BRANCH}`], repo), '1');
+  });
+});
+
+describe('the first cut of a slice', () => {
+  const ISSUE = 4666;
+  const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
+  let seed;
+
+  after(async () => {
+    await git(['branch', '-f', 'main', seed], repo);
+  });
+
+  test('is built on the base as it is now', async () => {
+    await approvedIssue(ISSUE, { slices: [{ slug: 'theme-everywhere', title: 'a theme for exec', files: [EXEC, THEME] }] });
+    seed = await git(['rev-parse', 'main'], repo);
+    // Upstream moved on after the working branch forked, beside the slice.
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { 'UPSTREAM.md': 'upstream moved on\n' });
+    const moved = await commitAll(repo, 'docs: upstream moved on');
+    await git(['checkout', working(ISSUE)], repo);
+
+    const made = await materialize(ISSUE);
+
+    assert.equal(made.ok, true, made.error);
+    assert.equal(made.rebuilt, false);
+    assert.equal(made.onto, moved);
+    assert.equal(await git(['merge-base', 'main', BRANCH], repo), moved);
+    assert.equal((await slice.read(ISSUE, { home })).slices[0].materialized.base, moved);
+  });
+});
+
+// Stacked, a slice is built on the branch below as that branch is now: a
+// rebuild restacks it, as `slice cascade` does, and neither moves the stack
+// onto upstream.
+describe('a stacked rebuild', () => {
+  const ISSUE = 4665;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  const UPPER = `DESKTOP-${ISSUE}/2-ui-theme`;
+  let cutOn;
+  let upstream;
+
+  before(async () => {
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'ui-theme', title: 'dark theme', files: [THEME], baseSlice: 1 },
+      ],
+    });
+    for (const [index, subject] of [
+      [1, 'feat(main): exec takes a theme'],
+      [2, 'feat(ui): dark theme'],
+    ]) {
+      const made = await materialize(ISSUE, { index, subject });
+      assert.equal(made.ok, true, made.error);
+    }
+    cutOn = await git(['rev-parse', 'main'], repo);
+
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { 'UPSTREAM.md': 'upstream moved on\n' });
+    upstream = await commitAll(repo, 'docs: upstream moved on');
+
+    // Both slices moved on in the change set, so neither branch holds work.
+    await git(['checkout', working(ISSUE)], repo);
+    await writeFiles(repo, { [EXEC]: FIXED, [THEME]: '// SPDX-License-Identifier: Apache-2.0\nexport const theme = "darker";\n' });
+    await commitAll(repo, 'fix: trim the theme, and a darker one');
+    const reset = await slice.set({ issue: ISSUE, config: config(), home, facts: await factsOf(ISSUE, working(ISSUE)), proposal: await storedCut(ISSUE) });
+    assert.equal(reset.ok, true, JSON.stringify(reset.problems));
+  });
+
+  after(async () => {
+    await git(['branch', '-f', 'main', cutOn], repo);
+  });
+
+  test('the lower on its fork, the upper on the lower as it is now, neither on upstream', async () => {
+    const lower = await materialize(ISSUE, { index: 1, subject: 'feat(main): exec takes a theme', force: true });
+    assert.equal(lower.ok, true, lower.error);
+    assert.equal(await git(['merge-base', 'main', LOWER], repo), cutOn);
+
+    const upper = await materialize(ISSUE, { index: 2, subject: 'feat(ui): dark theme', force: true });
+
+    assert.equal(upper.ok, true, upper.error);
+    const below = await git(['rev-parse', LOWER], repo);
+    assert.equal(upper.onto, below);
+    assert.equal(await git(['merge-base', LOWER, UPPER], repo), below);
+    assert.equal(await git(['merge-base', 'main', UPPER], repo), cutOn);
+    await assert.rejects(git(['merge-base', '--is-ancestor', upstream, UPPER], repo));
+    assert.equal(await git(['show', `${UPPER}:${EXEC}`], repo), FIXED.trimEnd());
+    assert.match(await git(['show', `${UPPER}:${THEME}`], repo), /darker/);
   });
 });
 

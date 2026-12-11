@@ -40,10 +40,10 @@
      and `slice set` refuses it. Run the last line alone first: its refusal
      names the working branch the fixes go into, and the cut from there.
 
-     A rebuild starts from the base as it is today. Where the base moved
-     under the slice it does not apply, and the branch stays as it was:
-     rebase the branch onto the base first, each conflict resolved as
-     `/pd:resume` resolves one, then cut and rebuild again.
+     The rebuild is made where the branch stands, on the commit it forked
+     from, as the reset above is: it folds the fixes in and rebases nothing.
+     Moving the slice onto a newer base is `/pd:resume`'s, slice by slice,
+     and not this step's.
 
    Either way the push replaces the pull request's commits. Step 8 reads the
    result again, and step 9 pushes it through `pdkit publish --pr`, with the
