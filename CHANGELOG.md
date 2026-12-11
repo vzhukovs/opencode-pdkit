@@ -569,6 +569,28 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A branch could be written with no `git push` in the line.** `git
+  send-pack` takes refspecs and `--force` as a push does, `git http-push` and
+  `git subtree push` push too, and `/usr/libexec/git-core/git-push`, git's own
+  program for `git push`, matched no rule; gh writes a branch through the API:
+  `gh repo sync --force` resets one, `gh pr update-branch` rebases or merges
+  into a pull request's branch, and none of them asked for a token, nor did
+  `gh pr revert`; the reply token for a pull request answered for `gh pr
+  merge` into upstream's base and for `gh pr close --delete-branch`. Each is
+  refused now, inside podman-desktop, whatever token is open, and so are `gh
+  repo sync` naming a repository or `--source`, `gh repo delete`, and `gh
+  release create|edit|delete`, which write tags. A bare `gh repo sync`, which
+  only fast-forwards the local clone from its parent, runs. A program named
+  `git-<name>` is read as `git <name>`, and one ending in `.exe` as the
+  program it names.
+  - gh's own other names for a write are read as the write: `gh pr new` is
+    `gh pr create`, `gh issue new` is `gh issue create`, and `gh issue
+    develop`, which makes a branch on GitHub, is refused with the tracker's
+    writes. `gh api -XDELETE`, `-X=DELETE`, `--field=…`, `-fk=v`, `--input=…`,
+    and a graphql document read from a file, `-F query=@doc.graphql`, were
+    read as no write at all, and are now the writes they are.
+  - `pdkit doctor --gate-selftest` drives `git send-pack` with a token open
+    and `gh repo sync --force` through the hook.
 - **One token pushed several branches.** The gate checked the first gated
   command of a line and the first refspec of a push: on the token for one
   branch, `git push origin <b> && git push origin main` and `git push origin
@@ -635,7 +657,7 @@ and their links go into the repository they were released from.
     (`git push origin <b> 2>&1`), a comment for one — a `<<` in a comment no
     longer swallows the lines after it — and a backslash at the end of a line
     for a continuation.
-  - The cost: 1 to 4 µs in the handler, nothing measurable end to end.
+  - The cost: 1 to 6 µs in the handler, nothing measurable end to end.
   - `pdkit doctor --gate-selftest` drives a push inside `bash -c` and inside
     `eval`, a subcommand the shell fills in and a push of `"$(git branch
     --show-current)"` through the hook with a token open, and lets `bash -c

@@ -62,8 +62,11 @@ The rules the handlers apply:
 | `pre-bash` | `git push`, `gh pr create` | deny without a valid **`push`** token for every branch the line sends — each push of the line, each ref a push sends — otherwise allow and spend each: a push its token's push, `gh pr create` its pull request ([below](#every-write-of-a-line-every-ref-of-a-push)). Allowed without a token where the command is proven to act outside podman-desktop (below) |
 | `pre-bash` | `git push --all`, `--branches`, a `:` or `*` refspec, `remote.<name>.push` set to a pattern, `push.default=matching` with no refspec | deny: it sends every branch, or every one a pattern matches, and a token covers one |
 | `pre-bash` | `git push --tags`, `--follow-tags`, a refspec under `refs/tags/`, or `push.followTags` set where the push runs and no `--no-follow-tags` on the line | deny always: a push token is consent to publish one branch, and pdkit never pushes a tag |
-| `pre-bash` | `gh pr edit/review/merge/comment`, `gh api` with a mutation | deny without a valid **`reply`** token for that PR — for each PR the line writes to. Such writes belong to no branch, and the token is not spent: the unit of consent is the batch |
-| `pre-bash` | `gh issue comment`, `gh issue create/edit/close` | **deny always.** No state authorizes a write to the tracker, and the one route that produces issue text says a human posts it. A gate that cannot open is worse than a refusal that says what to do |
+| `pre-bash` | `gh pr edit/review/comment/close`, `gh api` with a mutation — a method or a body in any spelling gh takes (`-XDELETE`, `--field=…`, `-fk=v`, `--input=…`), a graphql document that is a mutation or is read from a file | deny without a valid **`reply`** token for that PR — for each PR the line writes to. Such writes belong to no branch, and the token is not spent: the unit of consent is the batch |
+| `pre-bash` | `gh pr merge`, `gh pr update-branch`, `gh pr revert`, `gh pr close --delete-branch`; `gh repo sync` with `--force`, a repository named or `--source`; `gh repo delete` | **deny always**: each writes or deletes a branch on GitHub — upstream's base, the pull request's own, the fork's — with no push, and no token answers for it. A bare `gh repo sync`, which fast-forwards the local clone, runs |
+| `pre-bash` | `gh release create/new/edit/delete` | **deny always**: a release creates, moves or deletes a tag, and pdkit pushes no tag |
+| `pre-bash` | `git send-pack`, `git http-push`, `git subtree push` | **deny always**: each updates a remote's refs without `git push`, past every rule a push is held to. A program named `git-<name>`, by path or not, is read as `git <name>`, and one ending in `.exe` as the program it names |
+| `pre-bash` | `gh issue comment`, `gh issue create/new/edit/close`, `gh issue develop` | **deny always.** No state authorizes a write to the tracker, and the one route that produces issue text says a human posts it; `develop` makes a branch on GitHub besides. A gate that cannot open is worse than a refusal that says what to do |
 | `pre-bash` | `git push --force`, `-f` | deny always: it replaces the branch whatever it holds, and overrides a lease written before it or after |
 | `pre-bash` | `git push` with a lease that names no commit: `--force-with-lease` bare, `--force-with-lease=<ref>` alone, or a ref or a short id after the colon | deny always. Such a lease reads the remote-tracking ref, which any fetch moves onto somebody else's commits, and the push then drops them; git reads a ref or a short id after the colon through a ref as well. A forced push reaches the token check only as `--force-with-lease=<ref>:<whole commit id>`, the form `pdkit publish --pr` pushes. Which commit it names is not checked ([below](#a-forced-push-goes-through-only-leased-on-its-commit)) |
 | `pre-bash` | `git push` with a `+` refspec, or with `remote.<name>.push` set to one by `-c` or in the configuration where the push runs | deny always: git lets a `+` override any lease, explicit or not, so it has no leased form. Set by `--config-env`, the value is out of sight and refused unread. The configuration is read for every remote the push may go to ([below](#what-git-reads-besides-the-line)), and the refusal names the setting |
@@ -240,9 +243,9 @@ line runs all of its writes or none, so the gate now reads each:
 Each must be covered by a token open for it, and they are checked whole before
 any is spent. A push token covers one push of its branch and the pull request
 it exists to open, the push first — `git push origin <b> && gh pr create --head
-<b>` runs on one token, and `gh pr create` spends its pull request's half, not
-the push's, as it did before — while a second push of the branch, in the line
-or after it, is a second publication. A reply token covers its pull request as
+<b>` runs on one token, and `gh pr create` spends the pull request's half,
+where it used to spend the push's and was refused after a push by hand — while
+a second push of the branch, in the line or after it, is a second publication. A reply token covers its pull request as
 often as the line writes to it. The refusal names each write no token covers.
 
 **Tags do not ride along.** A push token is consent to publish one branch, and
@@ -468,10 +471,11 @@ A read, a commit message from a substitution — `git commit -m "$(cat msg)"` �
 and every command no rule is about are untouched.
 
 **What it costs**: measured as the bridge runs the hook, on the same machine
-and the same lines, against the hook before this change, 1 to 4 µs more in the
+and the same lines, against the hook before this change, 1 to 6 µs more in the
 handler for an ordinary command and for a wrapped one (`bash -c "npm test"`,
-`timeout 60 npm test`), and no measurable difference end to end, where starting
-`node` takes about 84 ms either way.
+`timeout 60 npm test`), and no measurable difference end to end — the medians
+of 120 runs of each, interleaved, within 2 ms of each other either way, where
+starting `node` takes about 85 ms. A push of one branch costs what it did.
 
 ## Receipts, and why the ceiling holds
 

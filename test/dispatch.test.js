@@ -557,6 +557,24 @@ describe('writes that belong to a pull request rather than a branch', () => {
     assert.match(decision.reason, /pdkit pr reply --pr/);
   });
 
+  // A merge writes upstream's base branch, a close that deletes writes the
+  // fork's: the reply token for the pull request answered for both.
+  test('a write to a branch through gh is refused whatever token exists', async () => {
+    await gate.open({ issue: 2002, pr: 17577, kind: 'reply', home });
+    for (const [line, rule] of [
+      ['gh pr merge 17577 --squash', 'gh-pr-branch'],
+      ['gh pr close 17577 --delete-branch', 'gh-pr-branch'],
+      ['gh pr update-branch 17577 --rebase', 'gh-pr-branch'],
+      ['gh repo sync --force', 'gh-repo-sync'],
+      ['gh repo sync someone/podman-desktop', 'gh-repo-sync'],
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, rule, line);
+    }
+    assert.equal((await handle(bash('gh repo sync'))).block, false);
+  });
+
   test('commenting on an upstream issue is refused whatever token exists', async () => {
     await gate.open({ issue: 2002, pr: 17577, kind: 'reply', home });
 

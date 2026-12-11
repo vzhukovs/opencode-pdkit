@@ -153,7 +153,8 @@ describe('the rules of 06-hooks.md for pre-bash', () => {
     await gate.open({ issue: 2002, pr: 17577, kind: 'reply', home });
 
     await assert.rejects(check(shell('gh pr review 17578 --approve')), refuses(/no consent token for reply #17578/));
-    await assert.rejects(check(shell('gh pr merge 17578 --squash')), refuses(/no consent token for reply #17578/));
+    // A merge writes upstream's base branch, which no token answers for.
+    await assert.rejects(check(shell('gh pr merge 17578 --squash')), refuses(/gh pr merge, update-branch and revert write a branch/));
     assert.equal((await gate.verify({ branch: BRANCH, home })).valid, true, 'the push token is left as it was');
   });
 

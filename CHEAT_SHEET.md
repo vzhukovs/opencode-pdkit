@@ -426,6 +426,10 @@ differently.** The parser was written for that second attempt.
 | `git clone -c and --config may not set an alias …` | the same setting, written into the clone | clone without it |
 | `git remote add --mirror sets remote.<name>.mirror` | every push to it that names no refspec would mirror | add the remote without `--mirror` |
 | `Opening a pull request requires a consent token` | same gate, second half | `pdkit gate open --issue <n> --branch <b>` first |
+| `git send-pack, git http-push and git subtree push update the refs of a remote` | a push without `git push`, which no token is held to | `git push <remote> <b>`, through `/pd:pr` |
+| `gh repo sync --force resets a branch …` | it writes a branch on GitHub with no push; a bare `gh repo sync` only fast-forwards the local clone | rebase locally, then `pdkit publish --pr` |
+| `gh pr merge, update-branch and revert write a branch on GitHub` | the base, the pull request's own branch, or a revert's; `close --delete-branch` deletes one | merging is the maintainers'; rebase locally and `pdkit publish --pr`; close without `--delete-branch` |
+| `gh repo delete deletes a repository` · `gh release … create, move or delete a tag` | every branch with it; pdkit pushes no tag | do it on GitHub, if it is yours to do |
 | `Writing to an open pull request requires a consent token for that pull request` | editing a live PR is publishing again | `pdkit gate open --issue <n> --pr <k> --kind reply` |
 | `Commenting on an upstream issue is a human action` | it is not our tracker | draft it, show it, let a human post it |
 | `Creating or changing an upstream issue is a write to someone else’s tracker` | same, and never gated open | `pdkit defer new` drafts it; you publish |

@@ -103,8 +103,13 @@ describe('coverage of section 6', () => {
   const required = [
     ...FORCED,
     ...UNREAD,
+    'push-plumbing',
     'command-unread',
     'gh-write-filled',
+    'gh-repo-sync',
+    'gh-pr-branch',
+    'gh-repo-delete',
+    'gh-release-write',
     'shell-alias-gh-write',
     'config-write',
     'clone-config-write',
@@ -190,7 +195,7 @@ describe('selectivity', () => {
 
   test('gh pr writes are gated, gh pr reads are not', () => {
     assert.equal(fired('gh pr create --base main --head x'), 'gh-pr-create');
-    assert.equal(fired('gh pr merge 12'), 'gh-pr-write');
+    assert.equal(fired('gh pr edit 12 --add-label x'), 'gh-pr-write');
     assert.equal(fired('gh pr review 12 --approve'), 'gh-pr-write');
 
     assert.equal(fired('gh pr view 12'), null);
@@ -747,5 +752,117 @@ describe('tags do not ride along', () => {
     const reason = RULES.find((rule) => rule.id === 'push-tags').reason;
     assert.match(reason, /--no-follow-tags/);
     assert.match(reason, /git push <remote> <branch>/);
+  });
+});
+
+// git has other ways to update a remote's refs than git push, and each went
+// through with no rule: send-pack takes refspecs and --force as push does,
+// http-push pushes over WebDAV, subtree push runs a push of its own. And git
+// runs `git-<name>` from its exec path as `git <name>`.
+describe('a push without git push', () => {
+  test('send-pack, http-push and subtree push are refused, token or not', () => {
+    for (const line of [
+      'git send-pack origin refs/heads/DESKTOP-1/x',
+      'git send-pack --all ../bare.git',
+      'git send-pack --force https://github.com/someone/podman-desktop.git main',
+      'git http-push https://example.com/x.git main',
+      'git subtree push --prefix=packages/x origin main',
+      'git -C /x send-pack origin main',
+      '/usr/libexec/git-core/git-send-pack origin main',
+    ]) {
+      assert.equal(fired(line), 'push-plumbing', line);
+    }
+    // Neither is a push to a remote.
+    assert.equal(fired('git stash push -m wip'), null);
+    assert.equal(fired('git subtree split --prefix=packages/x'), null);
+  });
+
+  test('a program named git-<name>, by path or not, is git <name>', () => {
+    assert.equal(fired('/usr/libexec/git-core/git-push --force origin x'), 'force-push-without-lease');
+    assert.equal(fired('git-push origin x'), 'push');
+    assert.equal(fired('git.exe push --force origin x'), 'force-push-without-lease');
+    assert.equal(fired('"/c/Program Files/Git/cmd/git.exe" push origin x'), 'push');
+    assert.equal(fired('gh.exe pr create --head x'), 'gh-pr-create');
+    assert.equal(fired('git-status'), null);
+  });
+});
+
+// gh writes a branch through the API, with no push the gate sees: a sync that
+// resets the fork's branch, a merge into upstream's, an update that rebases
+// the pull request's branch, a close that deletes it. No phase does any of
+// them, and a push token is consent to publish a branch, not this.
+describe('gh commands that write a branch without a push', () => {
+  test('are refused, whatever token is open', () => {
+    for (const [line, id] of [
+      ['gh repo sync --force', 'gh-repo-sync'],
+      ['gh repo sync --branch main --force', 'gh-repo-sync'],
+      ['gh repo sync someone/podman-desktop', 'gh-repo-sync'],
+      ['gh repo sync someone/podman-desktop --branch main', 'gh-repo-sync'],
+      ['gh repo sync --source someone/podman-desktop', 'gh-repo-sync'],
+      ['gh repo sync -s someone/x', 'gh-repo-sync'],
+      ['gh repo sync --source=someone/x', 'gh-repo-sync'],
+      ['gh -R podman-desktop/podman-desktop repo sync', 'gh-repo-sync'],
+      ['gh pr update-branch 12', 'gh-pr-branch'],
+      ['gh pr update-branch 12 --rebase', 'gh-pr-branch'],
+      ['gh pr merge 12 --squash', 'gh-pr-branch'],
+      ['gh pr merge --auto 12', 'gh-pr-branch'],
+      ['gh pr revert 12', 'gh-pr-branch'],
+      ['gh pr close 12 --delete-branch', 'gh-pr-branch'],
+      ['gh pr close 12 -d', 'gh-pr-branch'],
+      ['gh pr close 12 -dc done', 'gh-pr-branch'],
+      ['gh repo delete someone/podman-desktop --yes', 'gh-repo-delete'],
+      ['gh release create v1.0', 'gh-release-write'],
+      ['gh release new v1.0', 'gh-release-write'],
+      ['gh release edit v1.0 --draft=false', 'gh-release-write'],
+      ['gh release delete v1.0 --cleanup-tag', 'gh-release-write'],
+    ]) {
+      assert.equal(fired(line), id, line);
+    }
+  });
+
+  // Without a destination, --source or --force, gh repo sync fast-forwards a
+  // branch of the local clone from the remote it was cloned from: nothing is
+  // written to GitHub, and nothing can be dropped.
+  test('a bare gh repo sync fast-forwards the local clone, and runs', () => {
+    for (const line of ['gh repo sync', 'gh repo sync --branch main', 'gh repo sync -b main']) assert.equal(fired(line), null, line);
+  });
+
+  test('a close that keeps the branch is a write to the pull request, on its token', () => {
+    assert.equal(fired('gh pr close 12'), 'gh-pr-write');
+    assert.equal(fired('gh pr close 12 --comment done'), 'gh-pr-write');
+  });
+
+  // gh answers to `new` for `create`.
+  test('gh’s own names for a write: pr new, issue new, issue develop', () => {
+    assert.equal(fired('gh pr new --head x --title t'), 'gh-pr-create');
+    assert.equal(fired('gh issue new --title x'), 'gh-issue-write');
+    assert.equal(fired('gh issue develop 12 --name x --base main'), 'gh-issue-write');
+    assert.equal(fired('gh issue develop --list 12'), null);
+    assert.equal(fired('gh release list'), null);
+    assert.equal(fired('gh release view v1.0'), null);
+  });
+
+  // pflag takes a short option's value in the same word: `-XDELETE`, `-fx=y`.
+  test('gh api: a method or a body however it is written', () => {
+    for (const line of [
+      'gh api -XDELETE repos/o/r/git/refs/heads/main',
+      'gh api -X=DELETE repos/o/r/git/refs/heads/main',
+      'gh api --method=delete repos/o/r/git/refs/heads/main',
+      'gh api --field=branch=main repos/o/r/merge-upstream',
+      'gh api -fbranch=main repos/o/r/merge-upstream',
+      'gh api -Fbranch=main repos/o/r/merge-upstream',
+      'gh api --raw-field=x=y repos/o/r/issues',
+      'gh api --input=ref.json repos/o/r/git/refs',
+      'gh api --input ref.json repos/o/r/git/refs',
+      // A document read from a file may be a mutation.
+      'gh api graphql -F query=@doc.graphql',
+      'gh api graphql --field=query=@doc.graphql',
+      'gh api graphql --input doc.json',
+    ]) {
+      assert.equal(fired(line), 'gh-api-write', line);
+    }
+    for (const line of ['gh api repos/o/r', 'gh api -XGET repos/o/r', "gh api graphql -f query='query { viewer { login } }'", 'gh api --paginate repos/o/r/pulls']) {
+      assert.equal(fired(line), null, line);
+    }
   });
 });

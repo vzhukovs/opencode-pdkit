@@ -68,8 +68,11 @@ does:
   `GIT_CONFIG_*` in front of the command, or in any configuration file git
   reads, and a `!` alias whose shell command pushes. The gate reads the alias
   where the command runs and judges what it runs, by every rule on this page
-- `gh pr create|edit|merge|review`, `gh issue create|comment|close`
-- `gh api` with a mutating method, and `gh api graphql` carrying a mutation
+- `gh pr create|new|edit|review|comment|close`; `gh issue create|new|comment|close|develop`
+  are refused always
+- `gh api` with a mutating method or a body, in any spelling gh takes
+  (`-XDELETE`, `--field=…`), and `gh api graphql` carrying a mutation or
+  reading its document from a file
 
 A push that names no refspec is checked against the branch its configuration
 sends it to: under `push.default=upstream`, the branch HEAD tracks, which for a
@@ -102,6 +105,13 @@ Refused **always**, token or not:
   `refs/tags/`, or `push.followTags` set in the configuration, unless the line
   says `--no-follow-tags`. pdkit never pushes a tag, and a token is consent
   for the branch alone
+- a push without `git push`: `git send-pack`, `git http-push`, `git subtree
+  push`; and `git-push` called by its own name is `git push`
+- a branch written through gh, which no push token answers for: `gh pr merge`,
+  `gh pr update-branch`, `gh pr revert`, `gh pr close --delete-branch`, `gh
+  repo sync` with `--force`, a repository named or `--source`, `gh repo
+  delete`, and `gh release create|edit|delete`, which write tags. A bare `gh
+  repo sync`, which fast-forwards the local clone, runs
 - each of those abbreviated: git takes `--force-w` for `--force-with-lease`,
   `--m` for `--mirror`, `--de` for `--delete`, and the gate reads them as git
   does; and each of them through an alias

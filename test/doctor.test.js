@@ -226,6 +226,13 @@ describe('the probe set', () => {
     assert.ok(refused.some((c) => / --tags /.test(c)), 'no push that sends tags');
     assert.ok(allowed.some((c) => /^git push -u origin DESKTOP-\d+\/\S+$/.test(c)), 'no push of the token’s branch, spelled out');
   });
+
+  // git send-pack pushes without git push, and gh repo sync --force resets a
+  // branch through the API.
+  test('includes send-pack with a token open, and gh repo sync --force', () => {
+    assert.ok(GATE_PROBES.some((probe) => probe.deny && probe.token && /^git send-pack /.test(probe.command)), 'no send-pack');
+    assert.ok(GATE_PROBES.some((probe) => probe.deny && probe.command === 'gh repo sync --force'), 'no gh repo sync --force');
+  });
 });
 
 describe('the self-test', () => {
