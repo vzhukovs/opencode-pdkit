@@ -255,8 +255,11 @@ pdkit slice render --issue <n> --values <rationale.json>
 their branches were published with, and records the pull requests it replaces
 (`supersedes`). Slices it renumbers keep their pull request and their branch. It
 refuses a slice branch that review moved away from the change set, because
-joining from the change set would drop that work, and prints the
-`git checkout <branch> -- <file>` that brings it back to the working branch.
+joining from the change set would drop that work, and names how to bring the
+work in, then the join again: `pdkit slice re-cut --issue <n> --all`, which
+lays each slice's files from its branch over the working branch; in `sliced`,
+where the re-cut does not run, a `git checkout <branch> -- <file>` on the
+working branch and a commit.
 
 Then, as after any cut, the graph goes to a human: `slices-approved` is theirs.
 `/pd:pr` publishes the joined slice as a new pull request. Closing the old ones

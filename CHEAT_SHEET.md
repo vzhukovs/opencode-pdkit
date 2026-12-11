@@ -617,6 +617,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | a phase went wrong and should be undone, not restarted | `pdkit rollback <n>` to see what comes back, then `--confirm`. Published work and the journal stay. A review round whose decisions were kept is ended by the rollback itself: `review-in-progress` back to `pr-open`, a move the history keeps |
 | review wants another change landed before this one | `pdkit issue draft-blocker <n> --what "<it>"`, publish it yourself, then `pdkit issue block <n> --by <issue> --reason "<why>"` |
 | review wants the slices as one pull request | `pdkit slice join --issue <n> --slices 1,2,3`, then `pdkit pr supersede <old> --by <new> --body <f>` for each one it replaces |
+| `pdkit slice join` says a branch is not what the change set has | review moved it. `pdkit slice re-cut --issue <n> --all`, then the join again with `--ref <working branch>`, as the refusal prints; in `sliced` the refusal names a `git checkout <branch> -- <file>` on the working branch instead |
 | a token was issued and should not have been | `pdkit gate revoke` |
 | upstream moved under an open branch | `/pd:resume <n>` — drift, rebase; a conflict in code made again by its task, a semantic one stopped for an amendment. Then `/pd:pr-sync <k>` pushes it, as `pdkit next <n>` names |
 | a worktree is in the way | `pdkit worktree remove --issue <n>` |

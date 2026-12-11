@@ -20,9 +20,13 @@ pdkit pr supersede 12346 --by <new> --body close.md --confirm
 
 The commits keep the subjects the old pull requests were published with.
 `join` refuses a slice branch that review moved away from the working branch,
-because the join is cut from the working branch, and it prints the
-`git checkout` that brings the change back. Each old pull request is closed
-only after the new one exists, with a comment that points at it.
+because the join is cut from the working branch. It names
+`pdkit slice re-cut --issue 12345 --all`, which lays each slice's files from
+its branch over the working branch, then the join again, reading the working
+branch with `--ref`. In `sliced`, where the re-cut does not run, it prints the
+`git checkout` that brings the change back by hand instead. Each old pull
+request is closed only after the new one exists, with a comment that points at
+it.
 
 ## Sessions and models
 

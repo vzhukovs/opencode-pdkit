@@ -87,11 +87,16 @@ and their links go into the repository they were released from.
   between slices, a lower branch carrying the upper slice's file, branches on
   bases upstream changed a file between. It also refuses the working branch
   checked out, and any state other than `slices-approved`, `preflight-green`,
-  `pr-open` and `review-in-progress`. A tree standing on a branch it reads,
-  with a change not committed, is warned about. `pr threads`, `pr diff`,
-  `slice verify` and preflight read the slices' files as the branches have
-  them afterwards. `slice materialize`'s refusal, `/pd:pr-sync`, `/pd:pr`
-  after a round of fixes and `/pd:exec`'s round of fixes name it. Read from a
+  `pr-open` and `review-in-progress` — `sliced` too, where the graph is a cut
+  nobody has approved yet and the branches were cut from the one before it,
+  so a slice of the new cut can carry the name of a branch cut for other
+  files. A tree standing on a branch it reads, with a change not committed,
+  is warned about. `pdkit slice join`'s refusal of a branch review moved names
+  it, `--all`, then the join again; in `sliced` it names the `git checkout`
+  by hand, as before. `pr threads`, `pr diff`, `slice verify` and preflight
+  read the slices' files as the branches have them afterwards.
+  `slice materialize`'s refusal, `/pd:pr-sync`, `/pd:pr` after a round of
+  fixes and `/pd:exec`'s round of fixes name it. Read from a
   slice's own branch, the graph records a commit the rebuild then leaves on
   no branch, which git may prune while the pull request is open; a rebuild
   whose change set git no longer has is refused, naming the re-cut.

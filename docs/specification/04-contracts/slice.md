@@ -202,9 +202,20 @@ branch checked out, since the commit goes on it, and a slice asked for that
 has no branch. A file a branch added to a slice published as several commits
 joins the commit of its layer, and one that no single commit's layer takes is
 left to the person, through the cut by hand. And it refuses outside
-`slices-approved`, `preflight-green`, `pr-open` and `review-in-progress`:
-before the approval a graph is set again with `slice set`, and after a merge or
-a rework the graph is not the one being shipped. Nothing moves when it refuses.
+`slices-approved`, `preflight-green`, `pr-open` and `review-in-progress`: after
+a merge or a rework the graph is not the one being shipped. Nothing moves when
+it refuses.
+
+Not in `sliced` either, though a join runs there. The graph in `sliced` is a
+new cut waiting for its approval — a join's, a split's — and the branches that
+exist were cut from the graph before it. A slice of the new cut can carry the
+name of a branch cut for other files: a slice that keeps its pull request, or
+the name a slice before it had. Read from that branch, a file the new cut gave
+the slice, which the branch never changed, reads as given back, and would
+leave the cut before anyone had seen it. Ownership and a joined slice's
+commits catch some of those shapes, not a file moved into a slice that keeps
+its pull request. So the re-cut would change a cut nobody has approved, and it
+is refused; there, a branch's work is brought into the working branch by hand.
 A branch is read as committed, and a tree standing on one with a change not
 committed is warned about, since the round that made it takes it as on record.
 
@@ -267,7 +278,12 @@ published with, and records the pull requests it replaces (`supersedes`). It
 goes through `build()`, so every rule above holds for the result. Slices it
 renumbers are matched by slug, and a published one keeps its pull request and
 its branch. It refuses a branch review moved away from the change set: joining
-from the change set would drop that work. The issue goes back to `sliced` with
+from the change set would drop that work. The refusal names each file, then
+the way to bring the work in, once: `pdkit slice re-cut --all`, which lays each
+slice's files from its branch over the working branch, then the join again
+with `--ref` the working branch. In `sliced`, where the re-cut does not run
+(above), it names a `git checkout` per branch on the working branch instead,
+as it did before the re-cut existed. The issue goes back to `sliced` with
 a reason, the graph is approved again, and `pdkit pr supersede` closes each old
 pull request with a reply token for it, after the new one is open.
 

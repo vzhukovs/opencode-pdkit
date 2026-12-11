@@ -300,6 +300,9 @@ nothing is approved again. A re-cut whose structure would change — a file
 moving between slices, two branches changing one file — is refused there,
 and is this edge's, through `/pd:slice`
 ([its contract](04-contracts/slice.md#pdslice-issue--the-part-no-reference-has)).
+For the same reason it does not run in `sliced`: the graph there is a cut
+nobody has approved yet, and the branches that exist were cut from the one
+before it.
 
 ## An open pull request waits on the reviewer, or on us
 

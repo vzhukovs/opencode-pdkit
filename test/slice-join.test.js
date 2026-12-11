@@ -205,23 +205,30 @@ describe('joinSlices', () => {
     assert.match(result.problems[0].detail, /slice #3 has no branch/);
   });
 
-  test('refuses a branch review moved away from the change set, and says how to bring it back', async () => {
+  // The work goes into the change set before the join reads it. By hand that
+  // was a `git checkout <branch> -- <file>` on the working branch for each
+  // file; `slice re-cut --all` lays every branch's files over it in one
+  // command, where it runs — after the approval.
+  test('refuses a branch review moved away from the change set, and names the re-cut, then the join again', async () => {
     const branch = `DESKTOP-${ISSUE}/2-ui-theme`;
     await git(['checkout', branch], repo);
     await writeFiles(repo, { [THEME]: '// SPDX-License-Identifier: Apache-2.0\nexport const theme = "darker";\n' });
     await commitAll(repo, 'fix(ui): address review');
-    await git(['checkout', `DESKTOP-${ISSUE}/theme-by-layer`], repo);
 
     const result = await slice.joinSlices({ issue: ISSUE, indexes: [1, 2], repoRoot: repo, facts: await facts(), home, config: config() });
 
     assert.equal(result.ok, false);
-    const drift = result.problems.find((problem) => problem.check === 'drift');
-    assert.match(drift.detail, /packages\/ui\/src\/theme\.ts on DESKTOP-4545\/2-ui-theme is not what the change set has/);
-    assert.match(drift.detail, /git checkout DESKTOP-4545\/2-ui-theme -- packages\/ui\/src\/theme\.ts/);
+    const drift = result.problems.filter((problem) => problem.check === 'drift');
+    assert.match(drift[0].detail, /packages\/ui\/src\/theme\.ts on DESKTOP-4545\/2-ui-theme is not what the change set has/);
+    const way = drift.at(-1).detail;
+    assert.match(way, new RegExp(`pdkit slice re-cut --issue ${ISSUE} --all`));
+    assert.match(way, new RegExp(`pdkit slice join --issue ${ISSUE} --slices 1,2 --ref DESKTOP-${ISSUE}/theme-by-layer`));
+    assert.doesNotMatch(way, /git checkout/);
 
-    // Brought back the way it says, the join can go ahead.
-    await git(['checkout', branch, '--', THEME], repo);
-    await commitAll(repo, 'fix(ui): bring the review fix back');
+    // Followed, the change set holds the fix, and the join goes ahead below.
+    const recut = await slice.recut({ issue: ISSUE, repoRoot: repo, home, config: config(), packageMap: packageMap(repo) });
+    assert.equal(recut.ok, true, JSON.stringify(recut.problems));
+    assert.match(await git(['show', `DESKTOP-${ISSUE}/theme-by-layer:${THEME}`], repo), /darker/);
   });
 
   test('joins into one slice with a commit per part, under the subjects they were published with', async () => {

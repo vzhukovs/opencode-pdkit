@@ -643,6 +643,51 @@ describe('a stacked slice whose lower branch carries the upper one’s file', ()
   });
 });
 
+// A join reads the change set, so a branch review moved has its work brought
+// in first. Where the re-cut runs, the refusal names it and the join again
+// (test/slice-join.test.js). In `sliced` it does not: the graph there is a
+// cut waiting for its approval, and the branches were cut from the one before
+// it, so a slice of the new cut can carry the name of a branch cut for other
+// files. The refusal there names the files brought in by hand.
+describe('a join in sliced, refused for a branch review moved', () => {
+  const ISSUE = 4687;
+  const UPPER = `DESKTOP-${ISSUE}/2-ui-theme`;
+
+  test('names the files brought into the working branch by hand, and says why not the re-cut', async () => {
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'ui-theme', title: 'dark theme', files: [THEME] },
+      ],
+    });
+    await published(ISSUE, [
+      { index: 1, subject: 'feat(main): exec takes a theme', pr: 871 },
+      { index: 2, subject: 'feat(ui): dark theme', pr: 872 },
+    ]);
+    await git(['checkout', UPPER], repo);
+    await writeFiles(repo, { [THEME]: DARKER });
+    await commitAll(repo, 'fix(ui): a darker theme, as the reviewer asked');
+    const back = await state.transition(ISSUE, 'sliced', { home, reason: 'review asked for the two to be cut again' });
+    assert.equal(back.ok, true, back.error);
+
+    const result = await slice.joinSlices({
+      issue: ISSUE,
+      indexes: [1, 2],
+      repoRoot: repo,
+      home,
+      config: config(),
+      facts: await slice.facts({ issue: ISSUE, repoRoot: repo, home, config: config(), packageMap: packageMap(repo), ref: working(ISSUE) }),
+    });
+
+    assert.equal(result.ok, false);
+    const way = result.problems.filter((problem) => problem.check === 'drift').at(-1).detail;
+    assert.match(way, new RegExp(`on ${working(ISSUE)}, \`git checkout ${UPPER} -- ${THEME.replaceAll('/', '\\/')}\`, and a commit`));
+    assert.match(way, /pdkit slice re-cut does not run in sliced/);
+    assert.doesNotMatch(way, /pdkit slice re-cut --issue/);
+  });
+});
+
 // The branches are cut from the graph the person approved. Before the
 // approval there is none to read, and the graph is set again by `slice set`;
 // once the issue has merged, the graph is not one being shipped any more.
@@ -660,7 +705,8 @@ describe('the states a re-cut is refused in', () => {
     const unapproved = await recut(ISSUE);
     assert.equal(unapproved.ok, false);
     assert.equal(unapproved.problems[0].check, 'state');
-    assert.match(unapproved.problems[0].detail, /is sliced; the graph is cut again from the slice branches in slices-approved, preflight-green, pr-open, review-in-progress/);
+    assert.match(unapproved.problems[0].detail, /is sliced: its graph is a cut waiting for the person's approval, and the branches here were cut from the one before it/);
+    assert.match(unapproved.problems[0].detail, /the graph is cut again from the slice branches in slices-approved, preflight-green, pr-open, review-in-progress/);
     assert.equal((await state.read(ISSUE, { home })).state, 'sliced');
 
     for (const to of ['slices-approved', 'preflight-green', 'pr-open', 'merged']) {

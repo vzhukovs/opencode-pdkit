@@ -134,8 +134,8 @@ Asked to join slices that were published (review wanted one pull request):
 `pdkit slice join --issue <n> --slices <i,j,…>`. It keeps each part as a
 commit under the subject it was published with, and records which pull requests
 the joined one replaces. It refuses a slice branch that review moved away from
-the change set and prints the command that brings the work back. Run that
-command; do not drop the work. Then `slice verify`, and on a multi-commit slice
+the change set and prints the commands that bring the work back, then the join
+again. Run them; do not drop the work. Then `slice verify`, and on a multi-commit slice
 `slice verify --slice <i> --commits` as well. The commit checks typecheck each
 prefix; they are information for the person, not a gate.
 
