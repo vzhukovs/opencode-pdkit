@@ -181,7 +181,7 @@ describe('slice set over a channel split by layer', () => {
     await commitAll(repo, 'chore: seed');
     await git(['checkout', '-b', `DESKTOP-${ISSUE}/work`], repo);
     await writeFiles(repo, { [MAIN]: MAIN_AFTER, [PRELOAD]: PRELOAD_AFTER });
-    await commitAll(repo, 'refactor: resolve images by engine and id');
+    await commitAll(repo, 'refactor: change the signature of the image check');
 
     await state.transition(ISSUE, 'triaged', { home });
     collected = await slice.facts({ issue: ISSUE, repoRoot: repo, home, config: CONFIG, packageMap: map });

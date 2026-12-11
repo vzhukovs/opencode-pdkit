@@ -63,7 +63,7 @@ async function pdkit(...args) {
 
 describe('block and unblock', () => {
   test('a block is open until it is lifted, and the lift keeps its reason', async () => {
-    assert.equal((await block({ issue: ISSUE, by: 18950, reason: 'checker API by engine and id', home })).ok, true);
+    assert.equal((await block({ issue: ISSUE, by: 18950, reason: 'a new argument to the checker API', home })).ok, true);
     assert.deepEqual((await open({ issue: ISSUE, home })).map((entry) => entry.by), [18950]);
 
     assert.equal((await unblock({ issue: ISSUE, by: 18950, reason: 'merged as #19801', home })).ok, true);
@@ -72,7 +72,7 @@ describe('block and unblock', () => {
     const [lifted] = await list({ issue: ISSUE, home });
     assert.equal(lifted.status, 'lifted');
     assert.equal(lifted.liftReason, 'merged as #19801');
-    assert.equal(lifted.reason, 'checker API by engine and id');
+    assert.equal(lifted.reason, 'a new argument to the checker API');
   });
 
   test('a reason is required, and an issue cannot wait on itself', async () => {
@@ -130,14 +130,14 @@ describe('draft-blocker', () => {
 
     const out = await pdkit(
       'issue', 'draft-blocker', String(ISSUE),
-      '--what', 'resolve images by engine and id for the checker API',
+      '--what', 'a new argument to the checker API',
       '--pr', '19375', '--raised-by', 'a-maintainer', '--prior', 'DESKTOP-4640/2-prior-work',
     );
 
     assert.equal(out.code, 0, out.stderr);
     const path = out.stdout.split('\n')[0];
     // The path is printed as the platform writes it: backslashes on Windows.
-    assert.match(path, /blockers[\\/]resolve-images-by-engine-and-id.*\.md$/);
+    assert.match(path, /blockers[\\/]a-new-argument-to-the-checker-api.*\.md$/);
     const draft = await readFile(path, 'utf8');
     assert.match(draft, /^# BLOCKER DRAFT: DESKTOP-4640 waits on this/m);
     assert.match(draft, /- Prior work: DESKTOP-4640\/2-prior-work/);
