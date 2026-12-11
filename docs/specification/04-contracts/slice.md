@@ -133,6 +133,39 @@ refused, naming both commits; `standalone` is what the build measured, not what
 the graph intended; and the base ref and its commit are stored with the run, so
 the claim is checkable without `git merge-base` and a suspicion.
 
+**A rebuild keeps what review put on the branch.** `materialize --force`
+rebuilds an existing branch from `source.ref`, and `source.ref` is the commit
+the graph was cut from. It moves only when the graph is set again, while a
+review fix lands on the slice's branch. Rebuilt from a cut nobody set again,
+the branch lost every fix since. Issues with pull requests open had such
+fixes on their slice branches, and two skills sent sessions to `--force`.
+So a rebuild is refused while the branch holds work the change set does not,
+before anything moves. Content decides, file by file over the slice's files
+and every file the branch changes. A file the branch has as the cut left it is
+untouched since, and the change set's version is newer. A file it has as
+`source.ref` has it is carried anyway. Any third version is work. Commits
+cannot say this: a squash folds a fix into what looks like the cut's commit, a
+rebase gives that commit another id, and a fix made on both branches is a
+commit the change set lacks with the content it has. What the cut put there
+is recorded on the slice when it is made, as `materialized`: the commit it
+ended on and each file's blob. A branch cut before that record has the end of
+its cut read from its own history, the first commit over its base, or the
+last of its groups. On a branch rebased since its cut, a file upstream changed
+reads as the branch's own unless the change set has it too. The rebuild is
+refused, and a cut set again from the branch takes the file in: a refusal too
+many costs a command, and a rebuild too many costs a fix on a pull request.
+
+The refusal names the way to keep the work, which is to make the change set
+hold it: the graph set again from the slice's branch, which holds the whole
+change set when there is one slice, or with several the work brought into the
+working branch first. `--force` then rebuilds with the work in it, one commit
+or one per group, as a squash would. There is no flag past the refusal. A rebuild that stops
+partway, on a slice that no longer applies to the base or a commit the hook
+refuses, puts the branch back where it was. A stored graph is a proposal too:
+`pdkit slice show --json` given back to `slice set` is the cut as it stands,
+with the deviation the person approved and, for a joined slice, its own pull
+request.
+
 **Freshness is checked by digest.** `slices.json` stores, per slice, the `sha256`
 of that exact diff and the base SHA. `slice-standalone` in preflight recomputes
 it in place: a mismatch is a **`fail` demanding a re-run, not a `pass`**. A green

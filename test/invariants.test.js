@@ -633,6 +633,7 @@ describe('a step cited by its number is the step meant', () => {
       3: 'Classify each open item',
       '4b': 'A `block` row',
       5: 'Amendments',
+      6: 'Fix: the code is written by `pd-implementer`',
       7: 'Cascade',
       8: 'Preflight',
       9: 'Publish, in this order',

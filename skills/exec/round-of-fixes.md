@@ -30,7 +30,15 @@ Then the review again, on the new commit:
   the validation on record stands for the tree before the fix, and
   `pdkit state <n> --to audited` refuses another tree. `pdkit next <n>` names
   them in that order.
-- **After the cut**: each slice the fixes touched is verified again,
-  `pdkit slice verify --issue <n> --slice <i>`, and `/pd:pr <n> <i>` runs
-  from its first step, which cuts the slice's branch again from the fixed
-  work and reviews the pull request on it.
+- **After the cut**: the fixes are committed on the slice's branch, where the
+  pull request will come from; the tree has stood on it since `/pd:pr` cut
+  it, and if it stands elsewhere, check that branch out first. The working
+  branch the slice was cut from stays at the cut. Each slice the fixes
+  touched is verified again from its branch, `pdkit slice verify --issue <n>
+  --slice <i>`, and `/pd:pr <n> <i>` runs from its first step. There
+  `materialize` refuses the branch, since the cut on record does not hold
+  the fixes, and names the way on: the graph cut again where the fixes are —
+  from the slice's branch, or with several slices from the working branch
+  once they are brought into it — then `--force`, which rebuilds the slice's
+  commit with the fixes in it. Never a rebuild from the cut on record alone:
+  it would drop them, and it is refused.

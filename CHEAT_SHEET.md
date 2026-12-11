@@ -338,6 +338,8 @@ pdkit self-review record --issue <n> --whole --report <review.md>
 ```bash
 pdkit slice materialize --issue <n> --slice <i> --subject "fix(main): …"
                                            # a slice with commits: no --subject, one commit each
+                                           # --force rebuilds the branch from the cut on record;
+                                           # refused while the branch holds work the cut does not
 pdkit slice join --issue <n> --slices 1,2,3   # review wants one PR: a commit per old slice
 pdkit pr supersede <old> --by <new> --body <f> [--confirm]
                                            # close a replaced PR upstream, with the comment
@@ -567,6 +569,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | `pdkit state <n> --to audited` says the validation ran on another tree | `/pd:validate <n>` — the code moved since it was validated: the e2e and its stability again, and the steps the change touched, then `pdkit validate finish` from the issue's tree |
 | `pdkit validate finish` says the codified e2e has not run green on this tree | `pdkit validate run --issue <n>` and `pdkit e2e stability --issue <n>` from the issue's tree, then `finish` again — runs made before the last commit ran on the tree before it. With no spec codified it names a step to attach instead |
 | a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
+| `pdkit slice materialize` says the branch holds work the change set does not | a fix is on the slice's branch, and the cut on record is older. Cut the graph again from the branch — `pdkit slice show --issue <n> --json > <cut.json>`, then `pdkit slice set --issue <n> --from <cut.json> --ref <branch>` — and run it again with `--force`; with several slices the refusal names the working branch the work goes into first. A squash a reviewer asked for, of a slice of one commit, needs no rebuild: `git reset --soft $(git merge-base HEAD <base>) && git commit` on the branch |
 | a review round answered without a push, and `pdkit next <n>` still names it | `pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"` — the pull request waits on its reviewer again |
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>`, from `quickfix`, then `/pd:triage <n>` — the requirements from the issue, their R-IDs, the route again; once its pull request is open, `pdkit issue rework <n> --reason "<why>"` |
 | an issue triaged for the quickfix route is to be planned instead, and `/pd:quickfix` has not run | `/pd:triage <n>` — on your yes it clears the route, `pdkit state <n> --to triaged --reason "<why>"`, then the requirements, their R-IDs and the route again. `pdkit state <n> --to planned` refuses the quickfix route |

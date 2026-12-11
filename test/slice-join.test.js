@@ -314,3 +314,22 @@ describe('a joined slice, materialized', () => {
     assert.match(result.error, /is one commit/);
   });
 });
+
+// A re-cut sets the stored cut again from another branch — the one a review
+// fix landed on — and `pdkit slice show --json` is that cut as it stands. A
+// joined slice carries `supersedes` there, and a slice that replaces pull
+// requests carried nothing from the graph before it, so set again it lost its
+// own pull request and /pd:pr would have opened a second one for it.
+describe('a joined slice, set again as it stands', () => {
+  test('keeps its pull request, its branch and the pull requests it replaces', async () => {
+    await slice.setPullRequest({ issue: ISSUE, index: 1, pr: 504, home });
+
+    const result = await slice.set({ issue: ISSUE, config: config(), home, facts: await facts(), proposal: await slice.read(ISSUE, { home }) });
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    const [joined] = result.graph.slices;
+    assert.equal(joined.pr, 504);
+    assert.equal(joined.branch, `DESKTOP-${ISSUE}/1-theme-by-layer`);
+    assert.deepEqual(joined.supersedes, [501, 502]);
+  });
+});

@@ -556,6 +556,44 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **`pdkit slice materialize --force` discarded the review fixes on a slice's
+  branch.** After the cut, a fix lands on the slice's branch, and the working
+  branch the slice was cut from stays at the cut. `--force` rebuilds the
+  branch from the commit the graph was cut from, which moves only when the
+  graph is set again, so the rebuild dropped every fix since, and the next
+  push took them off the pull request. Two skills sent sessions there:
+  `/pd:pr-sync` squashed a reviewer's request that way, and after a round of
+  fixes in `/pd:exec`, `/pd:pr` was said to cut the branch again from the
+  fixed work. Now a rebuild is refused, before anything moves, while the
+  branch holds work the change set does not. That is any file, of the slice
+  or beside it, that the branch has neither as the cut left it nor as the
+  change set has it. The refusal lists each file with the commit that last
+  changed it, and names the way to keep the work: the graph cut again from the
+  slice's branch (`pdkit slice show --json` into a file, then
+  `pdkit slice set --from` it with `--ref` the branch), or with several slices
+  the work brought into the working branch first. Then `--force` again, which
+  rebuilds with the work in it. There is no flag past it. Without `--force`,
+  the refusal of a branch that no longer matches no longer offers `--force`
+  "which discards whatever is on it". It names the same way, or says that
+  `--force` drops nothing.
+  - What the cut put on the branch is now recorded on the slice, as
+    `materialized`, so a squash made in place is told from the cut. A branch
+    cut before this version has its cut read from its own history: the first
+    commit over its base, or the last of its groups.
+  - A rebuild that stops partway — a slice that no longer applies to the base
+    as the base is now, a commit the repository's hook refuses — puts the
+    branch back where it was. It used to leave the branch on its base.
+  - A stored graph is a proposal: `slice set` takes the deviation the person
+    approved from it, and a joined slice set again as it stands keeps its pull
+    request, where it used to lose it, and with it the record that
+    `/pd:pr` had already opened one.
+  - `/pd:pr-sync` squashes only when a reviewer asks. A slice of one commit is
+    squashed on its branch, `git reset --soft` to where it forked; a slice
+    with `commits` is cut again from its branch and rebuilt. A round that
+    adds a file to the pull request, or gives one back to the base, cuts the
+    graph again from the branch, so the slice's files are the pull request's.
+    `/pd:pr` and `/pd:exec`'s round of fixes after the cut say where the
+    fixes are, and that the refusal is the way on.
 - **`pdkit issue escalate` and `pdkit issue rework` took edges that were not
   theirs.** Both moved the issue to `triaged` from any state the machine had
   an edge from. From an open pull request `escalate` took the rework's edge,

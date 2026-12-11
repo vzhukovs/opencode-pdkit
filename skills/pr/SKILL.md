@@ -32,6 +32,10 @@ applies the slice and makes the single commit — no squash needed, and the
 working branch is left where it was. Steps 3, 5 and 6 take `--slice <i>`, or infer
 it from the branch you are standing on.
 
+**After a round of fixes in `/pd:exec`**, which committed the fixes on the
+slice's branch: read `${CLAUDE_PLUGIN_ROOT}/skills/pr/after-fixes.md` and
+follow it.
+
 **A slice with `commits`** (`pdkit slice show` lists them): read
 `${CLAUDE_PLUGIN_ROOT}/skills/pr/commits.md` and follow it.
 

@@ -279,10 +279,15 @@ or into nothing at all.
    one commit per concern, typed by what that commit changes and scoped like
    the pull request, and never a catch-all "address review": a reviewer
    reading it should find only what they asked for. The `self` rows' fixes go
-   in commits of their own, apart from the ones that answer reviewers. When a
-   reviewer asks for the history to be squashed, the slice's commits are
-   rebuilt from the working branch, `pdkit slice materialize --issue <n>
-   --slice <i> --force`, and pushed in step 9.
+   in commits of their own, apart from the ones that answer reviewers.
+
+   **A squash**, only when a reviewer asks for the history to be squashed:
+   read `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/squash.md` and follow it.
+
+   **A round that changes which files the pull request carries** — adds one,
+   or gives one of its files back to the base: once its fixes are committed,
+   read `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/recut.md` and follow it. Any
+   other round leaves the cut on record where it was.
 
 7. **Cascade.** If a fix touched a slice something else is stacked on, read
    `${CLAUDE_PLUGIN_ROOT}/skills/pr-sync/cascade.md` and follow it.

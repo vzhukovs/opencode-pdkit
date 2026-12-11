@@ -283,7 +283,9 @@ code and report, and what they find goes back to the phase that writes it.
   nothing that blocks.
 - **Steps**
   - the branch, `pdkit branch create`, or under a graph
-    `pdkit slice materialize`;
+    `pdkit slice materialize`; after a round of fixes, which landed on the
+    slice's branch, the graph cut again from that branch and the branch
+    rebuilt from it, as the refusal of `materialize` names;
   - the squash, `git reset --soft <base> && git commit` — none for a slice cut
     into commits;
   - preflight, its first pass;
@@ -341,7 +343,11 @@ code and report, and what they find goes back to the phase that writes it.
   - a row decided `block`: `pdkit issue draft-blocker`, then
     `pdkit issue block` once the person has opened it;
   - an amendment, for a row that changes what the plan decided;
-  - the fixes, a task at a time; then the replies drafted;
+  - the fixes, a task at a time, committed on the slice's branch; then the
+    replies drafted. A round that adds a file to the pull request, or gives
+    one back to the base, cuts the graph again from where the fixes are; a
+    squash, only when a reviewer asks for one, is made on the slice's branch,
+    never rebuilt from the cut on record;
   - the cascade, when a fix touched a slice others are stacked on;
   - preflight, both passes, with upstream's review of the commit and the body
     between them;
