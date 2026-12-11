@@ -299,11 +299,15 @@ describe('the move to planned', () => {
     assert.equal((await transition(7115, 'planned', { home })).ok, true);
   });
 
-  test('an adopted bug reworked back to triage moves to planned as it did', async () => {
+  // The rework waits for triage to record the route again, as any rework now
+  // does (lib/state/entry.js); after it, no diagnosis is asked for.
+  test('an adopted bug reworked back to triage moves to planned as it did, once triage has recorded the route', async () => {
     assert.equal((await adopt(7116, { state: 'pr-open', reason: 'predates the plugin', home })).ok, true);
     assert.equal((await transition(7116, 'triaged', { home, reason: 'rework: the approach' })).ok, true);
     await writeFile(join(home, 'issues', '7116', 'issue.md'), '- Nature: bug\n');
-    assert.equal((await transition(7116, 'planned', { home })).ok, true);
+    assert.equal((await transition(7116, 'triaged', { home, route: 'standard', reason: 'the objection as a requirement; Q1 decided' })).ok, true);
+    const moved = await transition(7116, 'planned', { home });
+    assert.equal(moved.ok, true, moved.error);
   });
 });
 

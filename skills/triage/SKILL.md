@@ -302,10 +302,10 @@ On the yes, and in this order:
    prior context.
 3. `pdkit state <n> --to triaged --route <route> --reason "<verdict, whether
    prior context was given, and what the person decided>"`. On an issue a
-   rework or an escalation brought back, the move is from `triaged` to
-   itself: accepted there because that move cleared the route, and what
-   records the one chosen again. Until it is made, `pdkit next` names this
-   command.
+   rework, an escalation or a cleared quickfix route brought back, the move is
+   from `triaged` to itself: accepted there because the route was cleared,
+   and what records the one chosen again. Until it is made, `pdkit next` names
+   this command, and the move to `planned` refuses the issue.
 
 Say in the `--reason` whether context came with the command, and the
 decisions in a line. That line reaches the journal, which `pdkit issue rework`
@@ -316,9 +316,9 @@ The route is recorded there, not implied: `standard`, `quickfix`,
 `multi-slice` or `redo`. `invalid` is not a route — an issue that should not be
 worked on goes to `pdkit state <n> --to abandoned --reason "<why>"`, and the
 draft comment stays for a human to post. Like an answer (section 5b), the move
-is made from where the issue stands — `new`, or `triaged` after a rework or an
-escalation — and not after a move to `triaged`, which would record a route
-nobody chose.
+is made from where the issue stands — `new`, or `triaged` after a rework, an
+escalation or a cleared quickfix route — and not after a move to `triaged`,
+which would record a route nobody chose.
 
 ## When the phase runs long
 
@@ -329,8 +329,9 @@ turns, read `${CLAUDE_PLUGIN_ROOT}/skills/triage/long-phase.md` and follow it.
 
 `/pd:plan <issue>` — or `/pd:quickfix <issue>` when the route is `quickfix`,
 and `/pd:diagnose <issue>` first when the issue is a bug on any other route.
-The route decides which, and taking a quickfix into planning is what `escalate`
-exists to undo. A bug is reproduced on the base before anyone plans its fix:
+The route decides which: `pdkit state <issue> --to planned` refuses an issue
+on the quickfix route, and to plan it after all, the route is chosen again
+here (section 0b). A bug is reproduced on the base before anyone plans its fix:
 `pdkit state <issue> --to planned` refuses one with no diagnosis on record, and
 names the command. What the person decided is under `## Decisions`, and
 neither the diagnosis nor the plan asks it again.

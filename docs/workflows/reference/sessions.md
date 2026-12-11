@@ -105,8 +105,8 @@ session runs on the model you chose.
 `pdkit next <n>` prints the command alone, and the summary names the same one,
 with a task running or none. After triage it names `/pd:diagnose` for a bug on
 a route that plans, until a diagnosis is on record, and `/pd:plan` once it is.
-After a rework or an escalation it names `/pd:triage` again, until triage has
-recorded the route it chose.
+After a rework, an escalation or a quickfix route cleared before any code, it
+names `/pd:triage` again, until triage has recorded the route it chose.
 From `pr-open` it points at `/pd:pr-status`, and going to a review round is
 your call — unless a maintainer's run of upstream's review skill requested
 changes on the commit the pull request stands on, which `pdkit pr refresh`

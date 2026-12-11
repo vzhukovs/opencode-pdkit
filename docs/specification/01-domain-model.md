@@ -57,8 +57,9 @@ merged ◄───────────────────────�
      pr-open ───────────┐
      review-in-progress ┴─► triaged   a rework: pdkit issue rework
      planned ─────────────► triaged   by hand only
-     triaged ─────────────► triaged   /pd:triage again: the route chosen
-                                      again after a rework or an escalation
+     triaged ─────────────► triaged   /pd:triage: the route chosen again
+                                      after a move back cleared it; and a
+                                      quickfix route cleared before any code
 
      back to sliced: a re-cut, pdkit state --to sliced with its reason
      slices-approved ───┐
@@ -102,11 +103,11 @@ edge itself; the section it links to says why.
 | `new` | `triaged` | `/pd:triage`, its record step: `pdkit state <n> --to triaged --route <route> --reason "…"` | — |
 | `new` | `answered` | `/pd:triage`, when the triage itself finds the cause outside the repository: `pdkit state <n> --to answered --reason "…"`, in its section on an answer, with no route recorded first | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `new` | `abandoned` | `/pd:triage`'s record step, for an issue not to be worked on — `invalid` is not a route: `pdkit state <n> --to abandoned --reason "…"`, with no route recorded first | — |
-| `triaged` | `triaged` | `/pd:triage`'s record step, on an issue a rework or an escalation brought back: the route chosen again | no route on record; `--route` and `--reason` ([rework](#the-rework-edge)) |
+| `triaged` | `triaged` | `/pd:triage`'s record step, on an issue a move back brought back with its route cleared — a rework, an escalation, or the move that follows: the route chosen again. And `/pd:triage`, on the person's yes, for an issue on the quickfix route to be planned instead: `pdkit state <n> --to triaged --reason "…"`, naming no route, clears it | no route on record, and `--route` and `--reason`; or the quickfix route, no `--route` and a `--reason` — on no other route ([rework](#the-rework-edge)) |
 | `triaged` | `quickfix` | `/pd:quickfix`, its first step | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)) |
-| `triaged` | `planned` | `/pd:plan`, once the plan is written and checked | on `redo`, the last attempt looked up; a new bug, a diagnosis on record ([diagnosis](#a-bugs-diagnosis--a-phase-with-no-state)) |
-| `triaged` | `answered` | `pdkit state <n> --to answered --reason "…"`, in `/pd:triage`'s section on an answer: `/pd:diagnose` goes on to it for a cause outside the repository, and `/pd:triage` takes it when it runs again after a rework or an escalation | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
-| `triaged` | `abandoned` | `/pd:triage`'s record step, run again after a rework or an escalation, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | — |
+| `triaged` | `planned` | `/pd:plan`, once the plan is written and checked | on `redo`, the last attempt looked up; a route that plans — not the quickfix route — and, where a move back cleared the route, triage's record step since ([rework](#the-rework-edge)); a new bug, a diagnosis on record ([diagnosis](#a-bugs-diagnosis--a-phase-with-no-state)) |
+| `triaged` | `answered` | `pdkit state <n> --to answered --reason "…"`, in `/pd:triage`'s section on an answer: `/pd:diagnose` goes on to it for a cause outside the repository, and `/pd:triage` takes it when it runs again after a move back cleared the route | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
+| `triaged` | `abandoned` | `/pd:triage`'s record step, run again after a move back cleared the route, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | — |
 | `quickfix` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
 | `quickfix` | `triaged` | `pdkit issue escalate`, from `/pd:quickfix` when the fix outgrows the thresholds | — |
 | `planned` | `plan-approved` | the person: `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`, which `/pd:plan` puts in front of them and does not run | a plan that passes its checks, the set frozen ([approval](#the-approval-is-read-not-typed)) |
@@ -189,8 +190,8 @@ one of four outcomes, and three of them lead to `planned` and one to
 `answered`, edges `triaged` already has; a state in between would only repeat
 them. And the rule is for new work: an issue planned before it existed — a
 pull request reworked back to triage, an answer turned into product work — and
-an adopted one, whose history before adoption was never recorded, move as they
-did.
+an adopted one, whose history before adoption was never recorded, are not held
+by it.
 
 ## The `rework` edge
 
@@ -216,8 +217,9 @@ asks where the issue stands before anything moves. `escalate` runs from
 the rework's refusal from `quickfix` names the escalation. From `planned` both
 refuse: going back to triage from a plan is the person's own move,
 `pdkit state <n> --to triaged --reason "…"`, which no phase makes. From
-anywhere else the refusal names what applies there — the way back where there
-is no edge, or the step `pdkit next` names.
+`triaged` on the quickfix route both name `/pd:triage`, which chooses the
+route again (below). From anywhere else the refusal names what applies there —
+the way back where there is no edge, or the step `pdkit next` names.
 
 The route is chosen again by triage, and so `pdkit next` sends a reworked issue
 to `/pd:triage`, not to `/pd:plan`: the objection is usually a requirement
@@ -230,12 +232,29 @@ name `/pd:plan` after an escalation, and a plan begun there had no requirement
 set to freeze, so it could not reach its approval.
 
 Triage's move is then from `triaged` to itself: the one edge from a state to
-the same state, accepted only on a record with no route — the one a rework or
-an escalation leaves — and the move that records the route chosen again. Until
+the same state, and the move that records the route chosen again, accepted
+with `--route` on a record with no route — the one a move back leaves. Until
 it is made, `pdkit next` names `/pd:triage`, with a line for the move that
 brought the issue back: the rejected approach after a rework, the requirements
-and their R-IDs after an escalation. No summary offers the edge as a move to
-make.
+and their R-IDs after an escalation, the route and its R-IDs after a quickfix
+route cleared (below). And the move to `planned` refuses the issue, with the
+same line: `pdkit next` named triage while the move went through all the same,
+recording `standard`, a route nobody had chosen again, with none of what
+triage writes on the way back. No summary offers the edge as a move to make.
+
+The same edge, naming no route, is a move back of triage's own, and the only
+one made before any code: an issue on the quickfix route that the person
+wants planned after all. The move to `planned` refuses the quickfix route and
+names `/pd:triage`. The route allocates no R-IDs, and `pdkit ids requirement`
+and `pdkit ids freeze` refuse it, so a plan on it could never be approved;
+`/pd:plan`, which did not ask the route, and a move typed by hand took the
+issue there all the same, and nothing brought it out. Triage, on the person's
+yes and while the issue is still `triaged`, clears the route:
+`pdkit state <n> --to triaged --reason "…"`. The entry rule accepts that move
+on the quickfix route and on no other, and asks for its reason; and it
+refuses a route recorded over `quickfix` in one move, since the R-IDs are
+allocated in between, on the record with no route. Once `/pd:quickfix` has
+moved the issue to `quickfix`, the way back is the escalation.
 
 ## The `re-cut` edge
 
@@ -315,11 +334,12 @@ which pointed back at `/pd:plan`, and past that the chain simply stopped.
 So `lib/state.js` carries `ADVANCES`, a state → skill table, and `nextStep()`
 resolves it against the record — against the record rather than the state,
 because one answer depends on the route: a `triaged` issue on the quickfix route
-goes to `/pd:quickfix`, and sending it to `/pd:plan` is what `escalate` exists to
-undo. Another depends on the last move: a `triaged` issue a rework or an
-escalation brought back, its route cleared, goes to `/pd:triage` until triage
-has recorded a route again, and only then where that route leads — a bug's
-diagnosis first among them ([rework](#the-rework-edge)). Three places print
+goes to `/pd:quickfix`, and the move to `planned` refuses it there. Another
+depends on the last move: a `triaged` issue a move back brought back, its
+route cleared — a rework, an escalation, a quickfix route cleared before any
+code — goes to `/pd:triage` until triage has recorded a route again, and only
+then where that route leads — a bug's diagnosis first among them
+([rework](#the-rework-edge)). Three places print
 it: the transition, the record, and the summary the
 `session-start` hook gives a session — on its first prompt, on a fork and after
 a compaction, as an entry of the session's instructions that the model reads on

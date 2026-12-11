@@ -97,8 +97,8 @@ bug to the rule; it refuses what it knows.
 
 **New work only.** The rule holds an issue that has never been planned and was
 not adopted. An issue planned before the phase existed — a pull request
-reworked back to triage, an answer turned into product work — moves as it did:
-the rule asks nothing of `answered` → `planned`, and nothing of a record whose
+reworked back to triage, an answer turned into product work — is not held by
+it: the rule asks nothing of `answered` → `planned`, and nothing of a record whose
 history has been to `planned`. An adopted issue's history before adoption was
 never recorded, so it cannot say the issue was not planned.
 

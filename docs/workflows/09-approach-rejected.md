@@ -20,8 +20,9 @@ identifiers keep their numbers, because an R-ID means one thing forever.
 So `pdkit next` names `/pd:triage`, not `/pd:plan`. Triage writes the objection
 as a requirement tagged `[review]`, settles with you what it changes, and asks
 the route again, last; it records the route by moving the issue from `triaged`
-to itself, which the machine accepts only after a rework or an escalation
-cleared the route. Then `/pd:plan` reads the refused plan as an earlier
+to itself, which the machine accepts only once a move back has cleared the
+route, and until then `pdkit state 12345 --to planned` refuses the issue and
+names `/pd:triage`. Then `/pd:plan` reads the refused plan as an earlier
 attempt, asks the decisions it rested on again, and does not recommend the
 refused answer.
 

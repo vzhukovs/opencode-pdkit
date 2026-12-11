@@ -17,7 +17,9 @@
  ***********************************************************************/
 
 // `pdkit issue rework` and `pdkit issue escalate`, the two commands that send
-// an issue back to triage, each from the states of its own situation.
+// an issue back to triage, each from the states of its own situation; and the
+// way back neither takes, before /pd:quickfix has run, where triage clears the
+// quickfix route itself.
 //
 // The machine has the edge to `triaged` from more states than either command
 // is for, and both took whichever edge they found: an escalation from an open
@@ -251,5 +253,55 @@ describe('rework runs from an open pull request, and from nowhere else', () => {
     assert.match(result.stderr, /pdkit issue escalate 9204/);
 
     assert.deepEqual(await snapshot(9204), before);
+  });
+});
+
+// Before /pd:quickfix has run there is no fix to escalate, and the way back to
+// triage is the third: /pd:triage, on the person's yes, clears the route and
+// chooses it again. The move to `planned` took the issue into a plan the
+// quickfix route could never approve — no R-IDs to freeze — and escalate,
+// typed there, named the rollback and the reset, which start the work over.
+describe('before /pd:quickfix, the route is chosen again by triage', () => {
+  test('state --to planned is refused on the quickfix route, naming /pd:quickfix and /pd:triage', async () => {
+    await move(9301, 'triaged', { route: 'quickfix', reason: 'a one-line fix' });
+    const before = await snapshot(9301);
+
+    const result = await pdkit('state', '9301', '--to', 'planned');
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /issue 9301 is on the quickfix route/);
+    assert.match(result.stderr, /\/pd:quickfix 9301/);
+    assert.match(result.stderr, /\/pd:triage 9301/);
+    assert.doesNotMatch(result.stderr, /pdkit rollback|pdkit reset/);
+
+    assert.deepEqual(await snapshot(9301), before);
+  });
+
+  for (const [action, issue] of /** @type {const} */ ([
+    ['escalate', 9302],
+    ['rework', 9303],
+  ])) {
+    test(`${action} from triaged on the quickfix route is refused, and /pd:triage is named`, async () => {
+      await move(issue, 'triaged', { route: 'quickfix', reason: 'a one-line fix' });
+      const before = await snapshot(issue);
+
+      const result = await pdkit('issue', action, String(issue), '--reason', 'bigger than it looked');
+      assert.notEqual(result.code, 0);
+      assert.match(result.stderr, new RegExp(`issue ${issue} is triaged`));
+      assert.match(result.stderr, /Nothing moved/);
+      assert.match(result.stderr, new RegExp(`/pd:triage ${issue}\\b`));
+      assert.doesNotMatch(result.stderr, /pdkit rollback|pdkit reset/);
+
+      assert.deepEqual(await snapshot(issue), before);
+    });
+  }
+
+  test('the move that clears the route names /pd:triage next', async () => {
+    await move(9304, 'triaged', { route: 'quickfix', reason: 'a one-line fix' });
+
+    const result = await pdkit('state', '9304', '--to', 'triaged', '--reason', 'planned after all');
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /issue 9304: triaged -> triaged/);
+    assert.match(result.stdout, /next: \/pd:triage 9304 — the quickfix route was cleared with no code written/);
+    assert.equal((await read(9304, { home })).route, null);
   });
 });

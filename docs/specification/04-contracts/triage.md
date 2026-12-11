@@ -56,7 +56,7 @@ written.
 
 **On the `quickfix` route tracing goes by issue number and no R-IDs are
 allocated.** A single `R1` on a one-line fix is ceremony for the sake of
-uniformity. Three consequences follow, and all three are implemented:
+uniformity. Four consequences follow, and all four are implemented:
 
 - the PR body carries `Fixes #12345` instead of a coverage table, and
   `Steps to check` stays mandatory regardless of diff size;
@@ -65,13 +65,25 @@ uniformity. Three consequences follow, and all three are implemented:
   runs on this route only;
 - **escalation.** If the fix outgrows the thresholds, `pdkit issue escalate
   <n>` rolls the state back to `triaged` and clears the route, and this command
-  runs again — `pdkit next` names it, not `/pd:plan`. It recovers the
-  requirements out of the issue, not out of the code already written, which it
-  reads as evidence; **R-IDs are allocated at that moment**, on the route the
-  person chooses again as the last question of step 7. The ordering is the
-  point: R-IDs derived from a finished diff describe what was built rather than
-  what was needed, and the whole trace becomes self-confirming. A plan begun
-  without them would have no requirement set to freeze.
+  runs again — `pdkit next` names it, not `/pd:plan`, and the move to
+  `planned` waits for it. It recovers the requirements out of the issue, not
+  out of the code already written, which it reads as evidence; **R-IDs are
+  allocated at that moment**, on the route the person chooses again as the
+  last question of step 7. The ordering is the point: R-IDs derived from a
+  finished diff describe what was built rather than what was needed, and the
+  whole trace becomes self-confirming. A plan begun without them would have
+  no requirement set to freeze.
+- **no plan.** `pdkit state <n> --to planned` refuses an issue on this route,
+  and names `/pd:quickfix`, or this command to plan it instead: a plan on it
+  would have no requirement set to freeze, and could never be approved.
+  Before `/pd:quickfix` has moved the issue, this command chooses the route
+  again: on the person's yes it clears it — `pdkit state <n> --to triaged
+  --reason "…"`, naming no route, a move the machine accepts on this route
+  alone — and runs as after an escalation, with no fix to read. The route is
+  recorded once the R-IDs are allocated: `pdkit ids requirement` refuses this
+  route, so the route is cleared first rather than replaced in one move.
+  Until it is recorded, `pdkit next` names this command, and the move to
+  `planned` refuses the issue.
 
 The `invalid` route is also a result: duplicate, already fixed, does not
 reproduce. Its output is a draft comment; publishing is a human action. The

@@ -39,13 +39,18 @@ code and report, and what they find goes back to the phase that writes it.
 ### `/pd:triage`
 
 - **Runs from** `new`; or `triaged`, when a rework or an escalation brought the
-  issue back with its route cleared. With no issue number, it shortlists the
-  backlog and writes nothing.
+  issue back with its route cleared, or on the quickfix route before
+  `/pd:quickfix`, to plan the issue instead. With no issue number, it
+  shortlists the backlog and writes nothing.
 - **Steps**
   - the prior context: every line after the invocation, kept verbatim;
-  - a record already there: continuing, a rework, an escalation, or starting
-    over, asked as one question. After an escalation the triage runs whole,
-    the code on the branch read as evidence rather than as the answer;
+  - a record already there: continuing, a rework, an escalation, a quickfix
+    to be planned instead, or starting over, asked as one question. A quickfix
+    to be planned has its route cleared first, on the person's yes:
+    `pdkit state <n> --to triaged --reason "…"`, naming no route. After an
+    escalation or a cleared route the triage runs whole — after an
+    escalation, the code on the branch read as evidence rather than as the
+    answer;
   - read and dedup, `pdkit issue fetch`: an open pull request stops it;
   - locate: the scouts' maps, merged into `research.md`;
   - classify: the nature, the size, and what upstream wants settled before any
@@ -57,18 +62,19 @@ code and report, and what they find goes back to the phase that writes it.
   - what is open, settled in rounds of questions;
   - everything read back, and a yes waited for;
   - record: the requirement IDs (none on `quickfix`), `issue.md`, the move —
-    from `triaged` to itself after a rework or an escalation, and until then
-    `pdkit next` names `/pd:triage`.
+    from `triaged` to itself after a move back cleared the route, and until
+    then `pdkit next` names `/pd:triage`, and the move to `planned` refuses
+    the issue.
 - **Dispatches** `pd-scout`, two or three in parallel to locate, and one more
   for a fact a question turns on; `pd-archaeologist`, on the `redo` route,
   after `pdkit issue history`.
 - **The person decides** what the issue asks for, its scope, whether upstream
   is asked first, and the route, in rounds; then the read-back. On a record
-  already there, which of the four situations it is.
+  already there, which of the five situations it is.
 - **Leaves it** `triaged`, with its route; or, with no route recorded,
   `abandoned` for an issue not to be worked on, and `answered` for an answer
   it found instead of a diff — each moved from where triage ran, `new`, or
-  `triaged` after a rework or an escalation.
+  `triaged` after a move back cleared the route.
 
 ### `/pd:diagnose`
 
@@ -101,8 +107,10 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:plan`
 
-- **Runs from** `triaged` — after a rework or an escalation, once triage has
-  run again and recorded a route — or `answered` back for product work;
+- **Runs from** `triaged` on a route that plans — after a move back cleared the
+  route, once triage has run again and recorded one; on the quickfix route the
+  move to `planned` refuses the issue, and names `/pd:triage` to plan it
+  instead — or `answered` back for product work;
   `planned`, where its review resumes at the step `pdkit next` names; and a
   proposed amendment that adds or replaces tasks, in whichever state its
   tasks run in.
@@ -453,7 +461,10 @@ Each is a scenario of its own, with the commands and the sessions.
   before anything else: the requirements derived from the issue, their R-IDs
   allocated, the route chosen again —
   [2 · A one-line fix](../02-one-line-fix.md). Escalate runs from `quickfix`
-  alone: once the pull request is open, the way back is a rework.
+  alone: once the pull request is open, the way back is a rework. To plan the
+  issue instead before `/pd:quickfix` has run, `/pd:triage` clears the route
+  on your yes and chooses it again, R-IDs allocated on the new one: the move
+  to `planned` refuses the quickfix route.
 - **An answer instead of a diff.** From `new`, when triage finds it, from
   `triaged`, mostly through `/pd:diagnose`, or from `planned`, to `answered`;
   then `resolved`, back to `planned`, or `abandoned` —

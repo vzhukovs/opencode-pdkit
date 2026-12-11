@@ -10,7 +10,9 @@ automated away:
    back and confirmed before `issue.md` is written. Running the next command is
    not a confirmation. After a rework, the reviewer's objection and the route
    again; after an escalation, the requirements, read from the issue rather
-   than from the fix, and the route again.
+   than from the fix, and the route again; and for an issue on the quickfix
+   route that you would rather plan, before any code, whether its route is
+   cleared, then the requirements and the route again.
 2. A bug's diagnosis — the hypotheses ranked, added to or ruled out, in one
    round before any is tested; an answer instead of a plan when the cause is
    outside the repository; and a waiver, with your reason, when a bug is

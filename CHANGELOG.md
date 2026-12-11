@@ -579,6 +579,29 @@ and their links go into the repository they were released from.
   case: the fix on the branch is evidence, the first triage's decisions are
   its recommendations, and its move is from `triaged` to itself, with
   `--route` and `--reason`.
+- **An issue triaged for the quickfix route could be planned into a dead
+  end.** `pdkit state <n> --to planned`, the move `/pd:plan` makes once its
+  plan is written, accepted an issue on the quickfix route and kept the
+  route. The quickfix route allocates no R-IDs, and `pdkit ids requirement`
+  and `pdkit ids freeze` refuse it, so the plan could never be approved, and
+  nothing chose the route again. The move now refuses the quickfix route and
+  names the ways forward: `/pd:quickfix <n>`, the route triage chose, or
+  `/pd:triage <n>` to plan the issue instead. Triage asks, and on your yes
+  clears the route — `pdkit state <n> --to triaged --reason "…"`, naming no
+  route, a move accepted on the quickfix route while the issue is still
+  `triaged`, and nowhere else — then runs again as after an escalation, with
+  no code to read: the requirements, their R-IDs on the new route, the route
+  chosen again. `pdkit next` names `/pd:triage` until it has recorded one.
+  `/pd:plan` says so before it plans anything, and `pdkit issue escalate` or
+  `pdkit issue rework` typed there names `/pd:triage` rather than the
+  rollback and the reset.
+- **After a rework or an escalation, the move to `planned` did not wait for
+  triage.** `pdkit next` named `/pd:triage` until triage had recorded the route
+  again, and `pdkit state <n> --to planned` went through all the same,
+  recording `standard`, a route nobody had chosen, without the requirements
+  triage writes on the way back; a bug was sent to `/pd:diagnose` instead. The
+  move now refuses until triage's record step has run, with the line
+  `pdkit next` prints — after a cleared quickfix route as well.
 - **A triage that ended without a route could not record its end.** Two of
   the ways `/pd:triage` ends are not a route — an issue not to be worked on,
   which goes to `abandoned`, and an answer it finds instead of a diff, which

@@ -155,6 +155,11 @@ as evidence, and allocates the R-IDs the route had none of. Escalate runs
 from `quickfix` only; once the pull request is open, the way back is
 `pdkit issue rework <n> --reason "…"`.
 
+No plan on this route: `pdkit state <n> --to planned` refuses it, since the
+route allocates no R-IDs and such a plan could never be approved. To plan it
+instead before `/pd:quickfix` has run, `/pd:triage <n>` chooses the route
+again: on your yes it clears it, and allocates the R-IDs on the new one.
+
 **multi-slice** — the standard cycle, then `/pd:pr` once per slice, in merge
 order, finishing each before starting the next.
 
@@ -177,9 +182,9 @@ the reporter still has to confirm.
 | `/pd:sync` | "where am I" | — | fork vs upstream, every worktree. Read-only | `flash#low` |
 | `/pd:editor [<n>]` | to work in the issue's tree | its worktree; `editor.path` set | the worktree opened in your IDE. Without a number, the current branch's issue | `flash#none` |
 | `/pd:open home\|issue\|tree [<n>]` | to look at the files | — | `$PDKIT_HOME`, `issues/<n>`, or the worktree in the file manager | `flash#none` |
-| `/pd:triage <n>` | a new issue — or no number, to pick one; again after a rework or an escalation, as `pdkit next` names it. Anything typed after the first line is recorded as prior context | — | questions in rounds, each with a recommended answer; on **your yes** to the read-back, the route and requirements → `triaged` | `sol#high` |
+| `/pd:triage <n>` | a new issue — or no number, to pick one; again after a rework or an escalation, as `pdkit next` names it, or to plan an issue on the quickfix route instead. Anything typed after the first line is recorded as prior context | — | questions in rounds, each with a recommended answer; on **your yes** to the read-back, the route and requirements → `triaged` | `sol#high` |
 | `/pd:diagnose <n>` | triage recorded a bug on a route that plans | `triaged`, `Nature: bug` | a repro tree on the base; a loop pdkit runs and counts; the bug minimized; hypotheses **you rank**, tested one at a time; the cause and whether a test can hold it → `diagnosis.md`. Fixes nothing. Not reproduced: a comment draft for you to post. A cause outside: an answer, not a plan | `sol#high`, diagnostician `opus#high` |
-| `/pd:plan <n>` | the route is standard — or an amendment adds tasks, or a session ended mid-plan | `triaged`; `planned`; a proposed amendment | scouts, `research.md`; the design in rounds, read back for **your yes**; `plan.md`, task files → `planned`; the critic's findings in rounds, revised until clean → **you approve** → `plan-approved` | `astra#xhigh`, critic `opus#xhigh` |
+| `/pd:plan <n>` | the route is standard — or an amendment adds tasks, or a session ended mid-plan | `triaged`, on a route that plans; `planned`; a proposed amendment | scouts, `research.md`; the design in rounds, read back for **your yes**; `plan.md`, task files → `planned`; the critic's findings in rounds, revised until clean → **you approve** → `plan-approved` | `astra#xhigh`, critic `opus#xhigh` |
 | `/pd:exec <n> [task]` | the plan is approved, or a review sent the work back | `plan-approved`; later, an open review — `pdkit next` names it | code, one worker per task, each case red before green, a receipt each; the touched packages' suites; upstream's review of the whole branch and `pd-auditor` beside it, what they find fixed — the auditor's findings **you decide** → `implemented` | `sonnet#high` |
 | `/pd:validate <n>` | the code is written — or it moved since the validation | `implemented`; `validated`, once the branch is on another tree — `pdkit next` names it | evidence from the running app, kept with the tree it ran on → `validated`; from `validated`, the run recorded on the new tree: the e2e and its stability again, and the steps the change touched | `terra#medium` |
 | `/pd:audit <n>` | validation is done, on the tree the branch stands on | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec`, then `/pd:validate` → `audited` once nothing blocks and the validation ran on this tree | `opus#high` |
@@ -547,6 +552,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | a maintainer's run of upstream's review requested changes on the pull request | `/pd:pr-sync <pr>` — `pdkit pr refresh <k>` reads the review, and `pdkit next <n>` names it |
 | a review round answered without a push, and `pdkit next <n>` still names it | `pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"` — the pull request waits on its reviewer again |
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>`, from `quickfix`, then `/pd:triage <n>` — the requirements from the issue, their R-IDs, the route again; once its pull request is open, `pdkit issue rework <n> --reason "<why>"` |
+| an issue triaged for the quickfix route is to be planned instead, and `/pd:quickfix` has not run | `/pd:triage <n>` — on your yes it clears the route, `pdkit state <n> --to triaged --reason "<why>"`, then the requirements, their R-IDs and the route again. `pdkit state <n> --to planned` refuses the quickfix route |
 | something must be set aside | `pdkit defer new --issue <n> --what "<it>"` — drafts the follow-up issue |
 | a task stopped because the plan is wrong | `pdkit task stop --finding <f.json>` — what is wrong, evidence, what else it reaches, the decision, what to change |
 | what goes in the amendment after a stop | `pdkit amendment draft --issue <n> --out <f.json>` in a new session on opus — `opus#xhigh`, the model the plan's critic runs on; no command sets it, so pick it in `/models`. Finish every `[FILL IN: …]` |

@@ -32,7 +32,7 @@ Two rules split the phase, and neither is new:
 
 | What is there | Start at |
 |---|---|
-| the issue `triaged` — or `answered`, and back for product work — and no `plan.md` | section 1 |
+| the issue `triaged` on a route that plans — or `answered`, and back for product work — and no `plan.md` | section 1 |
 | the issue `triaged` again after a rework, triage done since, the refused attempt's `plan.md` still on disk | section 1, the refused attempt read first (below) |
 | a draft `plan.md` whose `## Open decisions` holds the agreed design, and no task | section 3; the design is not asked again |
 | `planned`: "the plan is written, and the critic's round comes next" | section 4 |
@@ -44,6 +44,16 @@ Two rules split the phase, and neither is new:
 
 Nothing has to be pasted after the command. Anything that is pasted is read as
 one more answer from the person, not as a substitute for what the files hold.
+
+The route comes first, and `pdkit state <n>` shows it. An issue on the
+quickfix route, where `pdkit next <n>` names `/pd:quickfix <n>`, is not
+planned here: the route allocates no R-IDs, so a plan has no requirement set
+to freeze and could never be approved, and the move to `planned` at the end of
+section 3 refuses it. Say so, and stop: `/pd:quickfix <n>` is the route triage
+chose, and to plan it instead, `/pd:triage <n>` chooses the route again. Nor
+is an issue a rework, an escalation or a cleared quickfix route brought back,
+where `pdkit next <n>` names `/pd:triage <n>`: the move waits until triage
+has recorded the route.
 
 A bug with no diagnosis on record, where `pdkit next <n>` names
 `/pd:diagnose <n>`, is not planned here yet: the move to `planned` at the end
