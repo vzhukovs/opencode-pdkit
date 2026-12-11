@@ -865,4 +865,54 @@ describe('gh commands that write a branch without a push', () => {
       assert.equal(fired(line), null, line);
     }
   });
+
+  // gh sends the fields of a GET as its query string: with a read method
+  // named, `-f` and `-F` are a search, not a body. Read as a write, `gh api -X
+  // GET -f q=… search/issues` was refused for want of a reply token.
+  test('gh api: a read method named makes the fields a query, and the call a read', () => {
+    for (const line of [
+      'gh api -X GET -f q=1 repos/o/r',
+      'gh api repos/o/r -XGET -F per_page=100',
+      'gh api --method=get -f x=1 /user',
+      'gh api --method GET search/issues -f q=repo:o/r',
+      'gh api -X HEAD -f a=b repos/o/r',
+      'gh api -X GET --input query.json repos/o/r',
+      // The last method wins, as gh takes it.
+      'gh api -X DELETE -X GET -f a=b repos/o/r',
+      // A graphql query asked for with GET is still a query.
+      "gh api -X GET graphql -f query='query { viewer { login } }'",
+    ]) {
+      assert.equal(fired(line), null, line);
+    }
+  });
+
+  // pflag reads a short option inside a cluster, `-iX DELETE` as `-i -X
+  // DELETE`, and keeps the last value of an option given twice: each of these
+  // deleted a ref or created an issue with no rule matching it.
+  test('gh api: an option read as gh reads it, in a cluster and given twice', () => {
+    for (const line of [
+      'gh api -iX DELETE repos/o/r/git/refs/heads/main',
+      'gh api -iXDELETE repos/o/r/git/refs/heads/main',
+      'gh api -iX=DELETE repos/o/r/git/refs/heads/main',
+      'gh api -if title=x repos/o/r/issues',
+      'gh api -iF title=x repos/o/r/issues',
+      'gh api -X GET -X DELETE repos/o/r/git/refs/heads/main',
+      'gh api --method GET --method=DELETE repos/o/r/git/refs/heads/main',
+      'gh api -X GET repos/o/r/git/refs/heads/main --method DELETE',
+      // A graphql mutation is one whatever the method says.
+      "gh api -X GET graphql -f query='mutation { resolveReviewThread(input: {}) { thread { id } } }'",
+      // Sent as a REST call to the graphql path, the fields are its body.
+      "gh api /graphql -f query='mutation { resolveReviewThread(input: {}) { thread { id } } }'",
+    ]) {
+      assert.equal(fired(line), 'gh-api-write', line);
+    }
+  });
+
+  // An option that takes a value takes the next word whatever it starts with,
+  // as pflag does: that word is a header, a jq filter, not a method.
+  test('gh api: the value of an option is not read as an option', () => {
+    for (const line of ['gh api -H "Accept: application/json" repos/o/r', 'gh api --jq -XDELETE repos/o/r', 'gh api -q -fx repos/o/r', 'gh api -i repos/o/r']) {
+      assert.equal(fired(line), null, line);
+    }
+  });
 });

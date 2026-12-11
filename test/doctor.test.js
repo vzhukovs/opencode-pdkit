@@ -233,6 +233,13 @@ describe('the probe set', () => {
     assert.ok(GATE_PROBES.some((probe) => probe.deny && probe.token && /^git send-pack /.test(probe.command)), 'no send-pack');
     assert.ok(GATE_PROBES.some((probe) => probe.deny && probe.command === 'gh repo sync --force'), 'no gh repo sync --force');
   });
+
+  // gh api was read by words: a DELETE inside a cluster of short options went
+  // through, and a search sending its query as fields was refused.
+  test('includes a gh api method inside a cluster, and a search with fields let through', () => {
+    assert.ok(GATE_PROBES.some((probe) => probe.deny && /^gh api -[A-Za-z]+X /.test(probe.command)), 'no method inside a cluster');
+    assert.ok(GATE_PROBES.some((probe) => !probe.deny && /^gh api -X GET -f /.test(probe.command)), 'no read with fields');
+  });
 });
 
 describe('the self-test', () => {

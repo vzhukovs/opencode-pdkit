@@ -433,7 +433,7 @@ differently.** The parser was written for that second attempt.
 | `Writing to an open pull request requires a consent token for that pull request` | editing a live PR is publishing again | `pdkit gate open --issue <n> --pr <k> --kind reply` |
 | `Commenting on an upstream issue is a human action` | it is not our tracker | draft it, show it, let a human post it |
 | `Creating or changing an upstream issue is a write to someone else’s tracker` | same, and never gated open | `pdkit defer new` drafts it; you publish |
-| `gh api with a mutating method requires a consent token` | the API is not a way around the rules above | open the right token, or do not |
+| `gh api with a mutating method requires a consent token` | the API is not a way around the rules above; a method other than GET or HEAD, or with none named a field or `--input`, is a write | open the right token, or do not; a read that sends fields names its method, `gh api -X GET -f q=… search/issues` |
 | `git add -A and git add . stage whatever happens to be in the tree` | you would ship what you did not look at | list the paths |
 | `git rebase -i does not survive the Husky commit-msg hook` | it appends `Signed-off-by`, then rejects the duplicate | `git reset --soft <base> && git commit` |
 | `--no-verify skips the hooks` | those hooks add the sign-off and check the message | fix the commit instead |

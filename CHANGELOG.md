@@ -569,6 +569,17 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **`gh api` was read by words, not as gh reads its options.** A read that
+  sends fields was refused: `gh api -X GET -f q=… search/issues` searches,
+  gh sending the fields of a GET as its query string, and the gate took the
+  fields for a body and asked for a reply token. And a write went through
+  with no rule matching: `gh api -iX DELETE …` and `-if title=x …`, a method
+  or a field inside a cluster of short options, and `-X GET -X DELETE …`,
+  whose last method is the one gh sends. The options are read as gh reads
+  them now — in a cluster, joined to their value or apart, the last method
+  named, an option's value never taken for an option — and with GET or HEAD
+  named, fields and `--input` make no write; with no method, they make a POST.
+  A graphql document that is a mutation is one whatever the method.
 - **`pdkit publish` pushed tags where the configuration follows them.** The
   gate refuses a push that sends tags, `push.followTags` set in the
   configuration among them, but publish pushes outside the hook and wrote no

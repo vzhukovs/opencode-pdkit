@@ -71,9 +71,11 @@ does:
   where the command runs and judges what it runs, by every rule on this page
 - `gh pr create|new|edit|review|comment|close`; `gh issue create|new|comment|close|develop`
   are refused always
-- `gh api` with a mutating method or a body, in any spelling gh takes
-  (`-XDELETE`, `--field=…`), and `gh api graphql` carrying a mutation or
-  reading its document from a file
+- `gh api` with a mutating method, or with none named a field or a body, in
+  any spelling gh takes (`-XDELETE`, `-iX DELETE`, `--field=…`; of two
+  methods, the last), and `gh api graphql` carrying a mutation or reading its
+  document from a file. With GET named the fields are a query: `gh api -X GET
+  -f q=… search/issues` reads
 
 A push that names no refspec is checked against the branch its configuration
 sends it to: under `push.default=upstream`, the branch HEAD tracks, which for a
