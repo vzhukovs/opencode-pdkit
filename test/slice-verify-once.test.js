@@ -148,8 +148,8 @@ before(async () => {
   await commitAll(repo, 'feat: the whole change set');
 
   await state.transition(ISSUE, 'triaged', { home });
-  await state.transition(ISSUE, 'planned', { home });
   for (let i = 0; i < 3; i += 1) await ids.allocateRequirement(ISSUE, { home });
+  await state.transition(ISSUE, 'planned', { home });
   await ids.freezeRequirements(ISSUE, { home });
   await writeTask({ home, issue: ISSUE, id: 'T1', satisfies: ['R1'], owns: [API] });
   await writeTask({ home, issue: ISSUE, id: 'T2', satisfies: ['R2'], owns: [EXEC] });

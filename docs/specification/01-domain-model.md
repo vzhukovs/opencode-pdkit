@@ -71,7 +71,10 @@ merged ◄───────────────────────�
      new ──────┐
      triaged ──┤
      planned ──┴─► answered ─┬► resolved   pdkit close --finish --confirmed
-                             ├► planned    /pd:plan, for product work
+                             ├► planned    /pd:plan, for product work, over
+                             │             the R-IDs on record
+                             ├► triaged    /pd:triage, for product work: its
+                             │             requirements and route
                              └► abandoned  by hand: nobody answered
 
      dropped: pdkit state --to abandoned, with its reason
@@ -105,12 +108,12 @@ edge itself; the section it links to says why.
 | `new` | `abandoned` | `/pd:triage`'s record step, for an issue not to be worked on — `invalid` is not a route: `pdkit state <n> --to abandoned --reason "…"`, with no route recorded first | — |
 | `triaged` | `triaged` | `/pd:triage`'s record step, on an issue a move back brought back with its route cleared — a rework, an escalation, or the move that follows: the route chosen again. And `/pd:triage`, on the person's yes, for an issue on the quickfix route to be planned instead: `pdkit state <n> --to triaged --reason "…"`, naming no route, clears it | no route on record, and `--route` and `--reason`; or the quickfix route, no `--route` and a `--reason` — on no other route ([rework](#the-rework-edge)) |
 | `triaged` | `quickfix` | `/pd:quickfix`, its first step | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)) |
-| `triaged` | `planned` | `/pd:plan`, once the plan is written and checked | on `redo`, the last attempt looked up; a route that plans — not the quickfix route — and, where a move back cleared the route, triage's record step since ([rework](#the-rework-edge)); a new bug, a diagnosis on record ([diagnosis](#a-bugs-diagnosis--a-phase-with-no-state)) |
+| `triaged` | `planned` | `/pd:plan`, once the plan is written and checked | on `redo`, the last attempt looked up; a route that plans — not the quickfix route — and, where a move back cleared the route, triage's record step since ([rework](#the-rework-edge)); an R-ID allocated ([approval](#the-approval-is-read-not-typed)); a new bug, a diagnosis on record ([diagnosis](#a-bugs-diagnosis--a-phase-with-no-state)) |
 | `triaged` | `answered` | `pdkit state <n> --to answered --reason "…"`, in `/pd:triage`'s section on an answer: `/pd:diagnose` goes on to it for a cause outside the repository, and `/pd:triage` takes it when it runs again after a move back cleared the route | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `triaged` | `abandoned` | `/pd:triage`'s record step, run again after a move back cleared the route, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | — |
 | `quickfix` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
 | `quickfix` | `triaged` | `pdkit issue escalate`, from `/pd:quickfix` when the fix outgrows the thresholds | — |
-| `planned` | `plan-approved` | the person: `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`, which `/pd:plan` puts in front of them and does not run | a plan that passes its checks, the set frozen ([approval](#the-approval-is-read-not-typed)) |
+| `planned` | `plan-approved` | the person: `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`, which `/pd:plan` puts in front of them and does not run | a requirement set that is not empty, a plan that passes its checks, the set frozen ([approval](#the-approval-is-read-not-typed)) |
 | `planned` | `triaged` | no phase; only a move typed by hand — the person: `pdkit state <n> --to triaged --reason "…"`. Neither command that goes back takes it: `pdkit issue rework` and `pdkit issue escalate` each refuse a plan and name this move ([rework](#the-rework-edge)) | — |
 | `planned` | `answered` | no phase; only a move typed by hand — the person: `pdkit state <n> --to answered --reason "…"` | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `plan-approved` | `implemented` | `/pd:exec`, once upstream's review of the branch leaves nothing open | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)) |
@@ -135,7 +138,8 @@ edge itself; the section it links to says why.
 | `review-in-progress` | `merged` | `pdkit close --finish`, as from `pr-open` | — |
 | `review-in-progress` | `abandoned` | no phase; only a move typed by hand, as from `pr-open` | — |
 | `answered` | `resolved` | `pdkit close --finish --confirmed "…"`, in `/pd:close`, once the reporter or a maintainer confirmed | — |
-| `answered` | `planned` | `/pd:plan`, once the plan for the product work the answer implied is written; or the person: `pdkit state <n> --to planned` | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)) |
+| `answered` | `planned` | `/pd:plan`, once the plan for the product work the answer implied is written, on a record that holds the R-IDs it traces — an answer given after a triage allocated them; or the person: `pdkit state <n> --to planned` | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)); R-IDs on record, and not the quickfix route — otherwise refused, naming `/pd:triage` ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
+| `answered` | `triaged` | `/pd:triage`'s record step, when the answer implied product work: `pdkit state <n> --to triaged --route <route> --reason "…"`, after the R-IDs are allocated | `--route` and `--reason` ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `answered` | `abandoned` | no phase; only a move typed by hand — the person, when nobody answers: `pdkit state <n> --to abandoned --reason "…"` | — |
 
 Two commands write or remove a record without taking an edge, and neither is
@@ -166,8 +170,25 @@ design. A terminal "settled without a diff" was the obvious shape, and it is
 wrong: at the moment the findings are posted the issue is not settled, it is
 **waiting on the reporter**. The machine could already wait on a reviewer
 (`pr-open`, `awaiting-review` by domain) and could not wait on a
-reporter. Hence three exits, all of which happen: confirmed → `resolved`; the
-answer implies product work → back to `planned`; nobody answers → `abandoned`.
+reporter. Hence four exits, all of which happen: confirmed → `resolved`;
+nobody answers → `abandoned`; and the answer implies product work, which goes
+on one of two ways.
+
+That work is new scope, not the report the answer settled — in the live run
+that shaped this branch, the product drove a client and a machine on two
+versions and said nothing — and its requirements and route are triage's to
+settle with the person, as in any triage. So `/pd:triage` takes the issue back
+to `triaged`: its record step allocates the R-IDs, and the move records the
+route, asking for `--route` and `--reason` as triage's move after a move back
+does. The move straight back to `planned` stays for a record that holds R-IDs
+already, an answer given after a triage allocated them. A record that holds
+none is refused there, and so is one on the quickfix route, which allocates
+none: a triage that found the answer itself, from `new`, recorded no route and
+no requirement, and the move took the issue into a plan that traced to
+nothing. The refusal names `/pd:triage`. `pdkit next` names the close, and
+after it the way the product work goes — `/pd:plan` over the R-IDs on record,
+`/pd:triage` otherwise — and so do `pdkit close` refusing a close nobody
+confirmed, and `pdkit issue rework` and `pdkit issue escalate`, typed there.
 
 `resolved` is deliberately separate from `merged` and from `abandoned`. The
 first claims a change landed when none did; the second says the work was
@@ -189,9 +210,14 @@ It is a rule on a move rather than a state, deliberately. The diagnosis ends in
 one of four outcomes, and three of them lead to `planned` and one to
 `answered`, edges `triaged` already has; a state in between would only repeat
 them. And the rule is for new work: an issue planned before it existed — a
-pull request reworked back to triage, an answer turned into product work — and
-an adopted one, whose history before adoption was never recorded, are not held
-by it.
+pull request reworked back to triage — and an adopted one, whose history
+before adoption was never recorded, are not held by it. Nor is an issue
+answered before, back at `triaged` for the product work its answer implied:
+the answer measured the cause, outside the repository, and a diagnosis would
+find it there again and end in the answer already given. Before the edge back
+to triage that work went straight to `planned`, and no diagnosis was asked of
+it either. A cause outside the repository sends an issue to `/pd:diagnose` for
+the answer until the answer is given, and not after it.
 
 ## The `rework` edge
 
@@ -339,7 +365,15 @@ depends on the last move: a `triaged` issue a move back brought back, its
 route cleared — a rework, an escalation, a quickfix route cleared before any
 code — goes to `/pd:triage` until triage has recorded a route again, and only
 then where that route leads — a bug's diagnosis first among them
-([rework](#the-rework-edge)). Three places print
+([rework](#the-rework-edge)). And some depend on the requirement set: a
+`triaged` issue on a route that plans with no R-ID allocated goes to
+`/pd:triage`, which allocates them, as the move to `planned` refuses it until
+then; a plan with none, an adopted one, names `pdkit ids requirement` ahead of
+any step of its review; and `answered` names, after the close, `/pd:plan` for
+the product work over the R-IDs on record and `/pd:triage` otherwise
+([approval](#the-approval-is-read-not-typed),
+[answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)).
+Three places print
 it: the transition, the record, and the summary the
 `session-start` hook gives a session — on its first prompt, on a fork and after
 a compaction, as an entry of the session's instructions that the model reads on
@@ -350,7 +384,8 @@ argument [section 6](06-hooks.md) makes for hooks.
 Two states answer with a sentence rather than a command, and deliberately.
 `sliced` and `planned`-after-review wait on an approval that is a person's to
 give, and naming a skill there would name one that must not run yet. So does a
-proposed amendment once its review is done.
+proposed amendment once its review is done, and a plan with no R-ID, whose
+next step is the person's allocation.
 
 And the next command is not always the next phase. Code changes in one place —
 `/pd:exec`, or `/pd:quickfix` on its route — so while upstream's review of the
@@ -438,11 +473,34 @@ move to it read nothing. A plan `pdkit plan check` refuses could be approved,
 and the requirement set was frozen only by the `&&` in the approval line,
 `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`.
 
-The move now reads `plan.md` at the moment it is made and refuses one the
-checks refuse, then an open set. `pdkit ids freeze`, first in that line, refuses
-the same plan: a set frozen on a plan that cannot be approved could not take
-the requirement its fix may need, and nothing unfreezes it short of a rework.
+The move now reads the record and `plan.md` at the moment it is made, and
+refuses an empty requirement set, then a plan the checks refuse, then an open
+set. `pdkit ids freeze`, first in that line, refuses the first two in the same
+order: a set frozen on a plan that cannot be approved could not take the
+requirement its fix may need, and nothing unfreezes it short of a rework.
 Both read one answer, `lib/plan-approval.js`.
+
+An empty set is refused wherever a plan meets its R-IDs. A record on a route
+that plans could reach `planned` with none — a move to `triaged` typed with a
+route, a move back from a plan that had none, an answer triage found itself,
+an adoption — and its plan was approved over it: `pdkit plan check` read an
+empty set as no record and skipped its cross-check, and `pdkit ids freeze`
+froze nothing. The plan traced to nothing, and so did everything that reads
+the set after the approval: the audit's trace, the pull request's table of
+requirements, validation's `--requirement`. Now `plan check` says so, on one
+line; the freeze refuses it, for every caller, since a set frozen empty could
+take no R-ID after it; and the approval refuses it before the plan is read,
+naming `pdkit ids requirement`, since the plan's checks would have called for
+the plan to be redone when what it lacks is the allocation. A record with no
+route counts as standard, the route the move to `planned` records for it; the
+quickfix route, which allocates none and is never planned, is untouched.
+
+The refusal comes before the plan is written wherever an edge leads to it: the
+move to `planned` waits for an R-ID, from `triaged` and from `answered`, and
+`pdkit next` names `/pd:triage`, which allocates them. Adoption takes no edge,
+and an adopted plan is held at its approval like any other — the set is not
+history from before the adoption, and the plan traces it from then on — and
+its R-IDs are the requirements it already lists, allocated by the person.
 
 The other side of the approval is `pdkit task start`, which refuses an issue
 whose plan was not approved, or that has settled: `EXEC_ELIGIBLE` in

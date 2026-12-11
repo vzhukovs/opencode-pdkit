@@ -101,8 +101,8 @@ before(async () => {
   await commitAll(repo, 'feat: the whole change set');
 
   await state.transition(ISSUE, 'triaged', { home });
-  await state.transition(ISSUE, 'planned', { home });
   for (let i = 0; i < 4; i += 1) await ids.allocateRequirement(ISSUE, { home });
+  await state.transition(ISSUE, 'planned', { home });
   await ids.freezeRequirements(ISSUE, { home });
 
   await task('T1', ['R1'], [API]);
@@ -168,8 +168,8 @@ describe('a task that owns no files', () => {
 
   before(async () => {
     await state.transition(GATE, 'triaged', { home });
-    await state.transition(GATE, 'planned', { home });
     for (let i = 0; i < 5; i += 1) await ids.allocateRequirement(GATE, { home });
+    await state.transition(GATE, 'planned', { home });
     await ids.freezeRequirements(GATE, { home });
 
     await writeTask({ home, issue: GATE, id: 'T1', satisfies: ['R1'], owns: [API] });
@@ -1290,8 +1290,12 @@ describe('a base that fails the same command', () => {
     await writeFiles(broken, { [FILE]: '// SPDX-License-Identifier: Apache-2.0\nexport const theme = "dark";\n' });
     await commitAll(broken, 'feat(ui): dark');
 
+    // The R-ID the move to `planned` waits for, and the task that carries it
+    // into the one slice.
     await state.transition(7777, 'triaged', { home: brokenHome });
+    await ids.allocateRequirement(7777, { home: brokenHome });
     await state.transition(7777, 'planned', { home: brokenHome });
+    await writeTask({ home: brokenHome, issue: 7777, id: 'T1', satisfies: ['R1'], owns: [FILE] });
   });
 
   after(async () => {
@@ -1557,8 +1561,8 @@ describe('a local base branch behind upstream', () => {
     work = await commitAll(repo_, 'feat(ui): high contrast');
 
     await state.transition(issue, 'triaged', { home: home_ });
-    await state.transition(issue, 'planned', { home: home_ });
     await ids.allocateRequirement(issue, { home: home_ });
+    await state.transition(issue, 'planned', { home: home_ });
     await ids.freezeRequirements(issue, { home: home_ });
     await writeTask({ home: home_, issue, id: 'T1', satisfies: ['R1'], owns: [THEME] });
   });

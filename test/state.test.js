@@ -124,10 +124,10 @@ describe('transition table integrity', () => {
 
 // The conditions for entering a state are a list, in the order their refusals
 // are reported. What each one refuses is covered where the rule is exercised;
-// this only holds the shape a twelfth rule has to take.
+// this only holds the shape a fourteenth rule has to take.
 describe('the conditions for entering a state', () => {
-  test('are eleven rules, each saying when it applies and what it refuses', () => {
-    assert.equal(ENTRY_RULES.length, 11);
+  test('are thirteen rules, each saying when it applies and what it refuses', () => {
+    assert.equal(ENTRY_RULES.length, 13);
     for (const rule of ENTRY_RULES) {
       assert.equal(typeof rule.applies, 'function');
       assert.equal(typeof rule.refuse, 'function');
@@ -270,6 +270,7 @@ describe('the route', () => {
   // waits for triage to choose the route again instead (below).
   test('planning records the standard route', async () => {
     await transition(205, 'triaged', { home });
+    await allocateRequirement(205, { home });
     const moved = await transition(205, 'planned', { home });
     assert.equal(moved.ok, true, moved.error);
     assert.equal((await read(205, { home })).route, 'standard');
@@ -277,6 +278,7 @@ describe('the route', () => {
 
   test('triage can name a route, and only a real one', async () => {
     await transition(202, 'triaged', { home, route: 'multi-slice' });
+    await allocateRequirement(202, { home });
     assert.equal((await read(202, { home })).route, 'multi-slice');
 
     const refused = await transition(202, 'planned', { home, route: 'sideways' });
@@ -296,6 +298,7 @@ describe('the route', () => {
 describe('the redo route cannot skip the archaeology', () => {
   test('planning is refused until the previous attempt has been looked up', async () => {
     await transition(203, 'triaged', { home, route: 'redo' });
+    await allocateRequirement(203, { home });
 
     const refused = await transition(203, 'planned', { home });
     assert.equal(refused.ok, false);
@@ -325,6 +328,7 @@ describe('the redo route cannot skip the archaeology', () => {
 
   test('nothing else is held up by it', async () => {
     await transition(204, 'triaged', { home, route: 'standard' });
+    await allocateRequirement(204, { home });
     assert.equal((await transition(204, 'planned', { home })).ok, true);
   });
 });
@@ -366,9 +370,10 @@ describe('an issue whose deliverable is an answer, not a diff', () => {
   // The correction the measurement made to the design. The obvious move was a
   // terminal state meaning "settled without a diff", and the moment findings
   // are posted the issue is not settled — it is waiting on the reporter, which
-  // is exactly where #18284 sits.
-  test('answered is not terminal, and its exits are the three that happen', () => {
-    assert.deepEqual(TRANSITIONS['answered'], ['resolved', 'planned', 'abandoned']);
+  // is exactly where #18284 sits. The fourth exit takes the product work an
+  // answer implies back to triage, which settles its requirements and route.
+  test('answered is not terminal, and its exits are the four that happen', () => {
+    assert.deepEqual(TRANSITIONS['answered'], ['resolved', 'planned', 'triaged', 'abandoned']);
   });
 
   test('resolved is terminal and is not merged', async () => {
@@ -380,9 +385,12 @@ describe('an issue whose deliverable is an answer, not a diff', () => {
     assert.equal((await transition(601, 'merged', { home })).ok, false, 'terminal is terminal');
   });
 
-  // An answer that implies product work is not the end of the issue.
+  // An answer that implies product work is not the end of the issue. Straight
+  // back to planning over the R-IDs triage allocated before the answer; with
+  // none, through triage (below).
   test('the other exit leads back to planning', async () => {
     await transition(602, 'triaged', { home, route: 'standard' });
+    await allocateRequirement(602, { home });
     await captured(602);
     await transition(602, 'answered', { home, reason: 'environmental, and the product says nothing about it' });
 
@@ -391,6 +399,7 @@ describe('an issue whose deliverable is an answer, not a diff', () => {
 
   test('nothing else has to be captured to move', async () => {
     await transition(603, 'triaged', { home, route: 'standard' });
+    await allocateRequirement(603, { home });
     assert.equal((await transition(603, 'planned', { home })).ok, true, 'the demand belongs to `answered` alone');
   });
 });
@@ -1081,9 +1090,9 @@ describe('the review rejected the approach', () => {
     // preflight-green is on the way, and it is no longer free.
     await preflightGreen(issue, { home });
     await transition(issue, 'triaged', { home });
+    await allocateRequirement(issue, { home });
+    await allocateRequirement(issue, { home });
     await transition(issue, 'planned', { home });
-    await allocateRequirement(issue, { home });
-    await allocateRequirement(issue, { home });
     await freezeRequirements(issue, { home });
     await approvablePlan(issue, { home });
     await auditReviewed(issue, { home });
@@ -1153,8 +1162,8 @@ describe('after a rework, triage runs again', () => {
   async function reworked(issue) {
     await preflightGreen(issue, { home });
     await transition(issue, 'triaged', { home });
-    await transition(issue, 'planned', { home });
     await allocateRequirement(issue, { home });
+    await transition(issue, 'planned', { home });
     await freezeRequirements(issue, { home });
     await approvablePlan(issue, { home });
     await auditReviewed(issue, { home });
@@ -1377,6 +1386,7 @@ describe('a triaged issue on the quickfix route is not planned', () => {
       [554, 'redo'],
     ])) {
       await transition(issue, 'triaged', { home, route, reason: 'decided' });
+      await allocateRequirement(issue, { home });
       if (route === 'redo') {
         assert.match((await transition(issue, 'planned', { home })).error, /the previous attempt has not been looked up/, 'the redo rule still holds');
         await writeFile(join(home, 'issues', String(issue), 'archaeology.json'), JSON.stringify({ issue, attempt: null }));
@@ -1497,6 +1507,250 @@ describe('a quickfix route cleared before any code', () => {
 
     assert.equal((await transition(568, 'triaged', { home, route: 'quickfix', reason: 'one sentence after all; Q1 decided' })).ok, true);
     assert.equal(nextStep(await read(568, { home })), '/pd:quickfix 568');
+  });
+});
+
+// A plan traces each task to an R-ID, and only triage allocates them. A record
+// on a route that plans could reach `planned` with none — a move to `triaged`
+// typed with a route and nothing allocated, a move back from a plan that had
+// none — and its plan was approved over an empty set: `plan check` skipped its
+// cross-check, `ids freeze` froze nothing, and every reader of the set after
+// it read nothing. The move to `planned` waits for the R-IDs now, and `pdkit
+// next` names triage while it does.
+describe('a plan waits for the requirements it traces', () => {
+  test('the move to planned is refused with no R-ID allocated, naming /pd:triage — on a route that plans and on none', async () => {
+    for (const [issue, route] of /** @type {const} */ ([
+      [571, 'standard'],
+      [572, null],
+    ])) {
+      await transition(issue, 'triaged', { home, ...(route ? { route } : {}), reason: 'typed by hand' });
+      const journal = await readJournal({ issue }, { home });
+
+      const refused = await transition(issue, 'planned', { home });
+      assert.equal(refused.ok, false, String(route));
+      assert.match(refused.error, new RegExp(`^issue ${issue} has no requirement allocated, and a plan traces each task to one`), String(route));
+      assert.match(refused.error, new RegExp(`Run: /pd:triage ${issue}\\. Its record step allocates the R-IDs`), String(route));
+      // Worded as no edge refusal: the commands printing it add the rollback
+      // and the reset after one, and neither is the way here.
+      assert.doesNotMatch(refused.error, /is not an allowed transition/);
+
+      assert.equal((await read(issue, { home })).state, 'triaged', 'a refused move changes nothing');
+      assert.deepEqual(await readJournal({ issue }, { home }), journal, 'a refused move journals nothing');
+    }
+  });
+
+  test('pdkit next names /pd:triage while none is allocated, and /pd:plan once one is, which the move then takes', async () => {
+    await transition(573, 'triaged', { home, route: 'standard', reason: 'typed by hand' });
+    const before = await read(573, { home });
+    assert.equal(nextSkill(before), 'triage');
+    assert.equal(
+      nextStep(before),
+      '/pd:triage 573 — no requirement is allocated, and a plan traces each task to one: triage allocates the R-IDs in its record step',
+    );
+
+    assert.equal((await allocateRequirement(573, { home })).value, 1);
+    const after = await read(573, { home });
+    assert.equal(nextSkill(after), 'plan');
+    assert.equal(nextStep(after), '/pd:plan 573');
+    const moved = await transition(573, 'planned', { home });
+    assert.equal(moved.ok, true, moved.error);
+  });
+
+  // Before the diagnosis, as a move back's own line is: a diagnosis is for a
+  // plan, and a plan waits for the R-IDs it traces.
+  test('a bug with no R-ID goes to triage first, not to the diagnosis', async () => {
+    await transition(574, 'triaged', { home, route: 'standard', reason: 'typed by hand' });
+    await writeFile(join(home, 'issues', '574', 'issue.md'), '# ISSUE 574: a title\n\n- Route: standard\n- Nature: bug\n');
+    const record = await read(574, { home });
+
+    assert.equal(nextSkill(record, { diagnosis: { due: true, outcome: null } }), 'triage');
+    const refused = await transition(574, 'planned', { home });
+    assert.match(refused.error, /Run: \/pd:triage 574\./);
+    assert.doesNotMatch(refused.error, /\/pd:diagnose/);
+  });
+
+  // The more specific line: a move back names what triage does after it.
+  test('after a move back that cleared the route, its own line comes first', async () => {
+    await transition(575, 'triaged', { home, route: 'quickfix', reason: 'a one-line fix' });
+    await transition(575, 'quickfix', { home });
+    await transition(575, 'triaged', { home, reason: 'escalated from quickfix' });
+
+    assert.match((await transition(575, 'planned', { home })).error, /^issue 575 waits for triage to run again — the quickfix was escalated: /);
+    assert.match(nextStep(await read(575, { home })), /^\/pd:triage 575 — the quickfix was escalated: /);
+  });
+
+  // The quickfix route allocates none, and is not planned: its own refusal
+  // and its own next step, as before.
+  test('the quickfix route is untouched', async () => {
+    await transition(576, 'triaged', { home, route: 'quickfix', reason: 'a one-line fix' });
+    const record = await read(576, { home });
+
+    assert.equal(nextStep(record), '/pd:quickfix 576');
+    const refused = await transition(576, 'planned', { home });
+    assert.match(refused.error, /^issue 576 is on the quickfix route, which allocates no R-IDs: /);
+    assert.doesNotMatch(refused.error, /has no requirement allocated/);
+    assert.equal((await transition(576, 'quickfix', { home })).ok, true);
+  });
+
+  // Back from a plan to `triaged`, by hand, clears the route and keeps the
+  // R-IDs: planning goes on, and no triage is asked for. A plan that had none
+  // — an adopted one — goes to triage, which allocates them and records the
+  // route the move cleared.
+  test('back from a plan by hand: /pd:plan with R-IDs on record, /pd:triage with none', async () => {
+    await transition(577, 'triaged', { home, route: 'standard', reason: 'decided' });
+    await allocateRequirement(577, { home });
+    await transition(577, 'planned', { home });
+    assert.equal((await transition(577, 'triaged', { home, reason: 'the plan is redone' })).ok, true);
+    assert.equal(nextStep(await read(577, { home })), '/pd:plan 577');
+    assert.equal((await transition(577, 'planned', { home })).ok, true);
+
+    assert.equal((await adopt(578, { home, state: 'planned', reason: 'planned before the plugin' })).ok, true);
+    assert.equal((await transition(578, 'triaged', { home, reason: 'its requirements are settled first' })).ok, true);
+    const record = await read(578, { home });
+    assert.equal(record.route, null);
+    assert.match(nextStep(record), /^\/pd:triage 578 — no requirement is allocated/);
+    assert.match((await transition(578, 'planned', { home })).error, /Run: \/pd:triage 578\./);
+
+    assert.equal((await allocateRequirement(578, { home })).value, 1);
+    assert.equal((await transition(578, 'triaged', { home, route: 'standard', reason: 'R1 agreed; Q1 decided' })).ok, true);
+    assert.equal((await transition(578, 'planned', { home })).ok, true);
+  });
+
+  // The set is not history from before the adoption: the plan traces it from
+  // now on, and every reader after the approval reads it.
+  test('an issue adopted at triaged is held as any other, and sent to /pd:triage', async () => {
+    assert.equal((await adopt(579, { home, state: 'triaged', reason: 'triaged before the plugin' })).ok, true);
+
+    const refused = await transition(579, 'planned', { home });
+    assert.match(refused.error, /^issue 579 has no requirement allocated/);
+    assert.match(refused.error, /Run: \/pd:triage 579\./);
+    assert.equal(nextSkill(await read(579, { home })), 'triage');
+  });
+
+  // An adopted plan is the one plan still written with none: the approval
+  // refuses the empty set, so the line names what comes before it, ahead of
+  // any step of the plan's review.
+  test('on a plan with none, pdkit next names the allocation, ahead of the review and the approval', async () => {
+    assert.equal((await adopt(580, { home, state: 'planned', reason: 'planned before the plugin' })).ok, true);
+    const record = await read(580, { home });
+    const line =
+      'pdkit ids requirement 580 — no requirement is allocated, and the approval refuses an empty set: ' +
+      'once for each requirement the plan lists, in its order';
+
+    assert.equal(nextSkill(record), null, 'a command, not a phase');
+    assert.equal(nextStep(record), line);
+    assert.equal(nextStep(record, { undecided: { round: 1 } }), line);
+
+    assert.equal((await allocateRequirement(580, { home })).value, 1);
+    assert.equal(nextStep(await read(580, { home })), '/pd:plan 580 — the plan is written, and the critic\'s round comes next');
+  });
+});
+
+// The product work an answer implies is new scope: on the issue the branch was
+// measured on, the product drove a client and a machine on two versions and
+// said nothing. Its requirements and route are triage's to settle, and
+// `answered` had no edge back to it: the move to `planned` took the issue
+// straight from the answer, with the R-IDs a first triage had allocated for
+// the report, or with none when triage found the answer itself and recorded
+// nothing. Triage takes it back now, from `answered` to `triaged`, and the
+// direct move stays for a record that holds R-IDs.
+describe('an answer that implies product work', () => {
+  const captured = async (issue) => {
+    await mkdir(join(home, 'issues', String(issue), 'validation'), { recursive: true });
+    await writeFile(join(home, 'issues', String(issue), 'validation', 'V1.md'), '# RECEIPT V1\n');
+  };
+
+  /** Answered from new: triage found the answer itself, and recorded no route and no R-ID. */
+  async function answeredFromNew(issue) {
+    await captured(issue);
+    assert.equal((await transition(issue, 'answered', { home, reason: 'version skew' })).ok, true);
+    return read(issue, { home });
+  }
+
+  test('pdkit next names /pd:triage for it while no R-ID is allocated, after /pd:close', async () => {
+    const record = await answeredFromNew(581);
+
+    assert.equal(nextSkill(record), null, 'what follows is a decision: the reporter confirms, or the work goes on');
+    assert.equal(
+      nextStep(record),
+      '/pd:close 581 — once the reporter confirms; /pd:triage 581 if the answer implied product work: ' +
+        'no requirement is allocated for it, and triage settles its requirements and route',
+    );
+  });
+
+  test('the move to planned is refused there, naming /pd:triage', async () => {
+    await answeredFromNew(582);
+    const journal = await readJournal({ issue: 582 }, { home });
+
+    const refused = await transition(582, 'planned', { home });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /^issue 582 was answered with no requirement allocated, and the product work the answer implies is new scope/);
+    assert.match(refused.error, /Run: \/pd:triage 582\./);
+    assert.doesNotMatch(refused.error, /is not an allowed transition/);
+    assert.equal((await read(582, { home })).state, 'answered', 'a refused move changes nothing');
+    assert.deepEqual(await readJournal({ issue: 582 }, { home }), journal, 'a refused move journals nothing');
+  });
+
+  // Triage's record step: the R-IDs first, then the move, which records the
+  // route — as from `triaged` to itself after a move back cleared one.
+  test('triage takes it back from answered with the route and the reason, after the R-IDs, and planning follows', async () => {
+    await answeredFromNew(583);
+
+    assert.match((await transition(583, 'triaged', { home, reason: 'decided' })).error, /^issue 583: --route <route> is required/);
+    assert.match((await transition(583, 'triaged', { home, route: 'standard' })).error, /^issue 583: --reason is required/);
+    assert.equal((await read(583, { home })).state, 'answered', 'a refused move changes nothing');
+
+    assert.equal((await allocateRequirement(583, { home })).value, 1);
+    const moved = await transition(583, 'triaged', { home, route: 'multi-slice', reason: 'the product work: warn on the skew; Q1–Q3 decided' });
+    assert.equal(moved.ok, true, moved.error);
+
+    const record = await read(583, { home });
+    assert.equal(record.route, 'multi-slice');
+    assert.deepEqual(
+      record.history.map((move) => `${move.from} -> ${move.to}`),
+      ['new -> answered', 'answered -> triaged'],
+    );
+    const last = (await readJournal({ issue: 583 }, { home })).at(-1);
+    assert.equal(last.event, 'triaged');
+    assert.match(last.detail, /warn on the skew/);
+
+    assert.equal(nextStep(record), '/pd:plan 583');
+    assert.equal((await transition(583, 'planned', { home })).ok, true);
+    assert.equal((await read(583, { home })).route, 'multi-slice');
+  });
+
+  // An answer given after a triage that allocated R-IDs: the direct move stays,
+  // and the line names it as before.
+  test('a record that holds R-IDs goes straight back to planned, and pdkit next names /pd:plan', async () => {
+    await transition(584, 'triaged', { home, route: 'standard', reason: 'decided' });
+    await allocateRequirement(584, { home });
+    await captured(584);
+    await transition(584, 'answered', { home, reason: 'environmental' });
+
+    assert.equal(nextStep(await read(584, { home })), '/pd:close 584 — once the reporter confirms; back to /pd:plan 584 if the answer implied product work');
+    assert.equal((await transition(584, 'planned', { home })).ok, true);
+  });
+
+  // A plan on the quickfix route has no requirement set to freeze, and could
+  // never be approved: the record a hand-typed answer on that route leaves.
+  test('on the quickfix route the move to planned is refused as well, and /pd:triage named', async () => {
+    await transition(585, 'triaged', { home, route: 'quickfix', reason: 'a one-line fix' });
+    await captured(585);
+    await transition(585, 'answered', { home, reason: 'environmental after all' });
+
+    const refused = await transition(585, 'planned', { home });
+    assert.match(refused.error, /^issue 585 was answered with no requirement allocated, on the quickfix route/);
+    assert.match(refused.error, /Run: \/pd:triage 585\./);
+    assert.match(nextStep(await read(585, { home })), /; \/pd:triage 585 if the answer implied product work/);
+  });
+
+  test('an issue adopted at answered is held as any other', async () => {
+    assert.equal((await adopt(586, { home, state: 'answered', reason: 'answered before the plugin' })).ok, true);
+    assert.match((await transition(586, 'planned', { home })).error, /Run: \/pd:triage 586\./);
+  });
+
+  test('the moves offered from answered include triage', () => {
+    assert.deepEqual(movesFrom('answered'), ['resolved', 'planned', 'triaged', 'abandoned']);
   });
 });
 

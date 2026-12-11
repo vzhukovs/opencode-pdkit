@@ -520,6 +520,31 @@ describe('checkPlan', () => {
     );
   });
 
+  // An empty set is a set. The check read one as no record at all, and a plan
+  // over R1 and R2 passed on an issue that had allocated nothing: frozen
+  // empty and approved, it traced to nothing, and every reader of the set
+  // after it — the audit's trace, the pull request's table — read nothing.
+  test('and against an empty set, on every route that plans and on a record with no route', async () => {
+    for (const route of ['standard', 'multi-slice', 'redo', null]) {
+      const result = await checkPlan({ plan: parsePlan(plan()), record: { route, requirements: { ids: [], frozen: false } } });
+
+      assert.equal(result.ok, false, String(route));
+      const found = result.problems.filter((problem) => problem.check === 'requirements');
+      assert.equal(found.length, 1, `one line, not one per R-ID: ${JSON.stringify(found)}`);
+      assert.match(found[0].detail, /^the issue has no R-ID allocated, so the plan's R1, R2 trace to nothing on record: /);
+      assert.match(found[0].detail, /`pdkit ids requirement`, in triage's record step/);
+    }
+  });
+
+  // The quickfix route allocates no R-IDs, tracing by issue number; and a
+  // record not given, or one that carries no set, has none to read.
+  test('but not on the quickfix route, nor without a set to check against', async () => {
+    for (const record of [{ route: 'quickfix', requirements: { ids: [], frozen: false } }, { route: 'standard' }, undefined]) {
+      const result = await checkPlan({ plan: parsePlan(plan()), record });
+      assert.equal(result.ok, true, `${JSON.stringify(record)}: ${JSON.stringify(result.problems)}`);
+    }
+  });
+
   test('a dropped section is reported when the content is given', async () => {
     const withoutContext = plan().replace(/## Context[\s\S]*?\n## Frozen/, '## Frozen');
     const result = await checkPlan({ plan: parsePlan(withoutContext), content: withoutContext });

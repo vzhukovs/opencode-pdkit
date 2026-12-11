@@ -34,14 +34,14 @@
 import { test, describe, beforeEach, afterEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { markMerged, register } from '../lib/pr.js';
-import { transition } from '../lib/state.js';
+import { allocateRequirement, transition } from '../lib/state.js';
 import { list } from '../lib/worktree.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
@@ -251,6 +251,37 @@ describe('close: pull requests it could not re-read', () => {
 
     assert.notEqual(result.code, 0);
     assert.match(result.stderr, /is not finished — #18562/);
+  });
+});
+
+// An answered issue closes on the reporter's confirmation, and without one the
+// refusal names the other way on: the product work the answer implied. It
+// named the move to `planned`, which the machine refuses where no requirement
+// is allocated; that work is triaged first.
+describe('close: an answered issue nobody confirmed', () => {
+  /** @param {number} issue */
+  async function answered(issue) {
+    await mkdir(join(home, 'issues', String(issue), 'validation'), { recursive: true });
+    await writeFile(join(home, 'issues', String(issue), 'validation', 'V1.md'), '# RECEIPT V1\n');
+    assert.equal((await transition(issue, 'answered', { home, reason: 'version skew' })).ok, true);
+  }
+
+  test('names /pd:triage for the product work when no requirement is allocated', async () => {
+    await answered(ISSUE);
+
+    const result = await refused('close', String(ISSUE), '--finish');
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /is answered, which means the findings are out/);
+    assert.match(result.stderr, new RegExp(`If the answer implied product work instead, triage settles it first: /pd:triage ${ISSUE}\\n`));
+  });
+
+  test('and the move back to planned when the record holds the R-IDs it traces', async () => {
+    await transition(ISSUE, 'triaged', { home, route: 'standard', reason: 'decided' });
+    assert.equal((await allocateRequirement(ISSUE, { home })).ok, true);
+    await answered(ISSUE);
+
+    const result = await refused('close', String(ISSUE), '--finish');
+    assert.match(result.stderr, new RegExp(`If the answer implied product work instead, planning starts again: /pd:plan ${ISSUE}\\n`));
   });
 });
 

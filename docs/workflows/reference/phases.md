@@ -40,17 +40,19 @@ code and report, and what they find goes back to the phase that writes it.
 
 - **Runs from** `new`; or `triaged`, when a rework or an escalation brought the
   issue back with its route cleared, or on the quickfix route before
-  `/pd:quickfix`, to plan the issue instead. With no issue number, it
-  shortlists the backlog and writes nothing.
+  `/pd:quickfix`, to plan the issue instead, or with no R-ID allocated on a
+  route that plans; or `answered`, when the answer implied product work. With
+  no issue number, it shortlists the backlog and writes nothing.
 - **Steps**
   - the prior context: every line after the invocation, kept verbatim;
   - a record already there: continuing, a rework, an escalation, a quickfix
-    to be planned instead, or starting over, asked as one question. A quickfix
-    to be planned has its route cleared first, on the person's yes:
+    to be planned instead, an answer that implied product work, no R-ID
+    allocated, or starting over, asked as one question. A quickfix to be
+    planned has its route cleared first, on the person's yes:
     `pdkit state <n> --to triaged --reason "…"`, naming no route. After an
-    escalation or a cleared route the triage runs whole — after an
+    escalation, a cleared route or an answer the triage runs whole — after an
     escalation, the code on the branch read as evidence rather than as the
-    answer;
+    answer; after an answer, the findings, for the product work they imply;
   - read and dedup, `pdkit issue fetch`: an open pull request stops it;
   - locate: the scouts' maps, merged into `research.md`;
   - classify: the nature, the size, and what upstream wants settled before any
@@ -62,25 +64,28 @@ code and report, and what they find goes back to the phase that writes it.
   - what is open, settled in rounds of questions;
   - everything read back, and a yes waited for;
   - record: the requirement IDs (none on `quickfix`), `issue.md`, the move —
-    from `triaged` to itself after a move back cleared the route, and until
+    from `triaged` to itself after a move back cleared the route, and from
+    `answered` for the product work, each with `--route` and `--reason`; until
     then `pdkit next` names `/pd:triage`, and the move to `planned` refuses
-    the issue.
+    the issue. Where the route is on record and only the R-IDs are missing,
+    they are allocated and the route stands: no move.
 - **Dispatches** `pd-scout`, two or three in parallel to locate, and one more
   for a fact a question turns on; `pd-archaeologist`, on the `redo` route,
   after `pdkit issue history`.
 - **The person decides** what the issue asks for, its scope, whether upstream
   is asked first, and the route, in rounds; then the read-back. On a record
-  already there, which of the five situations it is.
-- **Leaves it** `triaged`, with its route; or, with no route recorded,
-  `abandoned` for an issue not to be worked on, and `answered` for an answer
-  it found instead of a diff — each moved from where triage ran, `new`, or
-  `triaged` after a move back cleared the route.
+  already there, which of the seven situations it is.
+- **Leaves it** `triaged`, with its route and its R-IDs; or, with no route
+  recorded, `abandoned` for an issue not to be worked on, and `answered` for
+  an answer it found instead of a diff — each moved from where triage ran,
+  `new`, or `triaged` after a move back cleared the route.
 
 ### `/pd:diagnose`
 
 - **Runs from** `triaged`: a bug on the standard, multi-slice or redo route,
   with no diagnosis on record — or one whose diagnosis found the cause outside
-  the repository, for the answer.
+  the repository, for the answer. Not for an issue answered before and back
+  for the product work its answer implied: the answer measured the cause.
 - **Steps**
   - what is known, and the symptom in the reporter's words, quoted exactly;
   - the repro tree, `pdkit diagnosis start`: `repro-DESKTOP-<n>`, on the base,
@@ -107,12 +112,14 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:plan`
 
-- **Runs from** `triaged` on a route that plans — after a move back cleared the
-  route, once triage has run again and recorded one; on the quickfix route the
-  move to `planned` refuses the issue, and names `/pd:triage` to plan it
-  instead — or `answered` back for product work;
-  `planned`, where its review resumes at the step `pdkit next` names; and a
-  proposed amendment that adds or replaces tasks, in whichever state its
+- **Runs from** `triaged` on a route that plans, with its R-IDs allocated —
+  after a move back cleared the route, once triage has run again and recorded
+  one; on the quickfix route the move to `planned` refuses the issue, and
+  names `/pd:triage` to plan it instead; with no R-ID, it refuses and names
+  `/pd:triage` too — or `answered` back for product work, over the R-IDs a
+  triage before the answer allocated, and otherwise through `/pd:triage`
+  first; `planned`, where its review resumes at the step `pdkit next` names;
+  and a proposed amendment that adds or replaces tasks, in whichever state its
   tasks run in.
 - **Steps**
   - reconnaissance: what earlier attempts settled, the traps, upstream's rules
@@ -130,7 +137,10 @@ code and report, and what they find goes back to the phase that writes it.
   - the findings, settled in rounds, each fact looked up first;
   - the revision: what was accepted, applied and nothing else;
     `pdkit plan revised` says whether another round or the approval is next;
-  - the approval, put in front of the person and not run.
+  - the approval, put in front of the person and not run: it refuses an empty
+    requirement set first, then a plan the checks refuse. On an adopted plan
+    with no R-ID, `pdkit next` names `pdkit ids requirement` before anything
+    else.
 - **Dispatches** `pd-scout`, one per gap in parallel at reconnaissance, and
   one for a fact a question or a finding turns on; `pd-plan-critic`, each
   round — one, or one per group of areas and one more across the whole plan,
@@ -472,8 +482,10 @@ Each is a scenario of its own, with the commands and the sessions.
   to `planned` refuses the quickfix route.
 - **An answer instead of a diff.** From `new`, when triage finds it, from
   `triaged`, mostly through `/pd:diagnose`, or from `planned`, to `answered`;
-  then `resolved`, back to `planned`, or `abandoned` —
-  [6 · An issue that ends in an answer](../06-ends-in-an-answer.md).
+  then `resolved`, `abandoned`, or on to the product work the answer implied:
+  back to `triaged` through `/pd:triage`, which settles its requirements and
+  route, or straight back to `planned` over the R-IDs a triage before the
+  answer allocated — [6 · An issue that ends in an answer](../06-ends-in-an-answer.md).
 - **A rework.** The reviewer rejected the approach: `pdkit issue rework`, back
   to `triaged` from `pr-open` or `review-in-progress`, and `/pd:triage` again
   before `/pd:plan` —

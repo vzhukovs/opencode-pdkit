@@ -42,7 +42,7 @@ import { IMPLEMENTER, STALL_LIMIT, handle as taskCompleted } from '../lib/hooks/
 import { escapeRegExp as esc } from '../lib/globs.js';
 import { read as readJournal } from '../lib/journal.js';
 import { recordDecisions, register } from '../lib/pr.js';
-import { adopt, movesFrom, setOwns, transition } from '../lib/state.js';
+import { adopt, allocateRequirement, movesFrom, setOwns, transition } from '../lib/state.js';
 import { WIRING } from '../opencode/bridge/hooks.js';
 import { subagentStop as subagentStopPayloads } from '../opencode/bridge/payload.js';
 import { database } from './helpers/opencode-db.js';
@@ -80,6 +80,9 @@ before(async () => {
   await execFileAsync('git', ['init', '-q', '-b', 'main'], { cwd: WORKTREE });
 
   await transition(ISSUE, 'triaged', { home });
+  // The R-ID T1 satisfies, as triage's record step allocates it: without one,
+  // the step named is triage's.
+  await allocateRequirement(ISSUE, { home });
   await setOwns(ISSUE, 'T1', ['packages/main/src/plugin/container-registry.ts'], { home });
 
   await mkdir(join(issueDir(home, ISSUE), 'tasks'), { recursive: true });
@@ -850,6 +853,7 @@ describe('re-anchoring', () => {
     // triaged bug not yet diagnosed goes to /pd:diagnose, not to the plan.
     test('a triaged bug not yet diagnosed is sent to /pd:diagnose, with its budget', async () => {
       await stop({ worktree: WORKTREE, home });
+      await allocateRequirement(7140, { home });
       await transition(7140, 'triaged', { home, route: 'standard' });
       await writeFile(join(home, 'issues', '7140', 'issue.md'), '# ISSUE 7140: a title\n\n- Route: standard\n- Nature: bug\n');
 

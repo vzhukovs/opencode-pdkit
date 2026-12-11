@@ -16,6 +16,13 @@ missing, and `adopted` explains why: an issue with no plan because nobody wrote 
 and an issue whose plan was lost are different things. Only from `new`: overwriting
 a live record would erase the one history that cannot be rebuilt.
 
+Adopted before its plan was approved, the work still plans over R-IDs: the set
+is not history from before the adoption, and the plan traces it from then on.
+Adopted at `triaged`, `pdkit next 12345` names `/pd:triage 12345`, which
+allocates them; adopted at `planned`, it names `pdkit ids requirement 12345`,
+once for each requirement the plan lists, and the approval refuses an empty set
+until then.
+
 ## Sessions and models
 
 Where each step runs and on which model — the columns are explained in

@@ -41,7 +41,7 @@ import { amendmentReview, nextContext as gather } from '../lib/next-context.js';
 import { markRevised } from '../lib/plan-review.js';
 import { nextContext } from '../lib/plan-revision.js';
 import { INTERFACE_PART, snapshot } from '../lib/plan-rounds.js';
-import { EXECUTION_PARTS, afterRevision, nextSkill, nextStep, readyForApproval, transition } from '../lib/state.js';
+import { EXECUTION_PARTS, afterRevision, allocateRequirement, nextSkill, nextStep, readyForApproval, transition } from '../lib/state.js';
 
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -280,7 +280,8 @@ describe('the step after a revision, read from disk', () => {
 
     beforeEach(async () => {
       await transition(ISSUE, 'triaged', { home, route: 'standard' });
-      await transition(ISSUE, 'planned', { home });
+      await allocateRequirement(ISSUE, { home });
+      assert.equal((await transition(ISSUE, 'planned', { home })).ok, true);
       await snapshot(ISSUE, { home });
       await writeFile(join(dir(), 'plan-review.md'), review('- B1: accepted'));
     });

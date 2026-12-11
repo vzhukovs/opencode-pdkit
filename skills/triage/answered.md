@@ -32,7 +32,10 @@ Three things this route asks that are easy to skip:
    both without a word, name that, and whether it should be its own issue.
 
 `answered` is **not** the end. It means the findings are out and the reporter
-has not spoken; from there the issue is `resolved` when someone confirms, back
-to `planned` if the answer implied product work, or `abandoned` if it goes
-quiet. Closing it on our own say-so would make the plugin the judge of whether
-someone else's problem went away.
+has not spoken; from there the issue is `resolved` when someone confirms, or
+`abandoned` if it goes quiet. If the answer implied product work, that work is
+new scope: this command takes the issue back to `triaged` for it, settling
+its requirements and route, and the move is from `answered` with `--route`
+and `--reason`; only an issue whose R-IDs a triage before the answer
+allocated goes straight back to `planned`. Closing it on our own say-so would
+make the plugin the judge of whether someone else's problem went away.

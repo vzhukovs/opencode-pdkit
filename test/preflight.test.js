@@ -1441,8 +1441,10 @@ describe('a sliced issue', () => {
     await commitAll(sliced, 'feat: change set');
 
     await state.transition(ISSUE, 'triaged', { home: slicedHome });
-    await state.transition(ISSUE, 'planned', { home: slicedHome });
+    // The R-IDs before the move, as triage's record step allocates them: the
+    // move to `planned` waits for one.
     for (let i = 0; i < 2; i += 1) await ids.allocateRequirement(ISSUE, { home: slicedHome });
+    await state.transition(ISSUE, 'planned', { home: slicedHome });
     await ids.freezeRequirements(ISSUE, { home: slicedHome });
     await writeTask({ home: slicedHome, issue: ISSUE, id: 'T1', satisfies: ['R1'], owns: [API] });
     await writeTask({ home: slicedHome, issue: ISSUE, id: 'T2', satisfies: ['R2'], owns: [EXEC] });

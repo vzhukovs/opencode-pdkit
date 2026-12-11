@@ -101,7 +101,7 @@ async function writeSpec(name, contents) {
  * @returns {Promise<void>}
  */
 async function atImplemented(issue) {
-  await approvablePlan(issue, { home, allocate: false });
+  await approvablePlan(issue, { home });
   for (const to of ['triaged', 'planned', 'plan-approved']) assert.ok((await transition(issue, to, { home })).ok, to);
   await auditReviewed(issue, { home });
   assert.ok((await transition(issue, 'implemented', { home })).ok);
@@ -456,7 +456,7 @@ describe('setting a step aside', () => {
   });
 
   test('finish moves an issue whose only failure was set aside', async () => {
-    await approvablePlan(ISSUE, { home, allocate: false });
+    await approvablePlan(ISSUE, { home });
     await transition(ISSUE, 'triaged', { home });
     await transition(ISSUE, 'planned', { home });
     await transition(ISSUE, 'plan-approved', { home });
@@ -852,7 +852,7 @@ describe('outcomes', () => {
 describe('finishing', () => {
   test('a passing validation moves the issue and writes the document', async () => {
     const issue = 8804;
-    await approvablePlan(issue, { home, allocate: false });
+    await approvablePlan(issue, { home });
     await transition(issue, 'triaged', { home });
     await transition(issue, 'planned', { home });
     await transition(issue, 'plan-approved', { home });
@@ -870,7 +870,7 @@ describe('finishing', () => {
 
   test('unverified still moves the issue — the gap is carried, not used as a wall', async () => {
     const issue = 8805;
-    await approvablePlan(issue, { home, allocate: false });
+    await approvablePlan(issue, { home });
     await transition(issue, 'triaged', { home });
     await transition(issue, 'planned', { home });
     await transition(issue, 'plan-approved', { home });
@@ -889,7 +889,7 @@ describe('finishing', () => {
 
   test('a failed step does not move the issue', async () => {
     const issue = 8806;
-    await approvablePlan(issue, { home, allocate: false });
+    await approvablePlan(issue, { home });
     await transition(issue, 'triaged', { home });
     await transition(issue, 'planned', { home });
     await transition(issue, 'plan-approved', { home });

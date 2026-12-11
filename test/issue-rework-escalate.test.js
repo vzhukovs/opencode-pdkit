@@ -32,14 +32,14 @@
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { read as readJournal } from '../lib/journal.js';
-import { read, transition } from '../lib/state.js';
+import { allocateRequirement, read, transition } from '../lib/state.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 
@@ -90,6 +90,7 @@ async function quickfix(issue) {
 /** @param {number} issue */
 async function planned(issue) {
   await move(issue, 'triaged', { route: 'standard', reason: 'a feature' });
+  assert.equal((await allocateRequirement(issue, { home })).ok, true);
   await move(issue, 'planned');
 }
 
@@ -304,4 +305,32 @@ describe('before /pd:quickfix, the route is chosen again by triage', () => {
     assert.match(result.stdout, /next: \/pd:triage 9304 — the quickfix route was cleared with no code written/);
     assert.equal((await read(9304, { home })).route, null);
   });
+});
+
+// From `answered`, the product work the answer implied goes back to triage
+// through triage itself: its record step takes the edge and records the
+// route. Neither command is for it, and with the edge there the machine's
+// refusal for want of a route named nothing at all.
+describe('from answered, the way back to triage is /pd:triage', () => {
+  for (const [action, issue] of /** @type {const} */ ([
+    ['rework', 9401],
+    ['escalate', 9402],
+  ])) {
+    test(`${action} from answered is refused, and /pd:triage is named`, async () => {
+      await mkdir(join(home, 'issues', String(issue), 'validation'), { recursive: true });
+      await writeFile(join(home, 'issues', String(issue), 'validation', 'V1.md'), '# RECEIPT V1\n');
+      await move(issue, 'answered', { reason: 'version skew' });
+      const before = await snapshot(issue);
+
+      const result = await pdkit('issue', action, String(issue), '--reason', 'the product should warn');
+      assert.notEqual(result.code, 0);
+      assert.match(result.stderr, new RegExp(`issue ${issue} is answered`));
+      assert.match(result.stderr, /Nothing moved/);
+      assert.match(result.stderr, new RegExp(`From answered, the product work the answer implied goes back to triage through triage itself`));
+      assert.match(result.stderr, new RegExp(`/pd:triage ${issue}\\b`));
+      assert.doesNotMatch(result.stderr, /pdkit rollback|pdkit reset/);
+
+      assert.deepEqual(await snapshot(issue), before);
+    });
+  }
 });

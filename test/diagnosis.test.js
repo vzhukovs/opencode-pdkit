@@ -40,7 +40,7 @@ import { validateReceipt } from '../lib/evidence.js';
 import { read as readJournal } from '../lib/journal.js';
 import { nextContext } from '../lib/next-context.js';
 import { render, validateSections } from '../lib/render.js';
-import { adopt, nextSkill, nextStep, read as readState, transition } from '../lib/state.js';
+import { adopt, allocateRequirement, nextSkill, nextStep, read as readState, transition } from '../lib/state.js';
 import { cleanup, commitAll, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
 const exec = promisify(execFile);
@@ -56,8 +56,12 @@ after(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/** An issue triage recorded, of this nature, on this route. */
+/**
+ * An issue triage recorded, of this nature, on this route — with its R-ID on a
+ * route that plans, as triage's record step allocates it before the move.
+ */
 async function triaged(issue, nature, route = 'standard') {
+  if (route !== 'quickfix') assert.equal((await allocateRequirement(issue, { home })).ok, true);
   await transition(issue, 'triaged', { home, route, reason: 'triaged for the test' });
   await mkdir(join(home, 'issues', String(issue)), { recursive: true });
   await writeFile(join(home, 'issues', String(issue), 'issue.md'), `# ISSUE ${issue}: a title\n\n- Route: ${route}\n- Nature: ${nature}            <!-- bug | feature -->\n- Size: standard\n`);
@@ -113,6 +117,18 @@ describe('whether a diagnosis is due', () => {
     const reworked = record({ history: [{ to: 'triaged' }, { to: 'planned' }, { to: 'plan-approved' }, { to: 'pr-open' }, { to: 'triaged' }] });
     assert.equal(diagnosis.due(reworked, 'bug'), false);
     assert.equal(diagnosis.due(record({ adopted: { state: 'pr-open' } }), 'bug'), false);
+  });
+
+  // Answered, and back for the product work the answer implied: the cause is
+  // on record, in the answer's capture and its findings, and a diagnosis
+  // would find it outside again — the answer already given. Before the edge
+  // back to triage the work went straight to `planned`, and no diagnosis was
+  // asked of it either.
+  test('not for an issue answered before, back for the product work its answer implied', () => {
+    const back = record({ history: [{ to: 'triaged' }, { to: 'answered' }, { to: 'triaged' }] });
+    assert.equal(diagnosis.due(back, 'bug'), false);
+    assert.equal(diagnosis.answered(back), true);
+    assert.equal(diagnosis.answered(record()), false);
   });
 });
 
@@ -305,6 +321,7 @@ describe('the move to planned', () => {
     assert.equal((await adopt(7116, { state: 'pr-open', reason: 'predates the plugin', home })).ok, true);
     assert.equal((await transition(7116, 'triaged', { home, reason: 'rework: the approach' })).ok, true);
     await writeFile(join(home, 'issues', '7116', 'issue.md'), '- Nature: bug\n');
+    assert.equal((await allocateRequirement(7116, { home })).ok, true, 'the objection, allocated in triage\'s record step');
     assert.equal((await transition(7116, 'triaged', { home, route: 'standard', reason: 'the objection as a requirement; Q1 decided' })).ok, true);
     const moved = await transition(7116, 'planned', { home });
     assert.equal(moved.ok, true, moved.error);
@@ -326,6 +343,44 @@ describe('what runs next', () => {
     assert.match(nextStep(triagedRecord, { diagnosis: { due: true, outcome: 'out-of-repo' } }) ?? '', /^\/pd:diagnose 7120 — the cause is outside this repository/);
   });
 
+  // Until the answer is given. After it, what brings the issue back to
+  // `triaged` is the product work the answer implied, and that is planned.
+  test('a cause outside the repository, once answered, is not sent back for another answer', () => {
+    const context = { diagnosis: { due: false, outcome: 'out-of-repo', answered: true } };
+    assert.equal(nextSkill(triagedRecord, context), 'plan');
+    assert.equal(nextStep(triagedRecord, context), '/pd:plan 7120');
+  });
+
+  test('a bug answered after its diagnosis comes back for the product work: planned, not diagnosed again', async () => {
+    await triaged(7122, 'bug');
+    const recorded = await diagnosis.recordOutcome({ issue: 7122, outcome: 'out-of-repo', values: { reported: 'q', cause: { text: 'the podman 6 client against a 5.8 machine' } }, home });
+    assert.equal(recorded.ok, true);
+    await mkdir(join(home, 'issues', '7122', 'validation'), { recursive: true });
+    await writeFile(join(home, 'issues', '7122', 'validation', 'V1.md'), '# RECEIPT V1\n');
+    assert.equal((await transition(7122, 'answered', { home, reason: 'version skew' })).ok, true);
+    assert.equal((await transition(7122, 'triaged', { home, route: 'standard', reason: 'warn on the skew; Q1 decided' })).ok, true);
+
+    const record = await readState(7122, { home });
+    const context = await nextContext(record, { home });
+    assert.deepEqual(context.diagnosis, { due: false, outcome: 'out-of-repo', answered: true });
+    assert.equal(nextStep(record, context), '/pd:plan 7122');
+    assert.equal((await transition(7122, 'planned', { home })).ok, true);
+  });
+
+  test('a bug triage answered itself, back for the product work, is not held for a diagnosis', async () => {
+    await mkdir(join(home, 'issues', '7123', 'validation'), { recursive: true });
+    await writeFile(join(home, 'issues', '7123', 'validation', 'V1.md'), '# RECEIPT V1\n');
+    assert.equal((await transition(7123, 'answered', { home, reason: 'version skew' })).ok, true);
+    // Triage's record step, for the product work: the R-IDs, issue.md, the move.
+    assert.equal((await allocateRequirement(7123, { home })).ok, true);
+    await writeFile(join(home, 'issues', '7123', 'issue.md'), '# ISSUE 7123: a title\n\n- Route: standard\n- Nature: bug\n');
+    assert.equal((await transition(7123, 'triaged', { home, route: 'standard', reason: 'warn on the skew; Q1 decided' })).ok, true);
+
+    const record = await readState(7123, { home });
+    assert.equal(nextStep(record, await nextContext(record, { home })), '/pd:plan 7123');
+    assert.equal((await transition(7123, 'planned', { home })).ok, true);
+  });
+
   test('the quickfix route and a feature are as they were', () => {
     assert.equal(nextStep({ ...triagedRecord, route: 'quickfix' }, { diagnosis: { due: false, outcome: null } }), '/pd:quickfix 7120');
     assert.equal(nextStep(triagedRecord, { diagnosis: { due: false, outcome: null } }), '/pd:plan 7120');
@@ -335,7 +390,7 @@ describe('what runs next', () => {
   test('the context is read for triaged and for no other state', async () => {
     await triaged(7121, 'bug');
     const record = await readState(7121, { home });
-    assert.deepEqual((await nextContext(record, { home })).diagnosis, { due: true, outcome: null });
+    assert.deepEqual((await nextContext(record, { home })).diagnosis, { due: true, outcome: null, answered: false });
     assert.equal((await nextContext({ ...record, state: 'planned' }, { home })).diagnosis, undefined);
   });
 });

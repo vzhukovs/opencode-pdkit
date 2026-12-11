@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { block, list, open, unblock } from '../lib/blocks.js';
-import { transition } from '../lib/state.js';
+import { allocateRequirement, transition } from '../lib/state.js';
 
 const exec = promisify(execFile);
 const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
@@ -99,6 +99,8 @@ describe('block and unblock', () => {
 describe('where a block is said', () => {
   test('next says what the issue waits on before the step, and how it ends', async () => {
     await transition(ISSUE, 'triaged', { home, route: 'standard' });
+    // As triage's record step leaves it: with no R-ID, the step is triage's.
+    await allocateRequirement(ISSUE, { home });
     assert.equal((await pdkit('issue', 'block', String(ISSUE), '--by', '18950', '--reason', 'the checker API')).code, 0);
 
     const out = await pdkit('next', String(ISSUE));

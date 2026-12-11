@@ -95,17 +95,22 @@ after reading it back to the person, and two copies of one fact disagree after
 the next triage renders `issue.md` again. An issue with no such line is not a
 bug to the rule; it refuses what it knows.
 
-**New work only.** The rule holds an issue that has never been planned and was
-not adopted. An issue planned before the phase existed — a pull request
-reworked back to triage, an answer turned into product work — is not held by
-it: the rule asks nothing of `answered` → `planned`, and nothing of a record whose
-history has been to `planned`. An adopted issue's history before adoption was
-never recorded, so it cannot say the issue was not planned.
+**New work only.** The rule holds an issue that has never been planned nor
+answered, and was not adopted. An issue planned before the phase existed — a
+pull request reworked back to triage — is not held by it: the rule asks
+nothing of a record whose history has been to `planned`. An issue answered
+before is not held either, back at `triaged` for the product work its answer
+implied, or planned straight from `answered` over the R-IDs on record: the
+answer measured the cause, outside the repository, and a diagnosis would find
+it there again. An adopted issue's history before adoption was never
+recorded, so it cannot say the issue was not planned.
 
 **What runs next.** `pdkit next`, `pdkit state` and the session-start summary
-name `/pd:diagnose <n>` after triage for such a bug, `/pd:plan <n>` once an
-outcome is recorded, and `/pd:diagnose <n>` again after an `out-of-repo` one,
-for the answer. The quickfix route is untouched.
+name `/pd:diagnose <n>` after triage for such a bug — after `/pd:triage`
+where no R-ID is allocated yet — `/pd:plan <n>` once an outcome is recorded,
+and `/pd:diagnose <n>` again after an `out-of-repo` one, for the answer, until
+the answer is given: an issue back from `answered` is back for the product
+work, and goes to `/pd:plan`. The quickfix route is untouched.
 
 **What it does not hold.** That the cause recorded is the right one. A
 `reproduced` outcome stands on a red run pdkit saw on the reporter's symptom;

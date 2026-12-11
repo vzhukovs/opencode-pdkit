@@ -32,7 +32,7 @@ Two rules split the phase, and neither is new:
 
 | What is there | Start at |
 |---|---|
-| the issue `triaged` on a route that plans — or `answered`, and back for product work — and no `plan.md` | section 1 |
+| the issue `triaged` on a route that plans, its R-IDs allocated — or `answered` with R-IDs on record, and back for product work — and no `plan.md` | section 1 |
 | the issue `triaged` again after a rework, triage done since, the refused attempt's `plan.md` still on disk | section 1, the refused attempt read first (below) |
 | a draft `plan.md` whose `## Open decisions` holds the agreed design, and no task | section 3; the design is not asked again |
 | `planned`: "the plan is written, and the critic's round comes next" | section 4 |
@@ -54,6 +54,13 @@ chose, and to plan it instead, `/pd:triage <n>` chooses the route again. Nor
 is an issue a rework, an escalation or a cleared quickfix route brought back,
 where `pdkit next <n>` names `/pd:triage <n>`: the move waits until triage
 has recorded the route.
+
+Nor is an issue with no R-ID allocated — `pdkit state <n>` shows
+`requirements : —` — triaged or answered: each task traces to one, and the
+move to `planned` refuses the issue until triage's record step has allocated
+them. `pdkit next <n>` names `/pd:triage <n>` there. Say so, and stop, before
+any reconnaissance: a plan written first is written against requirements
+nobody agreed.
 
 A bug with no diagnosis on record, where `pdkit next <n>` names
 `/pd:diagnose <n>`, is not planned here yet: the move to `planned` at the end
@@ -731,8 +738,11 @@ The approval is the person's, and it is a command:
 of them with the `why:` that `pdkit plan revised` printed, and do not run it.
 The freeze is what makes R-IDs a trace rather than a numbering: after it,
 they cannot be renumbered under a pull request that already cites them. Both
-refuse a plan that fails `pdkit plan check`. The person can still ask for
-another round, a full one included.
+refuse an empty requirement set, then a plan that fails `pdkit plan check`.
+An adopted plan may have no R-ID on record: then `pdkit next <n>` names
+`pdkit ids requirement <n>`, once for each requirement the plan lists, in its
+order, before the approval — the person's command, as the approval is. The
+person can still ask for another round, a full one included.
 
 ## Reviewing an amendment
 

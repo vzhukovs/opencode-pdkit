@@ -35,8 +35,12 @@ every state, with no way to open a gate for it.
 
 **`answered` is not the end.** At the moment the findings are posted you are
 waiting on the reporter, and three things happen: they confirm, and the issue goes
-to `resolved`; the answer turns out to imply product work, and it goes back to
-`planned`; nobody replies, and it goes to `abandoned`.
+to `resolved`; nobody replies, and it goes to `abandoned`; or the answer turns
+out to imply product work. That work is new scope, and `/pd:triage 12345`
+settles its requirements and route with you and takes the issue back to
+`triaged` — or, when a triage before the answer allocated R-IDs, it goes
+straight back to `planned` through `/pd:plan 12345`. `pdkit next 12345` names
+which, and `pdkit state 12345 --to planned` refuses an issue with none.
 
 ```
 pdkit close --issue 12345 --finish --confirmed "@reporter, 2026-08-09"

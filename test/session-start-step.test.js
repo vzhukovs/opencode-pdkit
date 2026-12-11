@@ -45,6 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { start } from '../lib/active.js';
+import { recordOutcome } from '../lib/diagnosis.js';
 import { handle } from '../lib/hooks/session-start.js';
 import { append } from '../lib/journal.js';
 import { markRevised } from '../lib/plan-review.js';
@@ -53,7 +54,7 @@ import { recordDecisions } from '../lib/pr.js';
 import { BODY_DEPENDENT, CHECK_IDS } from '../lib/preflight/index.js';
 import { write as writePreflight } from '../lib/preflight/record.js';
 import { record as recordReview } from '../lib/self-review.js';
-import { adopt, transition } from '../lib/state.js';
+import { adopt, allocateRequirement, transition } from '../lib/state.js';
 import { skillReport } from './helpers/audit-review.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
@@ -164,10 +165,15 @@ async function answers(seed) {
 /** The issue directory in a home. */
 const dir = (home) => join(home, 'issues', String(ISSUE));
 
-/** Adopt the issue at `state`, on the standard route unless one is given. */
-async function adopted(home, state, route) {
+/**
+ * Adopt the issue at `state`, on the standard route unless one is given, with
+ * the R-ID the work traces on a route that plans; `allocated: false` leaves
+ * the set empty, as adoption itself does.
+ */
+async function adopted(home, state, route, { allocated = true } = {}) {
   const result = await adopt(ISSUE, { state, reason: 'a fixture', home, ...(route ? { route } : {}) });
   assert.equal(result.ok, true, result.error);
+  if (allocated && route !== 'quickfix') assert.equal((await allocateRequirement(ISSUE, { home })).ok, true);
 }
 
 /** An open pull request as `pdkit pr refresh` leaves it, read on `head`. */
@@ -330,16 +336,41 @@ const CASES = [
       return FIX;
     },
   },
+  // `answered` names the close, and the product work after it: straight to a
+  // plan over the R-IDs on record, or to triage, which allocates them.
   {
-    name: 'answered: the close, once the reporter confirms',
-    rule: new RegExp(`^/pd:close ${ISSUE} — once the reporter confirms`),
+    name: 'answered with R-IDs: the close, once the reporter confirms, or /pd:plan for product work',
+    rule: new RegExp(`^/pd:close ${ISSUE} — once the reporter confirms; back to /pd:plan ${ISSUE} if the answer implied product work$`),
     seed: async (home) => {
       await adopted(home, 'answered');
       return FIX;
     },
   },
+  {
+    name: 'answered with no R-ID: the close, or /pd:triage for product work',
+    rule: new RegExp(
+      `^/pd:close ${ISSUE} — once the reporter confirms; /pd:triage ${ISSUE} if the answer implied product work: ` +
+        'no requirement is allocated for it, and triage settles its requirements and route$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'answered', undefined, { allocated: false });
+      return FIX;
+    },
+  },
   // Where /pd:plan resumes, and the approval after a revision that changed
-  // nothing execution reads.
+  // nothing execution reads — the allocation before both, on a plan with none.
+  {
+    name: 'planned with no R-ID: the allocation, which the approval waits for',
+    rule: new RegExp(
+      `^pdkit ids requirement ${ISSUE} — no requirement is allocated, and the approval refuses an empty set: ` +
+        'once for each requirement the plan lists, in its order$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'planned', undefined, { allocated: false });
+      await plan(home);
+      return FIX;
+    },
+  },
   {
     name: 'planned, the review applied and nothing changed: the approval',
     rule: new RegExp(`^pdkit ids freeze ${ISSUE} && pdkit state ${ISSUE} --to plan-approved — approval is yours; the revision changed nothing in the plan$`),
@@ -576,6 +607,7 @@ const CASES = [
     seed: async (home) => {
       await adopted(home, 'quickfix', 'quickfix');
       assert.equal((await transition(ISSUE, 'triaged', { home, reason: 'escalated from quickfix' })).ok, true);
+      assert.equal((await allocateRequirement(ISSUE, { home })).ok, true);
       assert.equal((await transition(ISSUE, 'triaged', { home, route: 'standard', reason: 'the requirements from the issue; Q1 decided' })).ok, true);
       return FIX;
     },
@@ -595,7 +627,16 @@ const CASES = [
     seed: async (home) => {
       assert.equal((await transition(ISSUE, 'triaged', { home, route: 'quickfix', reason: 'a one-line fix' })).ok, true);
       assert.equal((await transition(ISSUE, 'triaged', { home, reason: 'planned after all' })).ok, true);
+      assert.equal((await allocateRequirement(ISSUE, { home })).ok, true);
       assert.equal((await transition(ISSUE, 'triaged', { home, route: 'standard', reason: 'R1 from the issue; Q1 decided' })).ok, true);
+      return FIX;
+    },
+  },
+  {
+    name: 'triaged with no R-ID allocated: /pd:triage, for the requirements a plan traces',
+    rule: new RegExp(`^/pd:triage ${ISSUE} — no requirement is allocated, and a plan traces each task to one: triage allocates the R-IDs in its record step$`),
+    seed: async (home) => {
+      await adopted(home, 'triaged', undefined, { allocated: false });
       return FIX;
     },
   },
@@ -603,8 +644,27 @@ const CASES = [
     name: 'a triaged bug with no diagnosis: /pd:diagnose',
     rule: new RegExp(`^/pd:diagnose ${ISSUE} — a bug, and nothing has reproduced it yet`),
     seed: async (home) => {
+      assert.equal((await allocateRequirement(ISSUE, { home })).ok, true);
       assert.equal((await transition(ISSUE, 'triaged', { home, route: 'standard' })).ok, true);
       await writeFile(join(dir(home), 'issue.md'), `# ISSUE ${ISSUE}: a title\n\n- Route: standard\n- Nature: bug\n`);
+      return FIX;
+    },
+  },
+  // The answer was given: what brings the bug back to triage is the product
+  // work the answer implied, and that is planned, not answered again.
+  {
+    name: 'a bug answered after its diagnosis, back for the product work: /pd:plan, not /pd:diagnose',
+    rule: new RegExp(`^/pd:plan ${ISSUE}$`),
+    seed: async (home) => {
+      assert.equal((await allocateRequirement(ISSUE, { home })).ok, true);
+      assert.equal((await transition(ISSUE, 'triaged', { home, route: 'standard', reason: 'R1; Q1 decided' })).ok, true);
+      await writeFile(join(dir(home), 'issue.md'), `# ISSUE ${ISSUE}: a title\n\n- Route: standard\n- Nature: bug\n`);
+      const recorded = await recordOutcome({ issue: ISSUE, outcome: 'out-of-repo', values: { reported: 'q', cause: { text: 'the client against an older machine' } }, home });
+      assert.equal(recorded.ok, true);
+      await mkdir(join(dir(home), 'validation'), { recursive: true });
+      await writeFile(join(dir(home), 'validation', 'V1.md'), '# RECEIPT V1\n');
+      assert.equal((await transition(ISSUE, 'answered', { home, reason: 'version skew' })).ok, true);
+      assert.equal((await transition(ISSUE, 'triaged', { home, route: 'standard', reason: 'warn on the skew; Q1 decided' })).ok, true);
       return FIX;
     },
   },

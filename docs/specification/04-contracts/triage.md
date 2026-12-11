@@ -85,6 +85,27 @@ uniformity. Four consequences follow, and all four are implemented:
   Until it is recorded, `pdkit next` names this command, and the move to
   `planned` refuses the issue.
 
+**On every other route a plan traces to the R-IDs allocated here, and to
+nothing else.** Step 8 is the one place they are allocated. A record that
+reached a plan without them — a move to `triaged` typed with a route, an
+adoption, a move back from a plan that had none — had the plan approved over
+an empty set, and every reader of the set after the approval read nothing. So
+`pdkit state <n> --to planned` refuses an issue with no R-ID on a route that
+plans, a record with no route counting as standard, and names this command,
+as `pdkit next` does. Where the route is on record and the R-IDs alone are
+missing, step 8 allocates them, on the person's yes to the requirements
+`issue.md` already holds, and makes no move: the route stands.
+
+**An answer that implies product work comes back here.** On an `answered`
+issue whose findings call for a change in the product, that work is new
+scope, and this command settles its requirements and route as in any triage,
+with the findings as evidence. Step 8's move is from `answered` to `triaged`,
+with `--route` and `--reason`, after the R-IDs. The move straight from
+`answered` to `planned` stays for a record that holds R-IDs — an answer given
+after a triage allocated them — and refuses one that holds none, or is on the
+quickfix route, naming this command. A bug back here from an answer is not
+sent to `/pd:diagnose`: the answer measured its cause.
+
 The `invalid` route is also a result: duplicate, already fixed, does not
 reproduce. Its output is a draft comment; publishing is a human action. The
 issue goes to `abandoned` from where triage runs, with no route recorded.

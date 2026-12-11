@@ -304,8 +304,12 @@ On the yes, and in this order:
    prior context was given, and what the person decided>"`. On an issue a
    rework, an escalation or a cleared quickfix route brought back, the move is
    from `triaged` to itself: accepted there because the route was cleared,
-   and what records the one chosen again. Until it is made, `pdkit next` names
-   this command, and the move to `planned` refuses the issue.
+   and what records the one chosen again. On an answered issue, for the
+   product work the answer implied, it is from `answered` to `triaged`, with
+   the same two flags. Until it is made, `pdkit next` names this command, and
+   the move to `planned` refuses the issue. On a `triaged` issue whose route is
+   on record and whose R-IDs alone were missing there is no move: the route
+   stands, and step 1 is what the move to `planned` waited for.
 
 Say in the `--reason` whether context came with the command, and the
 decisions in a line. That line reaches the journal, which `pdkit issue rework`
@@ -331,10 +335,13 @@ turns, read `${CLAUDE_PLUGIN_ROOT}/skills/triage/long-phase.md` and follow it.
 and `/pd:diagnose <issue>` first when the issue is a bug on any other route.
 The route decides which: `pdkit state <issue> --to planned` refuses an issue
 on the quickfix route, and to plan it after all, the route is chosen again
-here (section 0b). A bug is reproduced on the base before anyone plans its fix:
-`pdkit state <issue> --to planned` refuses one with no diagnosis on record, and
-names the command. What the person decided is under `## Decisions`, and
-neither the diagnosis nor the plan asks it again.
+here (section 0b). It refuses one with no R-ID too, and names this command:
+the plan traces each task to one, and section 8 allocates them. A bug is
+reproduced on the base before anyone plans its fix: `pdkit state <issue> --to
+planned` refuses one with no diagnosis on record, and names the command — not
+one back from an answer, whose cause the answer measured. What the person
+decided is under `## Decisions`, and neither the diagnosis nor the plan asks
+it again.
 
 **In a new session.** Close this one first. Context is re-read whole on every
 call, so the duplicates weighed here, the files located and the issue thread

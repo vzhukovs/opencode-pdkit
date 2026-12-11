@@ -154,8 +154,17 @@ they name without a decision, re-probes the commands it changed, and ends with
 machine, [on the round's page](plan-review.md).
 
 **7. The approval** is the person's, and a command:
-`pdkit ids freeze <n> && pdkit state <n> --to plan-approved`. Both refuse a plan
-that fails `pdkit plan check`.
+`pdkit ids freeze <n> && pdkit state <n> --to plan-approved`. Both refuse an
+empty requirement set first, naming `pdkit ids requirement`, then a plan that
+fails `pdkit plan check`, which reports an empty set on a line of its own.
+
+**Where it does not start.** A plan traces each task to an R-ID, and triage
+allocates them: an issue with none allocated, on a route that plans, is not
+planned here. `pdkit next` names `/pd:triage` for it, and the move to
+`planned` refuses it, from `triaged` and from `answered`; step 0 stops before
+any reconnaissance. An adopted plan, written before the plugin with no R-ID on
+record, is held at its approval, and `pdkit next` names the allocation ahead
+of its review.
 
 **An amendment** that adds or replaces tasks is reviewed here as well, before
 the person approves it, wherever it was raised: in `/pd:exec` when tasks

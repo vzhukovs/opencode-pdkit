@@ -29,8 +29,10 @@ and to abandon an issue still worth doing.
 cause lives outside the repository, the deliverable is a reproduction, a detector
 command and a workaround. `answered` is that state, and it is deliberately **not**
 terminal: at the moment the findings are posted you are waiting on the reporter.
-Three exits — `resolved` when somebody confirms, back to `planned` when the answer
-implies product work, `abandoned` when it goes quiet. Entry is guarded by a
+Four exits — `resolved` when somebody confirms, `abandoned` when it goes quiet,
+and two for the product work an answer implies: back to `triaged`, where triage
+settles that work's requirements and route, or straight to `planned` when a
+triage before the answer allocated them. Entry is guarded by a
 capture, for the same reason [PASS](05-validation.md) is: a workaround nobody
 ran is a suggestion, and a suggestion posted in the voice of a finding costs the
 reporter their evening.

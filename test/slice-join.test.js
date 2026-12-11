@@ -33,7 +33,7 @@ import { basename, join } from 'node:path';
 
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed } from './helpers/audit-review.js';
-import { cleanup, commitAll, git, initRepo, packageMap, seedWorkspace, writeFiles } from './helpers/repo-fixture.js';
+import { cleanup, commitAll, git, initRepo, packageMap, seedWorkspace, writeFiles, writeTask } from './helpers/repo-fixture.js';
 import { validationFinished } from './helpers/validation-record.js';
 import { issueDir } from '../lib/config.js';
 import { validateReceipt } from '../lib/evidence.js';
@@ -74,9 +74,12 @@ before(async () => {
   });
   await commitAll(repo, 'feat: the whole change set');
 
-  // Three slices, as the proposal below cuts it, and no requirement in the
-  // record: the join is what this suite is about, not their coverage.
-  await approvablePlan(ISSUE, { home, allocate: false, slices: 3 });
+  // Three slices, as the proposal below cuts it, and the one requirement a plan
+  // is approved over, carried by a task that owns no file — a verification —
+  // so that it reaches every slice: the join is what this suite is about, not
+  // their coverage.
+  await approvablePlan(ISSUE, { home, slices: 3 });
+  await writeTask({ home, issue: ISSUE, id: 'T1', satisfies: ['R1'], owns: [] });
   await auditReviewed(ISSUE, { home });
   await validationFinished(ISSUE, { home });
   for (const to of ['triaged', 'planned', 'plan-approved', 'implemented', 'validated', 'audited']) await state.transition(ISSUE, to, { home });

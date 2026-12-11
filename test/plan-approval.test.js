@@ -32,7 +32,7 @@ import { promisify } from 'node:util';
 
 import { issueDir } from '../lib/config.js';
 import { render } from '../lib/render.js';
-import { allocateRequirement, freezeRequirements, read, transition } from '../lib/state.js';
+import { adopt, allocateRequirement, freezeRequirements, read, transition } from '../lib/state.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 
 const exec = promisify(execFile);
@@ -46,7 +46,9 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'pdkit-plan-approval-'));
   homes.push(home);
   await transition(ISSUE, 'triaged', { home, route: 'standard' });
-  await transition(ISSUE, 'planned', { home });
+  // As triage's record step leaves it: the move to `planned` waits for one.
+  await allocateRequirement(ISSUE, { home });
+  assert.equal((await transition(ISSUE, 'planned', { home })).ok, true);
 });
 
 after(async () => {
@@ -214,8 +216,6 @@ describe('a plan whose tasks list their tests', () => {
   });
 
   test('a plan written before those sections is approved as it was, and plan check says what it did not ask', async () => {
-    const allocated = await allocateRequirement(ISSUE, { home });
-    assert.equal(allocated.ok, true);
     await writeFile(
       join(issueDir(home, ISSUE), 'plan.md'),
       [
@@ -263,5 +263,76 @@ describe('a plan whose tasks list their tests', () => {
 
     const moved = await transition(ISSUE, 'plan-approved', { home });
     assert.equal(moved.ok, true, moved.error);
+  });
+});
+
+// A set nobody allocated. `plan check` read an empty set as no record and
+// skipped its cross-check, `ids freeze` froze it, and the approval went
+// through on a plan that traced to nothing. Neither move into `planned` takes
+// an issue there with none now; an adopted plan is the one still written
+// without them — adoption runs no triage — and a record kept from before the
+// moves asked is the other. Both are held, and named the allocation.
+describe('an empty requirement set', () => {
+  const EMPTY = 4811;
+  const NO_ROUTE = 4812;
+
+  /** A plan over R1 on an issue adopted at `planned`, which allocated nothing. */
+  async function adoptedPlan() {
+    assert.equal((await adopt(EMPTY, { home, state: 'planned', reason: 'planned before the plugin' })).ok, true);
+    await approvablePlan(EMPTY, { home, allocate: false, freeze: false });
+  }
+
+  test('the move to plan-approved is refused before the plan is read, naming pdkit ids requirement', async () => {
+    await adoptedPlan();
+
+    const moved = await transition(EMPTY, 'plan-approved', { home });
+    assert.equal(moved.ok, false);
+    assert.match(moved.error, /^issue 4811 has no requirement allocated, so it cannot be approved: /);
+    assert.match(moved.error, /Run: pdkit ids requirement 4811, once for each requirement the plan lists, in its order/);
+    assert.doesNotMatch(moved.error, /mechanical checks/, 'the plan is not what is wrong');
+    assert.equal((await read(EMPTY, { home })).state, 'planned');
+  });
+
+  test('pdkit ids freeze refuses it with the same words, and leaves the set open', async () => {
+    await adoptedPlan();
+
+    const out = await pdkit('ids', 'freeze', String(EMPTY));
+    assert.notEqual(out.code, 0);
+    assert.match(out.stderr, /^pdkit ids: issue 4811 has no requirement allocated, so its requirement set is not frozen: /);
+    assert.match(out.stderr, /Run: pdkit ids requirement 4811, once for each requirement the plan lists, in its order/);
+    assert.doesNotMatch(out.stderr, /mechanical checks/);
+    assert.equal((await read(EMPTY, { home })).requirements.frozen, false);
+  });
+
+  test('pdkit plan check says so, on one line', async () => {
+    await adoptedPlan();
+
+    const checked = await pdkit('plan', 'check', String(EMPTY));
+    assert.notEqual(checked.code, 0);
+    assert.match(checked.stdout, /^ {2}✘ requirements {5}the issue has no R-ID allocated, so the plan's R1 traces to nothing on record: /m);
+  });
+
+  // Written by hand: every move into `planned` records a route.
+  test('a record with no route is held as the standard route is', async () => {
+    await mkdir(issueDir(home, NO_ROUTE), { recursive: true });
+    await writeFile(
+      join(issueDir(home, NO_ROUTE), 'state.json'),
+      JSON.stringify({ issue: NO_ROUTE, state: 'planned', route: null, createdAt: '2026-11-01T00:00:00.000Z', requirements: { ids: [], next: 1, frozen: false }, history: [] }),
+    );
+    await approvablePlan(NO_ROUTE, { home, allocate: false, freeze: false });
+
+    assert.match((await transition(NO_ROUTE, 'plan-approved', { home })).error, /^issue 4812 has no requirement allocated, so it cannot be approved: /);
+    assert.match((await pdkit('ids', 'freeze', String(NO_ROUTE))).stderr, /issue 4812 has no requirement allocated, so its requirement set is not frozen: /);
+  });
+
+  test('once the plan\'s requirement is allocated, the approval line goes through', async () => {
+    await adoptedPlan();
+
+    assert.equal((await pdkit('ids', 'requirement', String(EMPTY))).stdout, 'R1\n');
+    const frozen = await pdkit('ids', 'freeze', String(EMPTY));
+    assert.equal(frozen.code, 0, frozen.stderr);
+    assert.equal(frozen.stdout, 'R1\n');
+    const moved = await pdkit('state', String(EMPTY), '--to', 'plan-approved');
+    assert.equal(moved.code, 0, moved.stderr);
   });
 });

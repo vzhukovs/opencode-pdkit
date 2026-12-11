@@ -47,7 +47,7 @@ import { start, stop as stopTask } from '../lib/active.js';
 import { record as recordAttempt, unblock as unblockTask } from '../lib/attempts.js';
 import { issueDir, paths } from '../lib/config.js';
 import { handle } from '../lib/hooks/session-start.js';
-import { setOwns, transition } from '../lib/state.js';
+import { allocateRequirement, setOwns, transition } from '../lib/state.js';
 import { assertNoNotice, logOf, watchNotices } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -81,6 +81,9 @@ before(async () => {
   linked = join(await realpath(tmpdir()), `pdkit-session-start-linked-${process.pid}`, 'issue-tree');
   await git(repo, 'worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/short-description`, linked);
   await transition(ISSUE, 'triaged', { home });
+  // The R-ID T1 satisfies, as triage's record step allocates it: without one,
+  // the step named is triage's.
+  await allocateRequirement(ISSUE, { home });
   await setOwns(ISSUE, 'T1', ['packages/main/src/plugin/container-registry.ts'], { home });
   await mkdir(join(issueDir(home, ISSUE), 'tasks'), { recursive: true });
   await writeFile(join(issueDir(home, ISSUE), 'tasks', 'T1.md'), '# T1: join the command arguments\n\n- Issue: 4610\n- Satisfies: R1\n');

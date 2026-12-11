@@ -97,6 +97,24 @@ describe('requirement IDs', () => {
     await fixture(3, { state: 'quickfix', route: 'quickfix' });
     await assert.rejects(() => allocateRequirement(3, { home }), /quickfix/);
   });
+
+  // Frozen empty, a set traces nothing and takes no R-ID after it: allocation
+  // refuses a frozen set, and nothing thaws one short of a rework. A plan
+  // approved over it traced to nothing.
+  test('an empty set is not frozen, on a route that plans or on none, and stays open', async () => {
+    await fixture(4, { route: 'standard', requirements: { ids: [], next: 1, frozen: false } });
+    await fixture(5, { route: null, requirements: { ids: [], next: 1, frozen: false } });
+
+    for (const issue of [4, 5]) {
+      await assert.rejects(() => freezeRequirements(issue, { home }), new RegExp(`issue ${issue} has no requirement allocated`));
+      assert.equal(await allocateRequirement(issue, { home }), 'R1', 'the set stays open');
+      assert.deepEqual(await freezeRequirements(issue, { home }), ['R1']);
+    }
+  });
+
+  test('the quickfix route keeps its own refusal', async () => {
+    await assert.rejects(() => freezeRequirements(3, { home }), /issue 3 is on the quickfix route: there are no requirements to freeze/);
+  });
 });
 
 describe('task and slice IDs', () => {

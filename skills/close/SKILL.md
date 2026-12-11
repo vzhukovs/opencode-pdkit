@@ -80,8 +80,10 @@ the reporter said it worked, or a maintainer closed the issue. Without it the
 close is refused, because deciding on our own that someone else's problem went
 away is the same overreach `awaiting-review` refuses for domain owners. If
 nobody ever answers, the honest end is `abandoned` and the reason says so; if
-the answer implied product work, the issue goes back to `planned` instead of
-being closed at all.
+the answer implied product work, the issue goes on to it instead of being
+closed at all — through `/pd:triage`, which settles that work's requirements
+and route, or straight to `/pd:plan` over the R-IDs a triage before the answer
+allocated, as `pdkit next` names.
 
 ## What not to do here
 

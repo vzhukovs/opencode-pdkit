@@ -606,6 +606,35 @@ and their links go into the repository they were released from.
   triage writes on the way back; a bug was sent to `/pd:diagnose` instead. The
   move now refuses until triage's record step has run, with the line
   `pdkit next` prints — after a cleared quickfix route as well.
+- **A plan could be approved over a requirement set nobody allocated.** Only
+  `/pd:triage`'s record step allocates R-IDs, and an issue on a route that
+  plans could reach `planned` without one: a move to `triaged` typed with a
+  route, a move back from a plan that had none, an answer triage found itself,
+  an adoption. `pdkit plan check` read an empty set as no record and skipped
+  its cross-check, `pdkit ids freeze` froze the empty set, and the approval
+  went through: the plan traced to nothing, and so did the audit's trace, the
+  pull request's table and validation's `--requirement`. Now `plan check`
+  reports an empty set on a line of its own; `pdkit ids freeze` and the move
+  to `plan-approved` refuse it before reading the plan, naming
+  `pdkit ids requirement`; and the move to `planned` refuses an issue with no
+  R-ID, naming `/pd:triage`, which `pdkit next` names there too. An issue
+  with no route counts as standard; the quickfix route is untouched. An
+  adopted plan is held as any other, and `pdkit next` names the allocation
+  before its review: the requirements it already lists, allocated by you.
+- **An answer's product work went straight to a plan, with or without
+  requirements.** `answered` led back to `planned` alone, so a triage that
+  found the answer itself, recording no route and no R-ID, sent its product
+  work into a plan that traced to nothing — or, on the quickfix route, into
+  one nothing could approve. That work is new scope: `answered` now leads
+  back to `triaged` as well, through `/pd:triage`'s record step, which
+  settles the work's requirements and route and records the route in the
+  move, asking for `--route` and `--reason`. The move straight to `planned`
+  stays for an issue that holds R-IDs from a triage before the answer, and is
+  refused otherwise, naming `/pd:triage`. `pdkit next` names `/pd:plan` or
+  `/pd:triage` after the close accordingly, and so do `pdkit close`, when
+  nobody has confirmed, and `pdkit issue rework` and `pdkit issue escalate`
+  typed on an answered issue. A bug back from an answer is no longer sent to
+  `/pd:diagnose` for the answer it already gave.
 - **A triage that ended without a route could not record its end.** Two of
   the ways `/pd:triage` ends are not a route — an issue not to be worked on,
   which goes to `abandoned`, and an answer it finds instead of a diff, which

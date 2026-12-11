@@ -40,12 +40,13 @@ import { allocateRequirement, freezeRequirements, read } from '../../lib/state.j
 /**
  * Write a one-task plan over the issue's requirements and freeze the set.
  *
- * An issue with none gets R1. `allocate: false` leaves the record without it
- * and writes the plan over R1 all the same, which the checks accept from an
- * issue that has allocated nothing: for a suite whose later steps read the
- * record's set and were written against an issue that has none. `slices` is the
- * plan's slice hypothesis, for a suite that cuts the change into that many.
- * `freeze: false` leaves the set open, for the suite about the freeze itself.
+ * An issue with none gets R1: the move to `planned` waits for one, and the
+ * approval and the freeze refuse an empty set. `allocate: false` leaves the
+ * record without it and writes the plan over R1 all the same — the plan they
+ * refuse, for the suite about the empty set, with `freeze: false`, since the
+ * freeze would refuse it here. `slices` is the plan's slice hypothesis, for a
+ * suite that cuts the change into that many. `freeze: false` leaves the set
+ * open, for the suite about the freeze itself.
  *
  * @param {number} issue
  * @param {{home: string, allocate?: boolean, slices?: number, freeze?: boolean}} options
