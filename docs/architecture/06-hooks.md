@@ -43,12 +43,17 @@ at a point of the host — before a tool runs — and is called for every call
 there, whatever the command; under Claude Code its `matcher` saw the tool name
 and nothing more. Either way the parsing happens in code: leading assignments,
 `&&`, `||`, `;`, substitutions, subshells, a program named by path, a quoted
-`argv[0]`, and wrapper programs. That last one is not about any particular
-tool — the plugin is loaded from the global config into every session on the
-machine, so a wrapper can appear in this project without this project being
-told. And what git reads besides the line: an alias is judged as what it runs,
-and a push with the configuration it is sent with, both read where the command
-runs ([section 6](../specification/06-hooks.md#what-git-reads-besides-the-line)).
+`argv[0]`, and what another program runs — a wrapper program, the shell's
+keywords, a shell's `-c` string or here-document, `eval`. That last one is not
+about any particular tool — the plugin is loaded from the global config into
+every session on the machine, so a wrapper can appear in this project without
+this project being told. A word the shell fills in when the command runs is
+marked, and a push or a `gh` write with one is refused: which branch it lands
+on is not on the line
+([section 6](../specification/06-hooks.md#what-another-program-runs-and-what-the-shell-fills-in)).
+And what git reads besides the line: an alias is judged as what it runs, and a
+push with the configuration it is sent with, both read where the command runs
+([section 6](../specification/06-hooks.md#what-git-reads-besides-the-line)).
 
 **How the hooks reach Open Code.** The rules know nothing of Open Code. They
 live in `lib/hooks/` and run as they did under Claude Code: an event that

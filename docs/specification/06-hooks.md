@@ -69,6 +69,9 @@ The rules the handlers apply:
 | `pre-bash` | `git push --mirror`, or `remote.<name>.mirror` set by `-c` or in the configuration where the push runs | deny always: it force-updates every ref on the remote and deletes those the clone lacks |
 | `pre-bash` | a git alias: set by `-c`, by `GIT_CONFIG_*` in front of the command, or in any configuration file git reads | judged as what it runs, by these same rules: an alias of a plain push asks for the push token, an alias of a forced one is refused, `git st` runs. A `!` alias is the shell command it runs, with its arguments after it ([below](#what-git-reads-besides-the-line)) |
 | `pre-bash` | a push, or a `gh` write a token would answer, inside a `!` alias that reads its arguments (`"$@"`, `$1`) | deny always: which branch or pull request it writes to is the shell's to say, so no token answers for it |
+| `pre-bash` | a `git push` with a word the shell fills in when it runs — a variable, a substitution, arithmetic, a pattern — or with arguments `xargs`, `parallel` or `find -exec` add | deny always: which branch it sends, or how, is not on the line, and no token answers for it. `git push -u origin "$(git branch --show-current)"` among them: the refusal shows it with the branch spelled out ([below](#what-another-program-runs-and-what-the-shell-fills-in)) |
+| `pre-bash` | a `gh` write a token would answer, with such a word: `--body "$(cat reply.md)"`, a number in a variable, a graphql document from a substitution | deny always, the same way; a body goes in with `--body-file` |
+| `pre-bash` | a command whose program the shell fills in (`$(which git) push`, `"$GIT" push`, `eval "$CMD"`), a shell reading its commands from a pipe or a process substitution, a shell whose syntax the gate does not read running a string (`fish -c`, `pwsh -c`, `cmd /c`), command lines nested more than eight deep | deny: what it runs could be a gated write, and the gate cannot read it |
 | `pre-bash` | a `git push`, or a subcommand that is not a builtin, whose configuration the gate cannot read | deny: git could not read it, the shell fills in what decides it, the line changes directory to a place the gate cannot name or sets a variable for the commands after it, an alias chain runs past eight, a remote is defined by a file under `.git/remotes` or `.git/branches`. A builtin is never refused for this |
 | `pre-bash` | `git config` setting an alias that runs a command the gate refuses or holds to a token, a forced or deleting `remote.<name>.push`, or `remote.<name>.mirror` true; `git clone -c` or `--config` setting one in the repository it makes; `git remote add --mirror` | deny always: the gate reads them when a command runs, but the setting outlives the session, and a push from a terminal where no gate stands would push as it says |
 | `pre-bash` | `git add -A`, `git add .` | deny always, with a hint to list paths |
@@ -97,11 +100,15 @@ strips leading assignments — whatever their value's quoting: `FOO="a b" git pu
 was read as a program named `FOO=a b` with the push for its arguments, and
 matched no rule — splits on `&&`, `||`, `;`, `$()` and backticks, sees
 into subshells and brace groups, resolves a program named by path, unquotes
-argv[0], and strips **wrapper programs**. That last one is not about any
-particular tool: the gate is global — the plugin is loaded from the global
-config into every session on the machine — so a wrapper can appear in
-this project without this project being told, and the question is never "did
-somebody mean to wrap it" but "what is going to run".
+argv[0], takes a redirection and a comment for what they are rather than for
+arguments, and reads **what another program runs**: a wrapper program, the
+shell's keywords in front of a command (`if`, `then`, `!`), a shell's `-c`
+string, `eval`'s words, `trap`'s action, the commands a shell reads from a
+here-document or a here-string ([below](#what-another-program-runs-and-what-the-shell-fills-in)).
+That is not about any particular tool: the gate is global — the plugin is
+loaded from the global config into every session on the machine — so a
+wrapper can appear in this project without this project being told, and the
+question is never "did somebody mean to wrap it" but "what is going to run".
 
 It also moves **options written before the subcommand** — git's `-C`, `-c`,
 `--git-dir`, `--work-tree`, gh's `-R` — out of the arguments and into a list of
@@ -248,10 +255,12 @@ can be: `pdkit pr diff` shows it, and `pdkit publish --pr` refuses a push that
 would drop a commit somebody else pushed. The explicit lease holds a push typed
 by hand to the commit the person named.
 
-These rules read the arguments as written, as every rule does: one that a
+These rules read the arguments as written, as every rule does. An argument a
 substitution, a variable or `xargs` supplies when the command runs is not there
-to read. What git itself reads from somewhere other than the line — an alias,
-and the configuration a push is sent with — the gate reads as well.
+to read, so a push with one is refused whole
+([below](#what-another-program-runs-and-what-the-shell-fills-in)). What git
+itself reads from somewhere other than the line — an alias, and the
+configuration a push is sent with — the gate reads as well.
 
 ## What git reads besides the line
 
@@ -316,7 +325,11 @@ looks, and the rules judge what will run:
 it refuses a `git push`, and a subcommand that could be an alias of one, saying
 why: git could not read the configuration (a file it cannot parse, a
 `--config-env` variable that is not set); the shell fills in what decides it (a
-value in front of the command, the subcommand itself); the line changes
+value in front of the command or of `-C`, the subcommand itself, `git $(echo
+push)` among them, which read as `git origin main` while a substitution left no
+word behind) — read by the word the parser marks, so a `$` in single quotes is
+a character of a path and not a refusal; a wrapper runs the command in another
+directory (`env -C <dir>`, `sudo -D`, `pnpm -C`); the line changes
 directory to a place the gate cannot name (`cd $DIR`, `cd -`, `popd`), to one
 that does not exist yet — the line makes it, and what git reads there is what
 the line wrote, as `git clone -c alias.p=push <url> r && cd r && git p` does —
@@ -353,8 +366,76 @@ among them. A setting written by other means — an editor, a file written whole
 
 Not read: a program named `git-<name>` on the exec path or the PATH, which git
 runs before an alias of that name — the gate reads the alias instead, which at
-worst refuses a command git would not have run as one; and what a sourced file,
-`eval` or a variable supplies when the command runs, as with every rule.
+worst refuses a command git would not have run as one; and what a sourced file
+supplies when the command runs, as with every rule. What `eval` and a variable
+supply is the next section's.
+
+## What another program runs, and what the shell fills in
+
+A command another program runs was one no rule was about, and each of these
+went through with no token: `bash -c "git push --force origin main"`, the same
+in `sh`, `zsh`, `/bin/bash` or `$SHELL`; `eval git push --force …`; `timeout 60
+git push --force …` and `exec git push …`, whose programs the wrapper list did
+not name; `if git push --force …; then`, `! git push …`, the shell's keywords
+read as the program; `bash <<'EOF'` with the push in the here-document, whose
+body the parser dropped as data; `echo '…' | bash`. And a word the shell fills
+in was read as written: `git $(echo push) origin main` parsed as `git origin
+main`, the substitution leaving no word behind, and `echo main | xargs git push
+origin` was a push to the branch HEAD is on, the token's, which git sent to
+main.
+
+`lib/hooks/runners.js` is the table of programs that run another command, and
+where in their arguments it stands, one row each: the shell's keywords; the
+programs whose words after their options are the command — `timeout` with its
+duration, `exec`, `builtin`, `command`, `time`, `nohup`, `nice`, `env`, `sudo`,
+`doas`, `stdbuf`, `setsid`, `flock`, `caffeinate`, `strace` and the rest, and
+the runners of the package managers (`pnpm exec`, `npx`, `npm exec`, `uv run`,
+`direnv exec`); the ones that add arguments of their own (`xargs`, `parallel`,
+`find -exec`); the ones handed a command line as one value (`env -S`, `su -c`,
+`flock -c`, `npx -c`, `watch`); `eval`, whose words joined are one, and
+`trap`, whose action is; and the shells. Each row knows which of its options
+take a value, which says where its program stands; once a wrapper is in play
+every later bare word may be the program as well, so a row whose options go
+stale still lets no literal push past.
+
+A POSIX shell's -c string, and the commands it reads from a here-document or a
+here-string, are command lines, read by the same parser and judged by the same
+rules, with the variables and the directory of the command that runs them. A
+shell reading its commands from a pipe or a process substitution is refused,
+and so is one whose syntax the parser does not read running a string — fish's
+`(…)` is a substitution, a backtick is PowerShell's escape. A script file a
+shell runs is not read, nor code in another language (`python -c`, `node -e`),
+a Makefile or a package.json script: they are files, as a sourced one is.
+
+**What the shell fills in** is kept in the word as written and marked: a
+parameter (`$B`, `${B}`, `"$@"`), a substitution (`$(…)`, a backtick), arithmetic,
+a pattern it expands (`*`, `?`, `[…]`, `{a,b}`), and in a string a shell runs,
+whatever the outer shell filled in, however the inner one quotes it. A `$` in
+single quotes or behind a backslash is a character; ANSI-C quoting, `$'…'`, is
+decoded as bash decodes it. On that mark:
+
+- a `git push` with any such word, or behind `xargs`, `parallel` or `find -exec`,
+  is refused: which branch it sends is not on the line. That includes
+  `git push -u origin "$(git branch --show-current)"`, and the refusal shows it
+  with the branch spelled out;
+- so is a `gh` write a token would answer, and a graphql document the shell
+  fills in is read as a mutation;
+- a command whose program the shell fills in is refused, `$SHELL` aside, read
+  as a POSIX shell; behind a wrapper, only where the row says its program
+  stands, since elsewhere such a word is more likely an option's value;
+- a subcommand of git, a value in front of a command, a `-C`, `cd`'s target are
+  unread where git's configuration is needed, as [above](#what-git-reads-besides-the-line);
+- `git config` setting a guarded key whose key or value the shell fills in is
+  refused as the setting it may be.
+
+A read, a commit message from a substitution — `git commit -m "$(cat msg)"` —
+and every command no rule is about are untouched.
+
+**What it costs**: measured as the bridge runs the hook, on the same machine
+and the same lines, against the hook before this change, 1 to 4 µs more in the
+handler for an ordinary command and for a wrapped one (`bash -c "npm test"`,
+`timeout 60 npm test`), and no measurable difference end to end, where starting
+`node` takes about 84 ms either way.
 
 ## Receipts, and why the ceiling holds
 

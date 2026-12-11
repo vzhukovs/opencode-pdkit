@@ -42,8 +42,8 @@ const firedOn = (line, added) => judge([{ ...parse(line)[0], ...added }])[0]?.ru
 /** The rules that refuse a push which may drop or delete what the remote holds. */
 const FORCED = ['force-push-without-lease', 'lease-without-commit', 'forced-refspec', 'push-deletes', 'mirror-push'];
 
-/** The rules that refuse a push whose configuration or alias the gate could not read whole. */
-const UNREAD = ['config-unread', 'shell-alias-push'];
+/** The rules that refuse a push whose configuration, alias or arguments the gate could not read whole. */
+const UNREAD = ['push-filled', 'config-unread', 'shell-alias-push'];
 
 /** A whole commit id, as a lease names one. */
 const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
@@ -103,6 +103,8 @@ describe('coverage of section 6', () => {
   const required = [
     ...FORCED,
     ...UNREAD,
+    'command-unread',
+    'gh-write-filled',
     'shell-alias-gh-write',
     'config-write',
     'clone-config-write',
@@ -564,6 +566,14 @@ describe('git config writes what would turn a later command into another', () =>
     assert.equal(fired('git remote add origin https://example.com/x.git'), null);
   });
 
+  // Written with a value the shell fills in, the setting is out of sight.
+  test('a guarded setting whose key or value the shell fills in', () => {
+    for (const line of ['git config alias.p "$(echo push)"', 'git config "$KEY" push', 'git config remote.origin.push "$SPEC"', 'git clone -c "alias.p=$V" https://example.com/x.git']) {
+      assert.ok(['config-write', 'clone-config-write'].includes(fired(line)), line);
+    }
+    assert.equal(fired('git config user.name "$NAME"'), null);
+  });
+
   test('everyday configuration, reads and removals are left alone', () => {
     for (const line of [
       'git config alias.st status',
@@ -583,5 +593,120 @@ describe('git config writes what would turn a later command into another', () =>
     ]) {
       assert.equal(fired(line), null, line);
     }
+  });
+});
+
+// A command another program runs was one no rule was about: a shell's -c
+// string, eval's words, a wrapper the list did not name, a keyword of the
+// shell's grammar, a shell reading a here-document. Each is judged by the
+// rules it trips written out.
+describe('a command another program runs', () => {
+  test('is judged as the command it runs', () => {
+    for (const [line, id] of [
+      ['bash -c "git push --force origin main"', 'force-push-without-lease'],
+      ["sh -c 'git push origin +main'", 'forced-refspec'],
+      ["eval 'git push --mirror origin'", 'mirror-push'],
+      ['eval git push --force origin main', 'force-push-without-lease'],
+      ['timeout 60 git push origin main', 'push'],
+      ['exec git push --force origin main', 'force-push-without-lease'],
+      ['if git push --force origin main; then :; fi', 'force-push-without-lease'],
+      ['! git push --force origin main', 'force-push-without-lease'],
+      ["bash <<'EOF'\ngit push --force origin main\nEOF", 'force-push-without-lease'],
+      ["env -S 'git add -A'", 'add-all'],
+      ["$SHELL -c 'gh issue comment 1 --body x'", 'gh-issue-comment'],
+      ["pnpm exec git commit --no-verify -m x", 'no-verify'],
+    ]) {
+      assert.equal(fired(line), id, line);
+    }
+  });
+
+  test('ordinary work inside trips nothing', () => {
+    for (const line of [
+      'bash -c "npm test"',
+      'timeout 60 npm test',
+      'if git diff --quiet; then echo same; fi',
+      'pnpm exec vitest run',
+      "eval 'echo hi'",
+      "bash <<'EOF'\npnpm test:unit\nEOF",
+      'xargs -n1 echo',
+      'timeout 60 pnpm test "$X"',
+    ]) {
+      assert.equal(fired(line), null, line);
+    }
+  });
+
+  // A handler that cannot decide denies: what a line runs and the gate
+  // cannot read could be a gated write.
+  test('what it runs that the gate cannot read is refused', () => {
+    for (const line of [
+      "echo 'git push --force origin main' | bash",
+      '$(which git) push origin main',
+      '"$GIT" push origin main',
+      "fish -c 'git push origin main'",
+      'eval "$(ssh-agent -s)"',
+      "source <(echo 'git push')",
+    ]) {
+      assert.equal(fired(line), 'command-unread', line);
+    }
+    const reason = RULES.find((rule) => rule.id === 'command-unread').reason;
+    assert.match(reason, /could not read/);
+  });
+});
+
+// The shell fills in a parameter, a substitution or a pattern when the
+// command runs, and xargs adds words of its own: which branch a push sends,
+// or which pull request a gh write lands on, is not on the line.
+describe('arguments the shell fills in', () => {
+  test('a push with one is refused, a token or not', () => {
+    for (const line of [
+      'git push origin "$B"',
+      'git push -u origin "$(git branch --show-current)"',
+      'git push origin `git branch --show-current`',
+      'git push $(echo --force) origin x',
+      'git push origin feature*',
+      'git -c "remote.origin.push=$X" push',
+      'git -C "$D" push origin x',
+      'echo main | xargs git push origin',
+      'f() { git push "$@"; }; f origin main',
+      "bash -c 'git push origin \"$1\"' _ main",
+    ]) {
+      assert.equal(fired(line), 'push-filled', line);
+    }
+    // A forced push is refused as one first.
+    assert.equal(fired('git push --force origin "$B"'), 'force-push-without-lease');
+  });
+
+  test('a $ the shell does not expand is the push’s own', () => {
+    assert.equal(fired("git push origin 'DESKTOP-1/x$'"), 'push');
+    assert.equal(fired('GIT_TRACE="$X" git push origin x'), 'push');
+  });
+
+  test('a gh write with one is refused; a read is not', () => {
+    for (const line of [
+      'gh pr comment 12 --body "$(cat reply.md)"',
+      'gh pr comment "$PR" --body x',
+      'gh pr create --head "$B" --title t',
+      'echo 12 | xargs gh pr comment --body x',
+      'gh api graphql -f query="$(cat mutation.graphql)"',
+      'gh api -X "$METHOD" repos/o/r/pulls/12',
+    ]) {
+      assert.equal(fired(line), 'gh-write-filled', line);
+    }
+    for (const line of ['gh pr view "$N"', 'gh api "repos/o/r/pulls/$N"', 'git log "$X"', 'git commit -m "$(cat msg.txt)"', 'gh pr comment 12 --body \'costs $5\'']) {
+      assert.notEqual(fired(line), 'gh-write-filled', line);
+      assert.notEqual(fired(line), 'push-filled', line);
+    }
+  });
+
+  test('the refusal names the word, and says how to write the push with its branch', () => {
+    const [hit] = judge(parse('git push -u origin "$(git branch --show-current)"'));
+    assert.equal(hit.rule.id, 'push-filled');
+    assert.match(hit.rule.reason, /git push -u origin DESKTOP-<n>\/<slug>/);
+    assert.match(hit.rule.reason, /git branch --show-current/);
+    assert.match(hit.rule.detail(hit.command), /\$\(git branch --show-current\)/);
+    const [byXargs] = judge(parse('echo main | xargs git push origin'));
+    assert.match(byXargs.rule.detail(byXargs.command), /xargs/);
+    const gh = RULES.find((rule) => rule.id === 'gh-write-filled');
+    assert.match(gh.reason, /--body-file/);
   });
 });

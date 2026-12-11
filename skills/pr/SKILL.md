@@ -380,6 +380,10 @@ follow it.
 - A git alias is judged as the push it runs, and a push with the
   configuration it is sent with: one the repository's configuration forces or
   mirrors is blocked always, the setting named in the refusal.
+- A push with a word the shell fills in → blocked always: write
+  `git push origin <b>` with the branch spelled out, never
+  `"$(git branch --show-current)"`. A push inside `bash -c`, `eval` or behind
+  a wrapper is judged as the push it is.
 
 If a refusal looks wrong, `pdkit doctor --gate-selftest` answers whether the
 gate is working. A refusal that is genuinely wrong is a bug worth a report;

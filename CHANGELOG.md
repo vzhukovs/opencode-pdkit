@@ -569,6 +569,51 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A push another program ran, or whose branch the shell filled in, went
+  through with no token.** The gate read the line's own commands and stopped
+  there: `bash -c "git push --force origin main"`, the same in `sh`, `zsh`,
+  `/bin/bash` or `$SHELL`, `eval git push --force …`, `timeout 60 git push …`,
+  `exec git push …`, `if git push --force …; then`, `! git push …`, and a
+  push in a here-document `bash` read matched no rule. And a word the shell
+  fills in was read as written: `git $(echo push) origin main` parsed as `git
+  origin main`, and `echo main | xargs git push origin` went to main on the
+  token of the branch HEAD is on. Now the parser reads what another program
+  runs — a POSIX shell's `-c` string and the commands it reads from a
+  here-document or a here-string, `eval`'s words, `trap`'s action, the
+  shell's keywords, and every wrapper in a table of its own,
+  `lib/hooks/runners.js`, which knows where each one's program stands:
+  `timeout` with its duration, `exec`, `builtin`, `env -S` and `env -C`,
+  `sudo`, `nohup`, `nice`, `flock`, `caffeinate`, `pnpm exec`, `npx`, `uv run`,
+  `xargs` and the rest — and judges it by the same rules, with the variables
+  and the directory of what runs it. Each word the shell fills in is kept as
+  written and marked.
+  - Refused now, token or not: a push with a word the shell fills in — a
+    variable, a substitution, arithmetic, a pattern — or behind `xargs`,
+    `parallel` or `find -exec`, `git push -u origin "$(git branch
+    --show-current)"` among them, the refusal showing it with the branch
+    spelled out; a `gh` write a token would answer with such a word, a body
+    from `"$(cat …)"` among them — use `--body-file`; a command whose program
+    the shell fills in (`$(which git) push`, `eval "$CMD"`); a shell reading
+    its commands from a pipe or a process substitution, and one whose syntax
+    the gate does not read running a string (`fish -c`, `pwsh -c`, `cmd /c`);
+    and `git config` setting a guarded key whose key or value the shell fills
+    in. A commit message from a substitution, a read, and `bash -c "npm
+    test"` are untouched.
+  - What the shell fills in is one mark everywhere the gate reads git's
+    configuration: a value in front of the command or of `-C`, the
+    subcommand, `cd`'s target. A `$` in single quotes is a character, which it
+    was not before. A wrapper that runs the command in another directory
+    (`env -C`, `sudo -D`, `pnpm -C`) keeps the gate on from outside
+    podman-desktop, and leaves a push's configuration unread.
+  - The parser also takes a redirection for one rather than for an argument
+    (`git push origin <b> 2>&1`), a comment for one — a `<<` in a comment no
+    longer swallows the lines after it — and a backslash at the end of a line
+    for a continuation.
+  - The cost: 1 to 4 µs in the handler, nothing measurable end to end.
+  - `pdkit doctor --gate-selftest` drives a push inside `bash -c` and inside
+    `eval`, a subcommand the shell fills in and a push of `"$(git branch
+    --show-current)"` through the hook with a token open, and lets `bash -c
+    "npm test"` and `timeout 60 npm test` through.
 - **A git alias pushed with no rule matching it, and the repository's
   configuration could force a push the token answered.** The gate matched the
   command as written: `git -c alias.p=push p`, `git p` with the alias in the

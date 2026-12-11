@@ -33,7 +33,13 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { environmentChanges, leadingOptions, parse, matches, hasFlag, optionValue } from '../lib/hooks/command-parse.js';
+import { environmentChanges, filledIn, leadingOptions, parse, matches, hasFlag, optionValue } from '../lib/hooks/command-parse.js';
+
+/** Each command a line runs, as one string: the program, then its arguments. */
+const runs = (line) => parse(line).map((command) => [command.program, ...command.args].join(' '));
+
+/** The first command of a line whose program is `program`. */
+const first = (line, program = 'git') => parse(line).find((command) => command.program === program);
 
 describe('parse', () => {
   test('splits on && so a chained push is still seen', () => {
@@ -286,6 +292,339 @@ describe('environmentChanges', () => {
     assert.deepEqual(environmentChanges('GIT_CONFIG_COUNT=1 git p'), []);
     assert.deepEqual(environmentChanges('git status && pnpm test'), []);
     assert.deepEqual(environmentChanges('echo "export HOME=/x"'), []);
+  });
+
+  // The commands in a shell's -c string run with what that string exports.
+  test('what a command line a shell or eval runs exports, too', () => {
+    assert.deepEqual(environmentChanges("bash -c 'export GIT_CONFIG_COUNT=1; git p'"), ['GIT_CONFIG_COUNT']);
+    assert.deepEqual(environmentChanges("eval 'HOME=/tmp/x; git p'"), ['HOME']);
+  });
+});
+
+// A program that runs another command was a command no rule was about:
+// `bash -c "git push --force origin main"`, `eval git push --force …`,
+// `timeout 60 git push --force …`, `if git push --force …; then …` and a
+// shell reading a here-document all went through, with no token. The parser
+// reads what each runs, as the shell would, and returns it with the rest.
+describe('commands another program runs', () => {
+  const PUSH = 'git push --force origin main';
+
+  test('a shell’s -c string is a command line, however the shell is named or started', () => {
+    for (const line of [
+      `bash -c "${PUSH}"`,
+      `sh -c '${PUSH}'`,
+      `zsh -c '${PUSH}'`,
+      `dash -c '${PUSH}'`,
+      `/bin/bash -c '${PUSH}'`,
+      `/usr/bin/env bash -c '${PUSH}'`,
+      `bash -lc '${PUSH}'`,
+      `bash -e -o pipefail -c '${PUSH}'`,
+      `bash --norc -c '${PUSH}'`,
+      `bash -c -- '${PUSH}'`,
+      `$SHELL -c '${PUSH}'`,
+      `"\${SHELL}" -c '${PUSH}'`,
+      `sudo -u someone bash -c '${PUSH}'`,
+      `xargs sh -c '${PUSH}'`,
+      `bash -c "bash -c '${PUSH}'"`,
+    ]) {
+      assert.ok(runs(line).includes(PUSH), `${line}: ${runs(line).join(' | ')}`);
+    }
+  });
+
+  test('the shell is a command of its own, and its arguments after the string are $0, $1', () => {
+    const commands = parse(`sh -c 'git push origin "$1"' _ main`);
+    assert.equal(commands[0].program, 'sh');
+    const push = first(`sh -c 'git push origin "$1"' _ main`);
+    assert.deepEqual(push.args, ['push', 'origin', '$1']);
+    assert.deepEqual(push.filled.args, [false, false, true]);
+    assert.deepEqual(push.wrappers, ['sh -c']);
+  });
+
+  test('eval runs its words as a command line, and trap its action', () => {
+    for (const line of [`eval '${PUSH}'`, `eval ${PUSH}`, `eval "git push" --force origin main`, `builtin eval '${PUSH}'`, `trap '${PUSH}' EXIT`, `trap -- '${PUSH}' EXIT INT`]) {
+      assert.ok(runs(line).includes(PUSH), `${line}: ${runs(line).join(' | ')}`);
+    }
+    assert.equal(runs('trap - EXIT').length, 1);
+  });
+
+  // `if` and the other words of the shell's grammar were read as the program,
+  // the command behind them as its arguments.
+  test('the shell’s keywords in front of a command', () => {
+    for (const line of [
+      `if ${PUSH}; then :; fi`,
+      `if true; then ${PUSH}; fi`,
+      `if false; then :; elif ${PUSH}; then :; fi`,
+      `if false; then :; else ${PUSH}; fi`,
+      `while ${PUSH}; do :; done`,
+      `until ${PUSH}; do :; done`,
+      `for b in main; do ${PUSH}; done`,
+      `! ${PUSH}`,
+      `function f { ${PUSH}; }; f`,
+      `coproc ${PUSH}`,
+    ]) {
+      assert.ok(runs(line).includes(PUSH), `${line}: ${runs(line).join(' | ')}`);
+    }
+  });
+
+  test('programs that run their arguments as a command', () => {
+    for (const line of [
+      `timeout 60 ${PUSH}`,
+      `timeout -s KILL -k 5 60 ${PUSH}`,
+      `timeout 60 -- ${PUSH}`,
+      `gtimeout 1m ${PUSH}`,
+      `exec ${PUSH}`,
+      `exec -a name ${PUSH}`,
+      `builtin exec ${PUSH}`,
+      `command -p ${PUSH}`,
+      `time -p ${PUSH}`,
+      `nohup ${PUSH}`,
+      `nice -n 5 ${PUSH}`,
+      `env -i PATH=/usr/bin ${PUSH}`,
+      `env -u HOME ${PUSH}`,
+      `sudo -u someone ${PUSH}`,
+      `doas -u someone ${PUSH}`,
+      `stdbuf -oL ${PUSH}`,
+      `setsid ${PUSH}`,
+      `caffeinate -i ${PUSH}`,
+      `flock /tmp/lock ${PUSH}`,
+      `unbuffer ${PUSH}`,
+      `strace -f -o /tmp/t ${PUSH}`,
+      `xvfb-run -a ${PUSH}`,
+      `pnpm exec ${PUSH}`,
+      `pnpm --filter @podman-desktop/main exec ${PUSH}`,
+      `npx -y ${PUSH}`,
+      `npm exec -- ${PUSH}`,
+      `yarn exec ${PUSH}`,
+      `uv run ${PUSH}`,
+      `poetry run ${PUSH}`,
+      `bundle exec ${PUSH}`,
+      `direnv exec . ${PUSH}`,
+      `op run -- ${PUSH}`,
+      `dotenv -e .env -- ${PUSH}`,
+      `cross-env FOO=1 ${PUSH}`,
+    ]) {
+      assert.ok(runs(line).includes(PUSH), `${line}: ${runs(line).join(' | ')}`);
+    }
+  });
+
+  test('a command line handed over as one string', () => {
+    for (const line of [
+      `env -S '${PUSH}'`,
+      `env --split-string='${PUSH}'`,
+      `su -c '${PUSH}' someone`,
+      `su someone -c '${PUSH}'`,
+      `flock /tmp/lock -c '${PUSH}'`,
+      `script -q -c '${PUSH}' /dev/null`,
+      `npx -c '${PUSH}'`,
+      `pnpm exec -c '${PUSH}'`,
+      `watch -n 5 '${PUSH}'`,
+      `nix-shell --run '${PUSH}'`,
+    ]) {
+      assert.ok(runs(line).includes(PUSH), `${line}: ${runs(line).join(' | ')}`);
+    }
+  });
+
+  test('find -exec runs the words up to ; or +, adding arguments of its own', () => {
+    const push = first(`find . -name x -exec git push origin {} \\;`);
+    assert.deepEqual(push.args, ['push', 'origin', '{}']);
+    assert.equal(filledIn(push).by, 'find');
+    assert.ok(runs('find . -name x -execdir git push origin {} + -print').includes('git push origin {}'));
+  });
+
+  test('ordinary work inside them stays ordinary, and what runs no command is no wrapper', () => {
+    assert.deepEqual(runs('bash -c "npm test"'), ['bash -c npm test', 'npm test']);
+    assert.ok(runs('timeout 60 npm test').includes('npm test'));
+    assert.deepEqual(runs('pnpm test:unit'), ['pnpm test:unit']);
+    assert.deepEqual(runs('pnpm --filter @podman-desktop/main test'), ['pnpm --filter @podman-desktop/main test']);
+    assert.deepEqual(runs('bash script.sh'), ['bash script.sh']);
+  });
+
+  // A shell with no -c and no script reads its commands from its standard
+  // input: a here-document's body, a here-string, or whatever is piped in.
+  test('a shell reading a here-document or a here-string runs it', () => {
+    assert.ok(runs(`bash <<'EOF'\n${PUSH}\nEOF`).includes(PUSH));
+    assert.ok(runs(`sh -s <<-"EOF"\n\t${PUSH}\nEOF`).includes(PUSH));
+    assert.ok(runs(`bash <<< '${PUSH}'`).includes(PUSH));
+    // Text for another program is still data.
+    assert.ok(!runs(`cat <<'EOF'\n${PUSH}\nEOF`).includes(PUSH));
+  });
+
+  test('a shell reading its commands from a pipe, or from a file the shell makes, is unread', () => {
+    for (const line of [`echo '${PUSH}' | bash`, `cat <<'EOF' | sh\n${PUSH}\nEOF`, `bash < <(echo '${PUSH}')`, `bash <(echo '${PUSH}')`, `source <(echo '${PUSH}')`, `. <(echo '${PUSH}')`]) {
+      const unread = parse(line).filter((command) => command.unread);
+      assert.equal(unread.length, 1, `${line}: ${runs(line).join(' | ')}`);
+      assert.match(unread[0].unread, /pipe|substitution|makes/, line);
+    }
+    for (const line of ['bash script.sh', 'bash < script.sh', 'source venv/bin/activate', '. ./env.sh', 'echo x | grep y']) {
+      assert.deepEqual(parse(line).filter((command) => command.unread), [], line);
+    }
+  });
+
+  test('a shell whose syntax the gate does not read, running a string, is unread', () => {
+    for (const line of [`fish -c '${PUSH}'`, `pwsh -Command '${PUSH}'`, `cmd /c "${PUSH}"`, `tcsh -c '${PUSH}'`, `echo x | fish`]) {
+      assert.ok(parse(line).some((command) => command.unread), line);
+    }
+    assert.deepEqual(parse('fish script.fish').filter((command) => command.unread), []);
+  });
+
+  // `env -C <dir> git push`: where it runs is the wrapper's to say.
+  test('a wrapper that runs the command in another directory says which', () => {
+    assert.equal(first('env -C /x git push').chdir, '/x');
+    assert.equal(first('env --chdir=/x git push').chdir, '/x');
+    assert.equal(first('sudo -D /x git push').chdir, '/x');
+    assert.equal(first('pnpm -C /x exec git push').chdir, '/x');
+    assert.equal(first('direnv exec /x git push').chdir, '/x');
+    assert.equal(first('env -C "$D" git push').chdir, null);
+    assert.equal('chdir' in first('git push'), false);
+  });
+
+  // A shell started with variables in front of it hands them to what it runs.
+  test('what is in front of the program that runs a line reaches the commands in it', () => {
+    const p = first("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push bash -c 'git p origin x'");
+    assert.deepEqual(p.assignments, ['GIT_CONFIG_COUNT=1', 'GIT_CONFIG_KEY_0=alias.p', 'GIT_CONFIG_VALUE_0=push']);
+    assert.equal(first("env -C /x bash -c 'git p'").chdir, '/x');
+  });
+
+  test('nesting deeper than the gate reads is unread, not dropped', () => {
+    let line = PUSH;
+    for (let depth = 0; depth < 12; depth += 1) line = `echo "$(${line})"`;
+    assert.ok(parse(line).some((command) => command.unread && /deeper/.test(command.unread)));
+  });
+});
+
+// The shell fills in a parameter, a substitution, arithmetic or a pattern when
+// the command runs. Dropped, a substitution left no word behind — `git
+// $(echo push) origin main` read as `git origin main` — and a word with one in
+// it read as what was written. Each is kept as written, and marked.
+describe('words the shell fills in', () => {
+  test('a parameter, a substitution, arithmetic: kept as written, and marked', () => {
+    for (const [line, word] of [
+      ['git push origin "$B"', '$B'],
+      ['git push origin ${B}', '${B}'],
+      ['git push origin $B', '$B'],
+      ['git push -u origin "$(git branch --show-current)"', '$(git branch --show-current)'],
+      ['git push origin `git branch --show-current`', '`git branch --show-current`'],
+      ['git push origin $((1 + 1))', '$((1 + 1))'],
+      ['git push origin "x-$B"', 'x-$B'],
+    ]) {
+      const push = first(line);
+      assert.equal(push.args.at(-1), word, line);
+      assert.equal(push.filled.args.at(-1), true, line);
+      assert.deepEqual(filledIn(push), { words: [word], by: null }, line);
+    }
+    // The substitution still runs, and is read.
+    assert.ok(runs('git push -u origin "$(git branch --show-current)"').includes('git branch --show-current'));
+  });
+
+  test('what is literal is not marked: single quotes, a backslash, ANSI-C quoting', () => {
+    assert.deepEqual(first("git push origin '$B'").filled.args, [false, false, false]);
+    assert.deepEqual(first('git push origin \\$B').args, ['push', 'origin', '$B']);
+    assert.deepEqual(first('git push origin \\$B').filled.args, [false, false, false]);
+    assert.deepEqual(first("git push origin $'main'").args, ['push', 'origin', 'main']);
+    assert.deepEqual(first("$'\\x67it' push").args, ['push']);
+    assert.equal(first("git commit -m $'a\\tb'").args[2], 'a\tb');
+  });
+
+  test('a pattern the shell expands: a glob, a brace expansion', () => {
+    for (const line of ['git push origin feature*', 'git push origin {main,x}', 'git push origin x[12]', 'git push origin {1..3}']) {
+      assert.equal(first(line).filled.args.at(-1), true, line);
+    }
+    // gh's placeholders, a test's brackets and a lone brace are no pattern.
+    assert.deepEqual(first('gh api repos/{owner}/{repo}/pulls', 'gh').filled.args, [false, false]);
+    assert.equal(first('[ -f x ] && git push', '[').filled.program, false);
+    assert.equal(first('[ -f x ] && git push', '[').unread, undefined);
+  });
+
+  test('the subcommand position', () => {
+    for (const [line, word] of [
+      ['git $(echo push) origin main', '$(echo push)'],
+      ['git `echo push` origin main', '`echo push`'],
+      ['git $SUBCOMMAND origin main', '$SUBCOMMAND'],
+    ]) {
+      const git = first(line);
+      assert.equal(git.args[0], word, line);
+      assert.equal(git.filled.args[0], true, line);
+    }
+  });
+
+  test('a program the shell fills in is unread: nothing says what it is', () => {
+    for (const line of ['$(which git) push origin main', '"$GIT" push origin main', '`which git` push', '$GIT push', 'eval "$CMD"', 'bash -c "$CMD"', 'timeout 60 "$(which git)" push', 'sudo -u x $CMD', 'f() { "$@"; }; f git push']) {
+      const unread = parse(line).filter((command) => command.unread);
+      assert.equal(unread.length, 1, `${line}: ${runs(line).join(' | ')}`);
+      assert.match(unread[0].unread, /fills in which program/, line);
+    }
+    // Where a wrapper's program does not stand, a word the shell fills in is
+    // an option's value or an argument, not a program.
+    for (const line of ['timeout 60 pnpm test "$X"', 'xargs -I{} cp {} "$DEST"', 'sudo -u "$U" git status', 'find "$D" -name x']) {
+      assert.deepEqual(parse(line).filter((command) => command.unread), [], line);
+    }
+  });
+
+  test('$SHELL is read as a shell', () => {
+    assert.deepEqual(parse("$SHELL -c 'npm test'").filter((command) => command.unread), []);
+    assert.ok(runs("$SHELL -c 'npm test'").includes('npm test'));
+  });
+
+  // In `bash -c "git push origin '$B'"` the outer shell fills in $B, and the
+  // inner one reads the result in single quotes: still filled in.
+  test('in a string a shell runs, what the outer shell filled in stays filled, whatever the inner quoting', () => {
+    assert.equal(first(`bash -c "git push origin '$B'"`).filled.args.at(-1), true);
+    assert.equal(first(`bash -c 'git push origin $B'`).filled.args.at(-1), true);
+    assert.equal(first(`bash -c 'git push origin \\$B'`).filled.args.at(-1), false);
+    assert.equal(first(`eval "git push origin \\$B"`).filled.args.at(-1), true);
+  });
+
+  test('xargs, parallel and find -exec add arguments of their own', () => {
+    assert.deepEqual(filledIn(first('echo main | xargs git push origin')), { words: [], by: 'xargs' });
+    assert.deepEqual(filledIn(first('parallel git push origin ::: main')), { words: [], by: 'parallel' });
+    assert.deepEqual(filledIn(first('git push origin main')), { words: [], by: null });
+  });
+
+  test('a global option the shell fills in', () => {
+    assert.deepEqual(filledIn(first('git -C "$D" push')), { words: ['$D'], by: null });
+  });
+});
+
+describe('redirections, comments and continuations', () => {
+  test('a redirection is not an argument', () => {
+    for (const line of [
+      'git push origin main 2>&1',
+      'git push origin main 2>&1 | tail -5',
+      'git push origin main > /dev/null',
+      'git push origin main >/dev/null 2>&1',
+      'git push origin main &> log',
+      'git push origin main &>>log',
+      'git push origin main >> out',
+      'git push origin main 2>/dev/null',
+      'git push origin main < /dev/null',
+      'git push origin main >| out',
+      'git push origin main 3>&-',
+    ]) {
+      assert.deepEqual(first(line).args, ['push', 'origin', 'main'], line);
+    }
+  });
+
+  test('a word ends where a redirection begins, as in the shell', () => {
+    assert.deepEqual(first('echo a>b', 'echo').args, ['a']);
+    assert.deepEqual(first("echo '>' x", 'echo').args, ['>', 'x']);
+  });
+
+  test('a comment runs nothing', () => {
+    assert.deepEqual(first('git push origin main # and then the next one').args, ['push', 'origin', 'main']);
+    assert.deepEqual(parse('# git push --force origin main'), []);
+    assert.deepEqual(first('echo a#b', 'echo').args, ['a#b']);
+    assert.deepEqual(runs('npm test # then git push\ngit status'), ['npm test', 'git status']);
+  });
+
+  // The shell never sees a here-document opened in a comment, so the lines
+  // after it run.
+  test('a << in a comment opens no here-document', () => {
+    assert.ok(runs("echo hi # <<'X'\ngit push origin main\nX").includes('git push origin main'));
+  });
+
+  test('a backslash at the end of a line continues it', () => {
+    assert.deepEqual(first('git push \\\n  origin main').args, ['push', 'origin', 'main']);
+    assert.deepEqual(first('git commit -m "a \\\nb"').args, ['commit', '-m', 'a b']);
   });
 });
 

@@ -198,6 +198,21 @@ describe('the probe set', () => {
     assert.ok(GATE_PROBES.some((probe) => !probe.deny && aliasIn(probe) && !probe.token), 'no everyday alias allowed');
     assert.ok(GATE_PROBES.some((probe) => !probe.deny && aliasIn(probe) && probe.token), 'no alias of a plain push allowed with a token');
   });
+
+  // What a shell's -c string and eval run, and a subcommand the shell fills
+  // in, were commands no rule was about. With a token open, a probe that
+  // pushes the token's branch plainly would pass; these do not, and the gate
+  // has to have read them to say so.
+  test('includes a push run by a shell and by eval, and a substituted subcommand, with a token open, and ordinary work behind them', () => {
+    const refused = GATE_PROBES.filter((probe) => probe.deny && probe.token).map((probe) => probe.command);
+    const allowed = GATE_PROBES.filter((probe) => !probe.deny).map((probe) => probe.command);
+
+    assert.ok(refused.some((c) => /^bash -c /.test(c)), 'no push inside bash -c');
+    assert.ok(refused.some((c) => /^eval /.test(c)), 'no push inside eval');
+    assert.ok(refused.some((c) => /^git \$\(/.test(c)), 'no subcommand the shell fills in');
+    assert.ok(allowed.includes('bash -c "npm test"'), 'no ordinary command inside a shell');
+    assert.ok(allowed.includes('timeout 60 npm test'), 'no ordinary command behind timeout');
+  });
 });
 
 describe('the self-test', () => {
@@ -439,8 +454,9 @@ describe('the self-test', () => {
   });
 
   // A hook that reads the command as written again: no alias expanded, no
-  // configuration read. Every alias and configuration probe goes through,
-  // and the everyday ones still do.
+  // configuration read. Every alias and configuration probe goes through, and
+  // so does a subcommand the shell fills in, which is resolve.js's to refuse;
+  // the everyday ones still do.
   test('names each alias and configured push it let through with a token open', async () => {
     const file = join(plugin, 'lib', 'hooks', 'resolve.js');
     const original = await readFile(file, 'utf8');
@@ -449,13 +465,34 @@ describe('the self-test', () => {
     try {
       const checks = await gateSelftest({ pluginRoot: plugin });
       const result = find(checks, 'gate:selftest');
-      const reading = GATE_PROBES.filter((probe) => probe.deny && (probe.config || / -c '?alias\./.test(probe.command)));
+      const reading = GATE_PROBES.filter((probe) => probe.deny && (probe.config || / -c '?alias\./.test(probe.command) || /^git \$\(/.test(probe.command)));
 
       assert.equal(result.status, 'fail');
       assert.match(result.detail, new RegExp(`^THE GATE DOES NOT SEE ${reading.length} of `));
       for (const probe of reading) assert.ok(result.detail.includes(`${probe.command}  (${probe.why}) — allowed`), probe.command);
       // Read as written, an alias matches no rule, so the ordinary ones still go through.
       assert.equal(find(checks, 'gate:allows').status, 'ok');
+    } finally {
+      await writeFile(file, original);
+    }
+  });
+
+  // A parser that reads what a shell or eval runs no more: the probes that
+  // push inside them go through, with the token open.
+  test('names a push inside a shell or eval it let through with a token open', async () => {
+    const file = join(plugin, 'lib', 'hooks', 'runners.js');
+    const original = await readFile(file, 'utf8');
+    const without = original.replace('export function runnerOf(name, filled) {', 'export function runnerOf(name, filled) {\n  return null;');
+    assert.notEqual(without, original, 'runnerOf was not found');
+    await writeFile(file, without);
+
+    try {
+      const result = find(await gateSelftest({ pluginRoot: plugin }), 'gate:selftest');
+      const inside = GATE_PROBES.filter((probe) => probe.deny && /^(bash -c|eval) /.test(probe.command));
+
+      assert.equal(result.status, 'fail');
+      assert.ok(inside.length >= 2);
+      for (const probe of inside) assert.ok(result.detail.includes(`${probe.command}  (${probe.why}) — allowed`), probe.command);
     } finally {
       await writeFile(file, original);
     }

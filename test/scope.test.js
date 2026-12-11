@@ -67,6 +67,12 @@ describe('redirection', () => {
     ['git --work-tree=/x push', /--work-tree/],
     ['GIT_DIR=/x/.git git push', /GIT_DIR/],
     ['GH_REPO=a/b gh pr create', /GH_REPO/],
+    // What a shell or a wrapper runs moves too.
+    ["bash -c 'cd /x && git push'", /changes directory/],
+    ["eval 'pushd /x; git push'", /changes directory/],
+    ['env -C /x git push', /runs git in another directory \(env\)/],
+    ['sudo --chdir=/x git push', /runs git in another directory \(sudo\)/],
+    ['pnpm -C /x exec git push', /runs git in another directory \(pnpm\)/],
   ]) {
     test(line, () => assert.match(String(redirection(line, ids)), found));
   }

@@ -417,6 +417,9 @@ differently.** The parser was written for that second attempt.
 | `through: git <name> = …` under a refusal | what you typed is an alias, judged as what it runs | the refusal above it is the push's; answer that one |
 | `The gate could not read what decides this git command` | a push, or a subcommand that may be an alias, whose configuration is out of sight; the line under it says why | write the command out where it runs, with nothing the shell fills in in front of it |
 | `This push runs inside a ! alias that hands it its arguments through the shell` | which branch it lands on is the shell's to say | write the push out: `git push <remote> <b>` |
+| `This push has a word the shell fills in when it runs` | a variable, a substitution, a pattern or `xargs` decides the branch, not the line — `"$(git branch --show-current)"` among them | spell the branch out: `git push -u origin <b>`, the name `git branch --show-current` prints |
+| `This gh write has a word the shell fills in when it runs` | which pull request, branch or body it writes is not on the line | the number and the branch as they are; a body with `--body-file <file>` |
+| `The gate could not read what this command runs` | a program the shell fills in, commands a shell reads from a pipe, a shell whose syntax the gate does not read; the line under it says which | write the command out, the program by its name |
 | `git config may not set an alias that runs a command the gate refuses …` | the setting outlives the session, and a push where no gate stands would follow it | run the command itself; leave such a setting to the person |
 | `git clone -c and --config may not set an alias …` | the same setting, written into the clone | clone without it |
 | `git remote add --mirror sets remote.<name>.mirror` | every push to it that names no refspec would mirror | add the remote without `--mirror` |

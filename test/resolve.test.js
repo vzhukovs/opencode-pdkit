@@ -217,6 +217,55 @@ describe('what cannot be read', () => {
     const [command] = await reading('git $SUBCOMMAND origin x');
     assert.match(command.unread, /\$SUBCOMMAND/);
   });
+
+  // A substitution left no word behind: `git $(echo push) origin x` read as
+  // `git origin x`, a subcommand that may be an alias of nothing.
+  test('a subcommand a substitution fills in', async () => {
+    for (const line of ['git $(echo push) origin x', 'git `echo push` origin x', 'git "$(echo push)" origin x']) {
+      const command = (await reading(line)).find((each) => each.program === 'git' && each.args[0] !== 'echo');
+      assert.match(command.unread, /fills in/, line);
+    }
+  });
+
+  // What the shell fills in is read the same way everywhere: by the word the
+  // parser marked, not by a $ in the text.
+  test('a value the shell fills in where git reads its configuration from', async () => {
+    for (const line of ['git -C "$D" p origin x', 'GIT_DIR="$(pwd)/.git" git p', "GIT_CONFIG_GLOBAL=`echo x` git p"]) {
+      const [command] = await reading(line);
+      assert.match(command.unread ?? '', /fills in/, line);
+    }
+    // In single quotes a $ is a character, and git reads it as one.
+    const file = join(scratch, '$literal.gitconfig');
+    await writeFile(file, '[alias]\n\tp = push\n');
+    const [literal] = await reading(`GIT_CONFIG_GLOBAL='${file}' git p origin x`);
+    assert.equal(shape(literal), 'git push origin x');
+  });
+});
+
+// A command a shell's -c string, eval or a wrapper runs, read where it runs
+// with what is in front of it.
+describe('a command another program runs', () => {
+  test('an alias inside a shell is expanded', async () => {
+    const commands = await reading("bash -c 'git -c alias.p=push p origin x'");
+    assert.ok(commands.some((command) => shape(command) === 'git push origin x'));
+  });
+
+  test('the variables in front of the shell reach the command inside it', async () => {
+    const commands = await reading("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push bash -c 'git p origin x'");
+    assert.ok(commands.some((command) => shape(command) === 'git push origin x'));
+  });
+
+  test('a variable the string exports for the commands after it', async () => {
+    const commands = await reading("bash -c 'export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; git p origin x'");
+    assert.match(commands.find((command) => command.args[0] === 'p').unread, /GIT_CONFIG_COUNT/);
+  });
+
+  test('a wrapper that runs it in another directory', async () => {
+    const commands = await reading(`env -C ${other} git p origin x`);
+    assert.match(commands.find((command) => command.program === 'git').unread, /directory/);
+    // A builtin reads nothing, there as anywhere.
+    assert.equal((await reading(`env -C ${other} git status`)).find((command) => command.program === 'git').unread, undefined);
+  });
 });
 
 // A line that changes directory may run git where the configuration differs

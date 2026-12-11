@@ -304,6 +304,55 @@ describe('the gate', () => {
   });
 });
 
+// Each of these ran with no rule matching: what a shell's -c string, eval, a
+// wrapper or a keyword runs, and a push whose branch the shell fills in.
+describe('a command another program runs, and words the shell fills in', () => {
+  const pushLeft = async () => (await gate.verify({ branch: BRANCH, use: 'push', home })).valid;
+
+  test('a push inside a shell, eval or a wrapper is held to the token like one written out', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const [line, rule] of [
+      ['bash -c "git push --force origin main"', 'force-push-without-lease'],
+      [`eval git push --force origin ${BRANCH}`, 'force-push-without-lease'],
+      [`timeout 60 git push origin +${BRANCH}`, 'forced-refspec'],
+      [`if git push --mirror origin; then :; fi`, 'mirror-push'],
+      [`bash -c 'git push origin main'`, 'push'],
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, rule, line);
+    }
+    assert.equal(await pushLeft(), true, 'the token is not spent on a refusal');
+
+    const allowed = await handle(bash(`bash -c "git push origin ${BRANCH}"`));
+    assert.equal(allowed.block, false, allowed.reason);
+    assert.equal(await pushLeft(), false);
+  });
+
+  test('a push with an argument the shell fills in is refused with a token, which stays unspent', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const line of ['git push -u origin "$(git branch --show-current)"', 'git push origin "$B"', 'echo main | xargs git push origin', 'git $(echo push) origin main']) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.ok(['push-filled', 'config-unread'].includes(decision.rule), `${line}: ${decision.rule}`);
+    }
+    assert.equal(await pushLeft(), true);
+  });
+
+  test('what it runs that the gate cannot read is refused', async () => {
+    const decision = await handle(bash("echo 'git push origin main' | bash"));
+    assert.equal(decision.block, true);
+    assert.equal(decision.rule, 'command-unread');
+    assert.match(decision.reason, /reads the commands it runs from a pipe/);
+  });
+
+  test('ordinary work inside them runs', async () => {
+    for (const line of ['bash -c "npm test"', 'timeout 60 npm test', 'if git diff --quiet; then echo same; fi', "bash <<'EOF'\npnpm test:unit\nEOF"]) {
+      assert.equal((await handle(bash(line))).block, false, line);
+    }
+  });
+});
+
 describe('failing closed', () => {
   test('a push outside a repository is refused, not allowed', async () => {
     const outside = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-nogit-'));
@@ -510,6 +559,9 @@ describe('outside podman-desktop', () => {
     ['pushing to its URL', () => 'git push git@github.com:podman-desktop/podman-desktop.git main'],
     ['gh -R', () => 'gh -R podman-desktop/podman-desktop pr create --head x'],
     ['GH_REPO in the line', () => 'GH_REPO=someone/x gh pr create --head x'],
+    ['moving into it inside a shell', () => `bash -c 'cd ${repo} && git push'`],
+    ['a wrapper that runs the push there', () => `env -C ${repo} git push`],
+    ['a package manager run there', () => `pnpm -C ${repo} exec git push`],
   ]) {
     test(`the gate still applies when the command reaches podman-desktop by ${why}`, async () => {
       assert.equal((await elsewhere(line())).block, true);

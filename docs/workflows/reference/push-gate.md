@@ -60,8 +60,10 @@ Refused without a token, and refused the same way whether you type it or an agen
 does:
 
 - `git push` in any shape — chained behind `&&`, in a subshell, in a command
-  substitution, named by absolute path, or behind a wrapper program (`env`, `sudo`,
-  `nice`, `nohup`, …)
+  substitution, named by absolute path, behind a wrapper program (`env`, `sudo`,
+  `nice`, `nohup`, `timeout`, `exec`, `pnpm exec`, …) or a keyword (`if`, `!`),
+  in a shell's `-c` string or a here-document a shell reads, or in `eval`'s
+  words
 - a git alias that runs one: set by `-c` (`git -c alias.p=push p`), in
   `GIT_CONFIG_*` in front of the command, or in any configuration file git
   reads, and a `!` alias whose shell command pushes. The gate reads the alias
@@ -92,6 +94,16 @@ Refused **always**, token or not:
   does; and each of them through an alias
 - a push inside a `!` alias that hands it its arguments through the shell
   (`"$@"`, `$1`): which branch it lands on is the shell's to say
+- a push with a word the shell fills in — a variable, a substitution, a
+  pattern — or behind `xargs`: `git push -u origin "$(git branch
+  --show-current)"` is refused, and is written `git push -u origin
+  DESKTOP-12345/slug`, the name `git branch --show-current` prints. A `gh`
+  write with such a word is refused the same way; a body goes in with
+  `--body-file`
+- a command whose program the shell fills in (`$(which git) push`, `eval
+  "$CMD"`), and a shell reading its commands from a pipe (`… | bash`), or one
+  whose syntax the gate does not read running a string (`fish -c`): what it
+  runs could be a push, and the gate cannot read it
 - a push, or a subcommand that may be an alias of one, whose configuration the
   gate cannot read: a file git cannot parse, a value in front of the command the
   shell fills in, `cd` to a place the gate cannot name or one the line makes, a
@@ -110,7 +122,8 @@ Refused **always**, token or not:
 - `git commit --no-verify`
 
 Ordinary work is untouched: `git status`, `git add <path>`, `git commit -m`,
-`gh pr view`, `gh api` reads, an everyday alias such as `git st`. If a refusal looks wrong, `pdkit doctor
+`git commit -m "$(cat msg)"`, `gh pr view`, `gh api` reads, an everyday alias
+such as `git st`, `bash -c "npm test"`, `timeout 60 npm test`. If a refusal looks wrong, `pdkit doctor
 --gate-selftest` says whether the gate is behaving; rephrasing the command is not a
 fix, and the parser was written for exactly that attempt.
 
