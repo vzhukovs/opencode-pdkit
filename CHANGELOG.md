@@ -569,6 +569,27 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A setting that runs a command could be written with `git config`, and a
+  push ran what its configuration gave it unread.** The same settings that
+  run a command on the line (next) outlive the session in a configuration
+  file: `git config core.pager 'git push --force …'` made the person's own
+  `git log`, in a terminal, push. `git config`, `git clone -c` and
+  `--config` may no longer set a setting git runs as a command whose command
+  the gate refuses or holds to a token — read through what git runs from it,
+  so `alias.r = rebase --exec "git push …"` is refused — or one whose value
+  the shell fills in, nor `core.hooksPath` or an include, whatever their
+  value. A pager, an editor or a helper that is what it says is written as
+  before. And a push reads the ssh command, the credential helpers and a
+  remote's receive-pack from the configuration it already reads, at no
+  process more, and judges what they run. A builtin other than push reads
+  none of them: reading the configuration at every git command would cost
+  each one about 24 ms end to end.
+  - An alias whose value begins with a dash — its own leading options,
+    `alias.p = -c remote.origin.mirror=true push` — was taken for options of
+    `git config` and written unjudged; it is judged now.
+  - `pdkit doctor --gate-selftest` drives a push whose configured ssh command
+    pushes with `--force`, with a token open, and `git config core.pager "git
+    push --force …"`.
 - **A push git ran from its own options or settings went through with no
   rule matching.** git runs commands of its own, and the gate read only the
   git command written: `git rebase --exec "git push --force origin main"

@@ -155,10 +155,13 @@ Refused **always**, token or not:
   under `.git/remotes`. The refusal says which. A builtin such as `git status`
   is never refused for it
 - `git config` setting an alias that runs a push or anything else refused here,
-  a forced or deleting `remote.<name>.push`, or `remote.<name>.mirror`; `git
-  clone -c` or `--config` setting one in the clone; and `git remote add
-  --mirror`. The gate reads such a setting when a command runs, but it stays
-  behind, and a push from a terminal where no gate stands would push as it says
+  a command git runs from a setting — a pager, an editor, an ssh command, a
+  credential helper — that is one, a forced or deleting `remote.<name>.push`,
+  `remote.<name>.mirror`, `core.hooksPath`, or an include; `git clone -c` or
+  `--config` setting one in the clone; and `git remote add --mirror`. The
+  setting stays behind, and a command from a terminal where no gate stands, or
+  a builtin, which reads no configuration, would run as it says. A push reads
+  the ssh command and the credential helpers it runs from its configuration
 - `gh alias set` writing an alias that runs anything refused or gated here, or
   one the gate cannot read (from standard input, from a variable, starting
   with an alias or an extension), and `gh alias import`, which reads a file the

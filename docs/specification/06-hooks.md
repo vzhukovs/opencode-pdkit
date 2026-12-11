@@ -85,7 +85,7 @@ The rules the handlers apply:
 | `pre-bash` | `core.hooksPath` set on the line, whatever the subcommand | deny always: git runs the hooks of that directory in place of the repository's — Husky's are skipped, as `--no-verify` skips them — and the gate cannot read them |
 | `pre-bash` | a git command given a setting that may name a command and whose value the gate cannot read: `--config-env` naming a variable the line does not set, a key the shell fills in, `GIT_CONFIG_PARAMETERS` in a form git does not read, commands git runs nested more than eight deep | deny, a builtin included: what git runs from it could be a gated write |
 | `pre-bash` | a `git push`, or a subcommand that is not a builtin, whose configuration the gate cannot read | deny: git could not read it, the shell fills in what decides it, the line changes directory to a place the gate cannot name or sets a variable for the commands after it, an alias chain runs past eight, a remote is defined by a file under `.git/remotes` or `.git/branches`. A builtin is never refused for this |
-| `pre-bash` | `git config` setting an alias that runs a command the gate refuses or holds to a token, a forced or deleting `remote.<name>.push`, or `remote.<name>.mirror` true; `git clone -c` or `--config` setting one in the repository it makes; `git remote add --mirror` | deny always: the gate reads them when a command runs, but the setting outlives the session, and a push from a terminal where no gate stands would push as it says |
+| `pre-bash` | `git config` setting an alias that runs a command the gate refuses or holds to a token, a command git runs — a pager, an editor, an ssh command, a credential helper ([below](#the-commands-git-runs)) — that is one or that the shell fills in, a forced or deleting `remote.<name>.push`, `remote.<name>.mirror` true, `core.hooksPath`, or an include; `git clone -c` or `--config` setting one in the repository it makes; `git remote add --mirror` | deny always: the setting outlives the session, and a command from a terminal where no gate stands — or a builtin, which reads no configuration — would run as it says |
 | `pre-bash` | `git add -A`, `git add .` | deny always, with a hint to list paths |
 | `pre-bash` | `git rebase -i` | deny, hint `git reset --soft <base>` — husky's `commit-msg` appends `Signed-off-by` and then rejects the duplicate it created. A rebase that is not interactive runs no `commit-msg` hook, `--exec` or not, and `git rebase --exec "npm test" <base>` runs |
 | `pre-bash` | `git commit --no-verify` | deny |
@@ -331,7 +331,7 @@ looks, and the rules judge what will run:
 - **A builtin is read as written.** git runs a builtin before it looks for an
   alias of its name, so `git status` reads no configuration and costs nothing.
   Every other subcommand may be an alias, and one
-  `git config -z --get-regexp '^(alias|branch|push|remote|url)\.'` reads it, run
+  `git config -z --get-regexp '^((alias|branch|push|remote|url|credential)\.|core\.sshcommand$)'` reads it, run
   where the command runs with what the command gives it: its own `-c`,
   `--config-env`, `-C`, `--git-dir` and `--work-tree`, and the variables in
   front of it that decide which configuration git reads (`GIT_CONFIG_*`,
@@ -658,8 +658,8 @@ is, `git -c alias.p=push rebase --exec "git p …" main` as the push its alias
 is, and `git rebase --exec "npm test" main` runs. A setting is read for every
 git command it is given to, whether or not that subcommand would run it: a
 pager given to `git status`, which pages nothing, is held to what it is. Each
-once a line: a command git runs is handed the `-c` that gave it, and a pager
-that is `git log` would read itself again.
+is read once a line: a command git runs is handed the `-c` that gave it, and
+a pager that is `git log` would read itself again.
 
 **A push git runs is refused, token or not.** git runs it once for each
 commit, file or submodule, with words of its own after it — the file to edit,
@@ -678,11 +678,11 @@ runs the hooks of that directory in place of the repository's. Set to
 directory are programs the gate cannot read. In a configuration file it is the
 repository's own, as Husky sets it, and is let be.
 
-**A submodule is a repository of its own.** What `git submodule foreach`, or
-a submodule's `update` command, runs runs there, so a push or a subcommand
-that may be an alias in one is unread, as behind `env -C`, and the gate does
-not stand aside for the line: the remotes of the tree it starts in say
-nothing of the submodule's.
+**A submodule is a repository of its own.** What `git submodule foreach`
+runs, and a submodule's `update` command, run there, so a push or a
+subcommand that may be an alias in one is unread, as behind `env -C`, and the
+gate does not stand aside for the line: the remotes of the tree it starts in
+say nothing of the submodule's.
 
 **Failing closed.** A setting the line gives that may name a command, and
 whose value the gate cannot read, refuses the git command, a builtin
@@ -700,11 +700,37 @@ runs (`git rebase --exec "npm test" main`, `git -c core.pager=less log`); end
 to end 0.6 to 1.3 ms more, the cost of loading one more module, where starting
 `node` takes about 83 ms.
 
+**In a configuration file** the same settings outlive the session, as an
+alias does: the person's own `git log`, in a terminal where no gate stands,
+would run the pager a session wrote. Reading them when every git command runs
+would cost each one a `git config`: measured as the bridge runs the hook, a
+subcommand that may be an alias, which reads it, takes 22 ms more in the
+handler than `git status`, and 24 ms more end to end, where `git status` takes
+85. So the gate does both of the cheaper things:
+
+- **writing one is refused** where its command would be: `git config`, and
+  `git clone -c` or `--config`, may not set a setting git runs as a command
+  whose command the gate refuses or holds to a token — read by the same row,
+  and through what git runs from it, so `alias.r = rebase --exec "git push …"`
+  is refused as the push it is — nor one whose value the shell fills in;
+  `core.hooksPath` and an include (`include.path`, `includeIf.<cond>.path`)
+  are refused whatever their value, the directory of programs and the file of
+  settings being nothing the gate can judge when they are written. A pager, an
+  editor, a credential helper that are what they say are written as before;
+- **a push reads the ones it runs** — `core.sshCommand`, the credential
+  helpers, a remote's `receivepack`, an `ext::` URL it may be sent to — from
+  the configuration it already reads, with the sections the read asks for
+  widened to them: no process more, and no measurable difference end to end,
+  135.0 ms against 135.8 for `git push origin <branch>`, the medians of 120.
+
+A builtin other than push reads none of them, and a setting written by other
+means than `git config` — an editor, a file written whole, an include written
+by hand — is not refused, as an alias written so is not.
+
 Not read: what git runs by its path rather than as a command line —
 `GIT_SSH`, `GIT_ASKPASS` and `core.askPass`, `gpg.program`, `core.gitProxy`,
 a program on the exec path (`--exec-path`, `GIT_EXEC_PATH`) — which is a
-program, as a script is; the hooks of the repository; and a setting in a
-configuration file rather than on the line.
+program, as a script is; and the hooks of the repository.
 
 ## Receipts, and why the ceiling holds
 

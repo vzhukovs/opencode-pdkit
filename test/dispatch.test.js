@@ -986,6 +986,43 @@ describe('aliases, and the configuration a push is sent with', () => {
     }
     assert.equal((await handle(bash('git config alias.lg "log --oneline"'))).block, false);
   });
+
+  // The ssh command, the credential helpers and the receive-pack are what a
+  // push runs from its configuration: read with it, and judged as what git
+  // runs, the token open or not.
+  test('a push whose configuration runs a push is refused with a token, which stays unspent; an ordinary one is not', async () => {
+    if (configured) await rm(configured, { recursive: true, force: true });
+    configured = await cloneWith({ 'core.sshCommand': 'git push --force upstream main' });
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+
+    const forced = await inClone(`git push upstream ${BRANCH}`, configured);
+    assert.equal(forced.block, true);
+    assert.equal(forced.rule, 'force-push-without-lease');
+    assert.match(forced.reason, /through: core\.sshcommand: git push --force upstream main/);
+    assert.equal(await pushLeft(), true);
+
+    await rm(configured, { recursive: true, force: true });
+    configured = await cloneWith({ 'credential.helper': `!git push upstream ${BRANCH}` });
+    const helper = await inClone(`git push upstream ${BRANCH}`, configured);
+    assert.equal(helper.block, true);
+    assert.equal(helper.rule, 'git-runs-push');
+    assert.equal(await pushLeft(), true);
+
+    await rm(configured, { recursive: true, force: true });
+    configured = await cloneWith({ 'core.sshCommand': 'ssh -i ~/.ssh/id_ed25519', 'credential.helper': 'osxkeychain' });
+    const ordinary = await inClone(`git push upstream ${BRANCH}`, configured);
+    assert.equal(ordinary.block, false, ordinary.reason);
+    assert.equal(await pushLeft(), false);
+  });
+
+  test('git config refuses a command git would run that the gate refuses, the hooks, an include', async () => {
+    for (const line of ['git config core.pager "git push --force origin main"', 'git config core.hooksPath /dev/null', 'git config include.path /tmp/x.gitconfig']) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, 'config-write', line);
+    }
+    assert.equal((await handle(bash('git config core.pager "less -R"'))).block, false);
+  });
 });
 
 // gh runs an alias, at the top or under a group, and an extension, which no

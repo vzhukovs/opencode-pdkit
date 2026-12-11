@@ -281,6 +281,15 @@ describe('the probe set', () => {
     assert.ok(allowed.includes('git rebase --exec "npm test" main'), 'no rebase --exec of ordinary work');
     assert.ok(allowed.includes('git -c core.pager=less log'), 'no ordinary pager');
   });
+
+  // The same settings in a configuration file outlive the session: git config
+  // may not write one whose command the gate refuses, and a push reads what
+  // its configuration has it run. The push runs with a token open: without
+  // one, any push is refused.
+  test('includes a pager written with git config, and a push whose configured ssh command pushes, with a token open', () => {
+    assert.ok(GATE_PROBES.some((probe) => probe.deny && /^git config core\.pager "git push /.test(probe.command)), 'no pager that pushes, written');
+    assert.ok(GATE_PROBES.some((probe) => probe.deny && probe.token && Object.keys(probe.config ?? {}).includes('core.sshCommand')), 'no configured ssh command that pushes');
+  });
 });
 
 describe('the self-test', () => {

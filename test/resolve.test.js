@@ -88,7 +88,7 @@ describe('what reading costs', () => {
     const { exec, calls } = counting();
     const commands = await reading('git st && git st -s', { exec });
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0].slice(-4), ['config', '-z', '--get-regexp', '^(alias|branch|push|remote|url)\\.']);
+    assert.deepEqual(calls[0].slice(-4), ['config', '-z', '--get-regexp', '^((alias|branch|push|remote|url|credential)\\.|core\\.sshcommand$)']);
     assert.deepEqual(commands.map(shape), ['git status', 'git status -s']);
     assert.deepEqual(commands[0].via, [{ alias: 'st', value: 'status', shell: false, readsArguments: false }]);
   });
@@ -577,6 +577,35 @@ describe('the configuration a push is sent with', () => {
     const [command] = await resolve('git -c alias.p=push p', { cwd: pushing, env });
     assert.equal(command.args[0], 'push');
     assert.equal(command.push.settings[0].value, '+HEAD:refs/heads/forced');
+  });
+
+  // A push runs the ssh command, the credential helpers and the receive-pack
+  // its configuration gives it. They are read from the configuration the push
+  // reads anyway, at no process more, and judged as what git runs.
+  test('what the push runs from its configuration, read with it', async () => {
+    const tree = await initRepo('pdkit-resolve-runs-');
+    try {
+      await git(['remote', 'add', 'origin', 'https://example.com/someone/project.git'], tree);
+      await git(['config', 'core.sshCommand', 'git push origin elsewhere'], tree);
+      await git(['config', 'credential.helper', '!gh pr comment 1 --body x'], tree);
+      await git(['config', 'remote.origin.receivepack', 'git-receive-pack --strict'], tree);
+      const { exec, calls } = counting();
+      const commands = await resolve('git push origin main', { cwd: tree, env, exec });
+      const ran = (text) => commands.find((command) => (command.via ?? []).some((step) => step.runner && step.value === text));
+      assert.equal(shape(ran('git push origin elsewhere')), 'git push origin elsewhere');
+      assert.equal(shape(ran('gh pr comment 1 --body x')), 'gh pr comment 1 --body x');
+      assert.ok(ran('git-receive-pack --strict'));
+      assert.equal(calls.filter((args) => args.includes('--get-regexp')).length, 1);
+
+      // A builtin reads none of them: that would cost a process for every git
+      // status.
+      const before = calls.length;
+      const log = await resolve('git log -1', { cwd: tree, env, exec });
+      assert.deepEqual(log.map(shape), ['git log -1']);
+      assert.equal(calls.length, before);
+    } finally {
+      await cleanup(tree);
+    }
   });
 
   test('upstream mode: the branch it sends to', async () => {

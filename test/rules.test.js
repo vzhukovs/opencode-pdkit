@@ -578,6 +578,64 @@ describe('git config writes what would turn a later command into another', () =>
     assert.equal(fired('git remote add origin https://example.com/x.git'), null);
   });
 
+  // A command git runs from a setting outlives the session as an alias does,
+  // and runs where no gate stands, or where the gate does not read the
+  // configuration: a builtin reads none.
+  test('a setting git runs as a command, when that command is one the gate refuses or holds to a token', () => {
+    for (const line of [
+      "git config core.pager 'git push origin main'",
+      "git config --global core.editor 'git push --force origin main'",
+      "git config core.sshCommand 'git push origin main; ssh'",
+      "git config credential.helper '!git push origin main'",
+      "git config 'credential.https://github.com.helper' '!git push origin main'",
+      "git config diff.external 'gh pr comment 1 --body x'",
+      "git config core.fsmonitor 'git add -A'",
+      "git config sequence.editor 'git push origin main'",
+      "git config remote.origin.receivepack 'git push origin main; git-receive-pack'",
+      "git config remote.x.url 'ext::sh -c git% push% origin% main'",
+      'git config set core.pager "git push origin main"',
+      'git config core.pager "$P"',
+    ]) {
+      assert.equal(fired(line), 'config-write', line);
+    }
+  });
+
+  // The hooks git runs, and a file of settings: neither is a command line the
+  // gate could judge when it is written, and both change what later commands
+  // run.
+  test('core.hooksPath and an include, whatever the value', () => {
+    for (const line of [
+      'git config core.hooksPath /dev/null',
+      'git config core.hooksPath .husky/_',
+      'git config include.path /tmp/x.gitconfig',
+      "git config 'includeIf.gitdir:~/src/.path' /tmp/y.gitconfig",
+    ]) {
+      assert.equal(fired(line), 'config-write', line);
+    }
+  });
+
+  // A value that begins with a dash is an alias's leading options, not an
+  // option of git config: read as one, `alias.p` set to `-c
+  // remote.origin.mirror=true push`, which mirror-pushed, was written.
+  test('an alias that runs a command git runs, which is one, and one whose value begins with a dash', () => {
+    for (const line of [
+      `git config alias.r 'rebase --exec "git push origin main"'`,
+      `git config alias.l '-c core.pager="git push origin main" log'`,
+      `git config alias.s '!git -c core.pager="git push origin main" log'`,
+      "git config alias.p '-c remote.origin.mirror=true push'",
+      "git config --global alias.p '-c remote.origin.mirror=true push'",
+    ]) {
+      assert.equal(fired(line), 'config-write', line);
+    }
+  });
+
+  test('git clone writing such a setting into the repository it makes', () => {
+    assert.equal(fired("git clone -c 'core.sshCommand=git push origin main' https://example.com/x.git"), 'clone-config-write');
+    assert.equal(fired('git clone -c core.hooksPath=/tmp/h https://example.com/x.git'), 'clone-config-write');
+    assert.equal(fired('git clone -c "core.pager=$P" https://example.com/x.git'), 'clone-config-write');
+    assert.equal(fired("git clone -c 'core.sshCommand=ssh -i key' https://example.com/x.git"), null);
+  });
+
   // Written with a value the shell fills in, the setting is out of sight.
   test('a guarded setting whose key or value the shell fills in', () => {
     for (const line of ['git config alias.p "$(echo push)"', 'git config "$KEY" push', 'git config remote.origin.push "$SPEC"', 'git clone -c "alias.p=$V" https://example.com/x.git']) {
@@ -602,6 +660,14 @@ describe('git config writes what would turn a later command into another', () =>
       'git config remote.origin.mirror',
       'git config user.name x',
       'git config -l',
+      'git config core.pager less',
+      "git config core.editor 'code --wait'",
+      'git config credential.helper osxkeychain',
+      "git config core.sshCommand 'ssh -i ~/.ssh/key'",
+      'git config pager.log false',
+      'git config diff.external difft',
+      "git config alias.r 'rebase --exec \"npm test\"'",
+      'git config --get core.hooksPath',
     ]) {
       assert.equal(fired(line), null, line);
     }
@@ -865,6 +931,9 @@ describe('writing a gh alias', () => {
       'gh alias set m p',
       "gh alias set m 'pr m 12'",
       "gh alias set m 'extension exec x'",
+      // A push in a command git runs, inside a shell alias.
+      `gh alias set --shell ship 'git rebase --exec "git push origin main" main'`,
+      `gh alias set --shell lg 'git -c core.pager="git push origin main" log'`,
     ]) {
       assert.equal(fired(line), 'gh-alias-write', line);
     }
