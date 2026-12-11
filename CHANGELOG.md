@@ -569,6 +569,51 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A push git ran from its own options or settings went through with no
+  rule matching.** git runs commands of its own, and the gate read only the
+  git command written: `git rebase --exec "git push --force origin main"
+  main`, the same push in `git submodule foreach` and in `git bisect run`, and
+  `git -c core.pager='git push --force …' log` pushed, a token open or none.
+  Now what git runs is read as a command line, by the same parser and rules,
+  with the variables and the `-c` of the git that runs it. Each form was
+  checked against git 2.54, and the table is `lib/hooks/git-runners.js`:
+  - options: `git rebase --exec` and `-x`, `git bisect run`, `git submodule
+    foreach`, `git difftool --extcmd`, the filters of `git filter-branch`,
+    `git grep -O`, and `--upload-pack`, `--receive-pack` and `--exec`, which
+    git runs itself for a remote on this machine;
+  - settings given with `-c`, `--config-env`, `GIT_CONFIG_COUNT` or
+    `GIT_CONFIG_PARAMETERS`: `core.pager` and `pager.<cmd>`, `core.editor`,
+    `sequence.editor`, `core.sshCommand`, `diff.external`,
+    `diff.<driver>.command` and `.textconv`, the filter and merge drivers,
+    the credential helpers, `core.fsmonitor`, `difftool.<tool>.cmd`,
+    `mergetool.<tool>.cmd`, `submodule.<name>.update=!…`, a remote's
+    `uploadpack` and `receivepack`, and an `ext::` URL;
+  - variables in front of the command, or set by the line for the commands
+    after it: `GIT_PAGER`, `PAGER`, `GIT_EDITOR`, `VISUAL`, `EDITOR`,
+    `GIT_SEQUENCE_EDITOR`, `GIT_SSH_COMMAND`, `GIT_EXTERNAL_DIFF`.
+  - A push, or a gh write a token would answer, inside one is refused, token
+    or not: git runs it once for each commit, file or submodule, with words
+    of its own after it, or only when its output goes to a terminal, and a
+    token covers one push. Any other command inside is judged as on the
+    line, and the refusal says what ran it and how. `git rebase --exec "npm
+    test" <base>`, which runs no `commit-msg` hook since it is not
+    interactive, runs, and so does `git -c core.pager=less log`.
+  - `core.hooksPath` set on the line is refused: git runs another
+    directory's hooks in place of the repository's, and pointed at one with
+    none it skips Husky's as `--no-verify` does.
+  - A submodule's `foreach` runs in a repository of its own: a push inside is
+    unread, and the gate does not stand aside for the line outside
+    podman-desktop.
+  - Failing closed: a setting that may name a command, with its value out of
+    sight — `--config-env` naming a variable the line does not set, a key
+    the shell fills in, `GIT_CONFIG_PARAMETERS` git would not read — refuses
+    the git command, a builtin included.
+  - The cost: no process; 10 to 30 µs in the handler, about 1 ms end to end.
+  - `pdkit doctor --gate-selftest` drives a forced push inside `rebase
+    --exec`, `submodule foreach`, `bisect run` and `-c core.pager`, and a
+    plain one inside `rebase --exec`, each with a token open, and
+    `-c core.hooksPath=/dev/null`; it lets `git rebase --exec "npm test"
+    main` and `git -c core.pager=less log` through.
 - **A gh alias, an extension, or an option in front of a subcommand wrote
   with no rule matching.** The gate matched gh's words as written: `gh p`
   with `gh alias set p 'pr create …'`, `gh pr m 1` with an alias under `pr`

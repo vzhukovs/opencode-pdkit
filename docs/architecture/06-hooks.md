@@ -65,6 +65,11 @@ it runs, the words that name a gh command are read past the options in front
 of them, and an extension, a program the gate cannot read, is refused inside
 podman-desktop
 ([section 6](../specification/06-hooks.md#what-gh-reads-besides-the-line)).
+And what git itself runs: an `--exec` of a rebase, a bisect's `run`, a
+submodule's `foreach`, a pager, an editor or an ssh command given on the line
+are read as the commands they are, and a push in one is refused, since git
+runs it once for each commit, file or submodule
+([section 6](../specification/06-hooks.md#the-commands-git-runs)).
 
 **How the hooks reach Open Code.** The rules know nothing of Open Code. They
 live in `lib/hooks/` and run as they did under Claude Code: an event that

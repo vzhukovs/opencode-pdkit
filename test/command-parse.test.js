@@ -33,7 +33,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { environmentChanges, filledIn, leadingOptions, parse, matches, hasFlag, optionValue } from '../lib/hooks/command-parse.js';
+import { environmentChanges, environmentSettings, filledIn, leadingOptions, parse, matches, hasFlag, optionValue } from '../lib/hooks/command-parse.js';
 
 /** Each command a line runs, as one string: the program, then its arguments. */
 const runs = (line) => parse(line).map((command) => [command.program, ...command.args].join(' '));
@@ -298,6 +298,32 @@ describe('environmentChanges', () => {
   test('what a command line a shell or eval runs exports, too', () => {
     assert.deepEqual(environmentChanges("bash -c 'export GIT_CONFIG_COUNT=1; git p'"), ['GIT_CONFIG_COUNT']);
     assert.deepEqual(environmentChanges("eval 'HOME=/tmp/x; git p'"), ['HOME']);
+  });
+});
+
+// The same, with the value each is given where the line writes one: a pager or
+// an editor git runs can be set for the commands after it, and its value is
+// on the line to read.
+describe('environmentSettings', () => {
+  test('each variable with the value written, in the order they are set', () => {
+    assert.deepEqual(environmentSettings("export GIT_PAGER='less -R' EDITOR=vim; git log"), [
+      { name: 'GIT_PAGER', value: 'less -R', filled: false },
+      { name: 'EDITOR', value: 'vim', filled: false },
+    ]);
+    assert.deepEqual(environmentSettings('PAGER=cat; git log'), [{ name: 'PAGER', value: 'cat', filled: false }]);
+    assert.deepEqual(environmentSettings('declare -x GIT_EDITOR="$E" && git commit'), [{ name: 'GIT_EDITOR', value: '$E', filled: true }]);
+  });
+
+  test('exported or removed with no value: the line does not say one', () => {
+    assert.deepEqual(environmentSettings('export GIT_PAGER; unset EDITOR; git log'), [
+      { name: 'GIT_PAGER', value: null, filled: false },
+      { name: 'EDITOR', value: null, filled: false },
+    ]);
+  });
+
+  test('in a command line a shell runs, and never what is in front of a command', () => {
+    assert.deepEqual(environmentSettings("bash -c 'export GIT_PAGER=less; git log'"), [{ name: 'GIT_PAGER', value: 'less', filled: false }]);
+    assert.deepEqual(environmentSettings('GIT_PAGER=less git log'), []);
   });
 });
 

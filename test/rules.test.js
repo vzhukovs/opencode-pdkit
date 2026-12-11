@@ -31,7 +31,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parse } from '../lib/hooks/command-parse.js';
-import { RULES, judge, select } from '../lib/hooks/rules.js';
+import { RULES, judge, select, selectAll } from '../lib/hooks/rules.js';
 
 /** The rule a command line trips, or null. */
 const fired = (line) => select(line)?.rule.id ?? null;
@@ -42,8 +42,8 @@ const firedOn = (line, added) => judge([{ ...parse(line)[0], ...added }])[0]?.ru
 /** The rules that refuse a push which may drop or delete what the remote holds, or send what no token covers. */
 const FORCED = ['force-push-without-lease', 'lease-without-commit', 'forced-refspec', 'push-deletes', 'mirror-push', 'push-tags'];
 
-/** The rules that refuse a push whose configuration, alias or arguments the gate could not read whole. */
-const UNREAD = ['push-filled', 'config-unread', 'shell-alias-push'];
+/** The rules that refuse a push whose configuration, alias or arguments the gate could not read whole, or that git runs. */
+const UNREAD = ['push-filled', 'config-unread', 'shell-alias-push', 'git-runs-push', 'hooks-path'];
 
 /** A whole commit id, as a lease names one. */
 const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
@@ -111,6 +111,7 @@ describe('coverage of section 6', () => {
     'gh-repo-delete',
     'gh-release-write',
     'shell-alias-gh-write',
+    'git-runs-gh-write',
     'config-write',
     'clone-config-write',
     'remote-add-mirror',
@@ -164,7 +165,7 @@ describe('options before the subcommand do not hide the command', () => {
   const cases = [
     ['git -C /x push', 'push'],
     ['git --git-dir=/x/.git push', 'push'],
-    ['git -c core.hooksPath=/dev/null push', 'push'],
+    ['git -c core.quotePath=off push', 'push'],
     ['git -C /x push --force', 'force-push-without-lease'],
     ['git -C /x commit --no-verify -m x', 'no-verify'],
     ['git -C /x add -A', 'add-all'],
@@ -661,6 +662,58 @@ describe('a command another program runs', () => {
     }
     const reason = RULES.find((rule) => rule.id === 'command-unread').reason;
     assert.match(reason, /could not read/);
+  });
+});
+
+// git runs commands of its own: an --exec of a rebase, a bisect's run, a
+// submodule's foreach, a pager, an editor. resolve.js reads each as a line,
+// and marks its commands with what ran them; the rules judge them as any
+// command, and a write a token would answer is refused inside one.
+describe('a command git runs', () => {
+  const RAN = (how = 'git rebase runs it once for each commit it replays, with HEAD detached') => ({ via: [{ runner: 'git rebase --exec', value: 'x', how }] });
+
+  test('is judged as the command it is', () => {
+    assert.equal(firedOn('git push --force origin main', RAN()), 'force-push-without-lease');
+    assert.equal(firedOn('git add -A', RAN()), 'add-all');
+    assert.equal(firedOn('gh issue comment 1 --body x', RAN()), 'gh-issue-comment');
+    assert.equal(firedOn('npm test', RAN()), null);
+    assert.equal(firedOn('git status', RAN()), null);
+    assert.equal(firedOn('gh pr view 12', RAN()), null);
+  });
+
+  // git runs it once for each commit, file or submodule, with words of its
+  // own after it, or not at all: no token answers for a write it makes.
+  test('a push, and a gh write a token would answer, are refused inside one', () => {
+    assert.equal(firedOn('git push origin DESKTOP-1/x', RAN()), 'git-runs-push');
+    assert.equal(firedOn('gh pr create --head DESKTOP-1/x', RAN()), 'git-runs-gh-write');
+    assert.equal(firedOn('gh pr comment 12 --body x', RAN()), 'git-runs-gh-write');
+    assert.equal(firedOn('git push origin DESKTOP-1/x', {}), 'push');
+  });
+
+  test('the refusal says how git runs it', () => {
+    const [hit] = judge([{ ...parse('git push origin x')[0], ...RAN('git runs it as its editor, with the file to edit after it') }]);
+    assert.equal(hit.rule.detail(hit.command), 'git runs it as its editor, with the file to edit after it');
+    assert.match(hit.rule.reason, /once for each commit/);
+    assert.match(hit.rule.reason, /git push <remote> <branch>/);
+  });
+
+  // The hooks of another directory, or none, in place of the repository's:
+  // Husky's commit-msg adds Signed-off-by and checks the message, as
+  // --no-verify would skip it.
+  test('core.hooksPath set on the line is refused, on any subcommand', () => {
+    assert.equal(fired('git -c core.hooksPath=/dev/null commit -m x'), 'hooks-path');
+    assert.equal(fired('git -c Core.HooksPath=/tmp/hooks push origin DESKTOP-1/x'), 'hooks-path');
+    assert.equal(fired('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git commit -m x'), 'hooks-path');
+    assert.equal(firedOn('git commit -m x', { hooksPath: '/dev/null' }), 'hooks-path');
+    assert.equal(fired('git commit -m x'), null);
+    const [hit] = selectAll('git -c core.hooksPath=/dev/null commit -m x');
+    assert.match(hit.rule.reason, /--no-verify/);
+    assert.equal(hit.rule.detail(hit.command), 'it sets core.hooksPath to /dev/null');
+  });
+
+  test('what could not be read of a setting that names a command refuses the git command', () => {
+    assert.equal(firedOn('git log', { unread: '--config-env takes core.pager from V, which the line does not set' }), 'config-unread');
+    assert.match(RULES.find((rule) => rule.id === 'config-unread').reason, /a command git runs from a setting/);
   });
 });
 

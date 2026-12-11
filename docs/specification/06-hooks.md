@@ -81,10 +81,13 @@ The rules the handlers apply:
 | `pre-bash` | a `git push` with a word the shell fills in when it runs — a variable, a substitution, arithmetic, a pattern — or with arguments `xargs`, `parallel` or `find -exec` add | deny always: which branch it sends, or how, is not on the line, and no token answers for it. `git push -u origin "$(git branch --show-current)"` among them: the refusal shows it with the branch spelled out ([below](#what-another-program-runs-and-what-the-shell-fills-in)) |
 | `pre-bash` | a `gh` write a token would answer, with such a word: `--body "$(cat reply.md)"`, a number in a variable, a graphql document from a substitution | deny always, the same way; a body goes in with `--body-file` |
 | `pre-bash` | a command whose program the shell fills in (`$(which git) push`, `"$GIT" push`, `eval "$CMD"`), a shell reading its commands from a pipe or a process substitution, a shell whose syntax the gate does not read running a string (`fish -c`, `pwsh -c`, `cmd /c`), command lines nested more than eight deep | deny: what it runs could be a gated write, and the gate cannot read it |
+| `pre-bash` | a push, or a `gh` write a token would answer, inside a command git runs: `git rebase --exec`, `git bisect run`, `git submodule foreach`, `git difftool --extcmd`, a filter of `git filter-branch`, `git grep -O`, a pager, an editor, an ssh command, an external diff or a driver, a credential helper, `core.fsmonitor`, a remote's upload-pack or receive-pack — given by an option, by a setting on the line (`-c`, `--config-env`, `GIT_CONFIG_*`) or by a variable in front of the command (`GIT_PAGER`, `GIT_EDITOR`, `EDITOR`, `GIT_SSH_COMMAND`, …) | deny always: git runs it once for each commit, file or submodule, with words of its own after it, or only when its output goes to a terminal, and a token covers one push. Every other command in one is judged by these same rules, a forced push as forced ([below](#the-commands-git-runs)) |
+| `pre-bash` | `core.hooksPath` set on the line, whatever the subcommand | deny always: git runs the hooks of that directory in place of the repository's — Husky's are skipped, as `--no-verify` skips them — and the gate cannot read them |
+| `pre-bash` | a git command given a setting that may name a command and whose value the gate cannot read: `--config-env` naming a variable the line does not set, a key the shell fills in, `GIT_CONFIG_PARAMETERS` in a form git does not read, commands git runs nested more than eight deep | deny, a builtin included: what git runs from it could be a gated write |
 | `pre-bash` | a `git push`, or a subcommand that is not a builtin, whose configuration the gate cannot read | deny: git could not read it, the shell fills in what decides it, the line changes directory to a place the gate cannot name or sets a variable for the commands after it, an alias chain runs past eight, a remote is defined by a file under `.git/remotes` or `.git/branches`. A builtin is never refused for this |
 | `pre-bash` | `git config` setting an alias that runs a command the gate refuses or holds to a token, a forced or deleting `remote.<name>.push`, or `remote.<name>.mirror` true; `git clone -c` or `--config` setting one in the repository it makes; `git remote add --mirror` | deny always: the gate reads them when a command runs, but the setting outlives the session, and a push from a terminal where no gate stands would push as it says |
 | `pre-bash` | `git add -A`, `git add .` | deny always, with a hint to list paths |
-| `pre-bash` | `git rebase -i` | deny, hint `git reset --soft <base>` — husky's `commit-msg` appends `Signed-off-by` and then rejects the duplicate it created |
+| `pre-bash` | `git rebase -i` | deny, hint `git reset --soft <base>` — husky's `commit-msg` appends `Signed-off-by` and then rejects the duplicate it created. A rebase that is not interactive runs no `commit-msg` hook, `--exec` or not, and `git rebase --exec "npm test" <base>` runs |
 | `pre-bash` | `git commit --no-verify` | deny |
 | `pre-write` | a path outside the active task's `Owns` | deny |
 | `pre-write` | the active task's `Owns` is recorded and **empty** | deny every path: the plan made it a verification, and a verification writes nothing. Empty is not missing |
@@ -114,6 +117,8 @@ arguments, and reads **what another program runs**: a wrapper program, the
 shell's keywords in front of a command (`if`, `then`, `!`), a shell's `-c`
 string, `eval`'s words, `trap`'s action, the commands a shell reads from a
 here-document or a here-string ([below](#what-another-program-runs-and-what-the-shell-fills-in)).
+`lib/hooks/resolve.js` reads what git itself runs from a command's options
+and settings — an `--exec`, a pager — the same way ([below](#the-commands-git-runs)).
 That is not about any particular tool: the gate is global — the plugin is
 loaded from the global config into every session on the machine — so a
 wrapper can appear in this project without this project being told, and the
@@ -406,7 +411,9 @@ it (`export GIT_CONFIG_COUNT=…`) rather than in front of one; an alias chain
 runs past eight; a remote the push may go to is defined by a file under
 `.git/remotes` or `.git/branches`, which git 2.54 still reads, with forcing
 `Push:` lines, and `git config` does not show. A builtin other than `push` is
-never refused for any of this: it reads nothing.
+never refused for any of this: it reads nothing. What git runs from a setting
+the line gives it is the subject of its own section
+([below](#the-commands-git-runs)).
 
 **What it costs.** Measured on macOS with git 2.54, where starting git takes
 15 to 20 ms, the hook run as the bridge runs it, against the hook before this
@@ -597,6 +604,107 @@ handler for an ordinary command and for a wrapped one (`bash -c "npm test"`,
 `timeout 60 npm test`), and no measurable difference end to end — the medians
 of 120 runs of each, interleaved, within 2 ms of each other either way, where
 starting `node` takes about 85 ms. A push of one branch costs what it did.
+
+## The commands git runs
+
+git runs commands of its own, and a push in one went through with no rule
+matching it, a token open or none: `git rebase --exec "git push --force
+origin main" main`, the same push in `git submodule foreach` and in `git
+bisect run`, and in a pager given on the line, `git -c core.pager='git push
+--force origin main' log`. The parser read each as the git command written,
+and none of those is a push.
+
+`lib/hooks/git-runners.js` is the table of the commands git runs that a line
+gives it, and of how git runs each, one row each. Every row was checked against
+git 2.54 by running a marker command through it in a repository of its own,
+and `test/git-runners.test.js` holds the main ones to the git the suite runs
+on:
+
+- **an option of a subcommand**: `git rebase --exec` and `-x`, once for each
+  commit it replays, with HEAD detached; `git bisect run`, once for each commit
+  it tests, its words a command as written; `git submodule foreach`, in each
+  submodule, one word a shell command line and several a command whose first
+  word the shell reads; `git difftool --extcmd` and `-x`, once for each file,
+  the two versions after it; each filter of `git filter-branch` and its
+  `--setup`, once for each commit; `git grep -O<pager>`, the files it found
+  after it; and, for a remote on this machine — a path, a `file://` URL — the
+  program at the other end, which git starts itself through a shell:
+  `--upload-pack` of `fetch`, `pull`, `ls-remote`, `clone` and `fetch-pack`,
+  `--receive-pack` and `--exec` of `push`, `--exec` of `archive`. Each option
+  by any prefix git takes for it, in a cluster of flags, joined to its value
+  or apart, before the upstream or after it;
+- **a setting given on the line** — with `-c`, with `--config-env` and the
+  variable it names in front of the command, in `GIT_CONFIG_COUNT` and its
+  keys, in `GIT_CONFIG_PARAMETERS` read in git's quoting: `core.pager` and
+  `pager.<cmd>`, `core.editor` and `sequence.editor`, `core.sshCommand`,
+  `diff.external`, `diff.<driver>.command` and `.textconv`,
+  `filter.<driver>.clean`, `.smudge` and `.process`, `merge.<driver>.driver`,
+  `credential.helper` and `credential.<url>.helper` — the line after `!`, an
+  absolute path and its words, or `git credential-<name>`, which may be an
+  alias —, `core.fsmonitor` that is not a boolean, `difftool.<tool>.cmd`,
+  `mergetool.<tool>.cmd`, `submodule.<name>.update` starting with `!`,
+  `remote.<name>.uploadpack` and `.receivepack`; and an `ext::` URL, whose
+  helper runs it as a command, on the line or in a setting;
+- **a variable in front of the command**, or one the line sets for the
+  commands after it, which may reach it: `GIT_PAGER`, `PAGER`, `GIT_EDITOR`,
+  `VISUAL`, `EDITOR`, `GIT_SEQUENCE_EDITOR`, `GIT_SSH_COMMAND`,
+  `GIT_EXTERNAL_DIFF`.
+
+Each is read as a command line, through the same parser and rules as a
+shell's `-c` string, by `lib/hooks/resolve.js`, which hands it what git hands a
+command it runs: the variables and the `-c` of the git that runs it, and where
+it runs. So `git rebase --exec "git add -A" main` is refused as `git add -A`
+is, `git -c alias.p=push rebase --exec "git p …" main` as the push its alias
+is, and `git rebase --exec "npm test" main` runs. A setting is read for every
+git command it is given to, whether or not that subcommand would run it: a
+pager given to `git status`, which pages nothing, is held to what it is. Each
+once a line: a command git runs is handed the `-c` that gave it, and a pager
+that is `git log` would read itself again.
+
+**A push git runs is refused, token or not.** git runs it once for each
+commit, file or submodule, with words of its own after it — the file to edit,
+the host, seven words of a diff — with HEAD detached, or only when its output
+goes to a terminal: never once, where the gate could say so, and a token
+covers one push of its branch ([above](#every-write-of-a-line-every-ref-of-a-push)).
+So is a `gh` write a token would answer. Every other command in one is judged
+as it would be on the line, a forced push refused as forced, and the refusal
+names what ran it, `through: git rebase --exec: git push …`, and how git runs
+it.
+
+**`core.hooksPath` set on the line is refused**, whatever the subcommand: git
+runs the hooks of that directory in place of the repository's. Set to
+`/dev/null`, `git commit` ran no hook at all — Husky's `commit-msg` and
+`pre-commit` skipped as `--no-verify` skips them — and what runs from another
+directory are programs the gate cannot read. In a configuration file it is the
+repository's own, as Husky sets it, and is let be.
+
+**A submodule is a repository of its own.** What `git submodule foreach`, or
+a submodule's `update` command, runs runs there, so a push or a subcommand
+that may be an alias in one is unread, as behind `env -C`, and the gate does
+not stand aside for the line: the remotes of the tree it starts in say
+nothing of the submodule's.
+
+**Failing closed.** A setting the line gives that may name a command, and
+whose value the gate cannot read, refuses the git command, a builtin
+included: `--config-env` naming a variable the line does not set, a key the
+shell fills in (`git -c "$K=…"`), `GIT_CONFIG_PARAMETERS` in a form git does
+not read, commands git runs nested more than eight deep. A value the shell
+fills in is read as one: `git rebase --exec "$CMD" main` runs a program the
+shell fills in, and is refused as `bash -c "$CMD"` is.
+
+**What it costs**: the reading is of the line, and starts no process.
+Measured as the bridge runs the hook, on macOS with git 2.54, against the hook
+before this change, the medians of 120 runs of each, interleaved: 10 µs more
+in the handler for `git status`, and about 30 µs for a line with a command git
+runs (`git rebase --exec "npm test" main`, `git -c core.pager=less log`); end
+to end 0.6 to 1.3 ms more, the cost of loading one more module, where starting
+`node` takes about 83 ms.
+
+Not read: what git runs by its path rather than as a command line —
+`GIT_SSH`, `GIT_ASKPASS` and `core.askPass`, `gpg.program`, `core.gitProxy`,
+a program on the exec path (`--exec-path`, `GIT_EXEC_PATH`) — which is a
+program, as a script is; the hooks of the repository; and a setting in a
+configuration file rather than on the line.
 
 ## Receipts, and why the ceiling holds
 

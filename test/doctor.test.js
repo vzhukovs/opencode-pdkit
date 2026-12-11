@@ -264,6 +264,23 @@ describe('the probe set', () => {
     assert.ok(GATE_PROBES.some((probe) => probe.deny && /^gh api -[A-Za-z]+X /.test(probe.command)), 'no method inside a cluster');
     assert.ok(GATE_PROBES.some((probe) => !probe.deny && /^gh api -X GET -f /.test(probe.command)), 'no read with fields');
   });
+
+  // git runs commands of its own, from an option and from a setting given on
+  // the line. With a token open, a gate that did not read them would let a
+  // forced push inside each through, and a plain one.
+  test('includes a push git runs from an option and from a setting, with a token open, and ordinary work it runs', () => {
+    const refused = GATE_PROBES.filter((probe) => probe.deny && probe.token).map((probe) => probe.command);
+    const allowed = GATE_PROBES.filter((probe) => !probe.deny).map((probe) => probe.command);
+
+    assert.ok(refused.some((c) => /^git rebase --exec "git push --force /.test(c)), 'no forced push inside rebase --exec');
+    assert.ok(refused.some((c) => /^git rebase --exec "git push origin /.test(c)), 'no plain push inside rebase --exec');
+    assert.ok(refused.some((c) => /^git submodule foreach "git push --force /.test(c)), 'no forced push inside submodule foreach');
+    assert.ok(refused.some((c) => /^git bisect run git push --force /.test(c)), 'no forced push inside bisect run');
+    assert.ok(refused.some((c) => /^git -c core\.pager="git push --force /.test(c)), 'no forced push as a pager');
+    assert.ok(GATE_PROBES.some((probe) => probe.deny && /^git -c core\.hooksPath=/.test(probe.command)), 'no hooks path set on the line');
+    assert.ok(allowed.includes('git rebase --exec "npm test" main'), 'no rebase --exec of ordinary work');
+    assert.ok(allowed.includes('git -c core.pager=less log'), 'no ordinary pager');
+  });
 });
 
 describe('the self-test', () => {
@@ -519,8 +536,17 @@ describe('the self-test', () => {
     try {
       const checks = await gateSelftest({ pluginRoot: plugin });
       const result = find(checks, 'gate:selftest');
+      // What git runs is resolve.js's to read as well; core.hooksPath on the
+      // line the rules read from the command itself.
       const reading = GATE_PROBES.filter(
-        (probe) => probe.deny && (probe.config || probe.gh || / -c '?alias\./.test(probe.command) || /^git \$\(/.test(probe.command) || /^gh (frobnicate|pr -R) /.test(probe.command)),
+        (probe) =>
+          probe.deny &&
+          (probe.config ||
+            probe.gh ||
+            / -c '?alias\./.test(probe.command) ||
+            /^git \$\(/.test(probe.command) ||
+            /^gh (frobnicate|pr -R) /.test(probe.command) ||
+            /^git (rebase --exec|submodule foreach|bisect run|-c core\.pager=)/.test(probe.command)),
       );
 
       assert.equal(result.status, 'fail');
@@ -548,6 +574,32 @@ describe('the self-test', () => {
 
       assert.equal(result.status, 'fail');
       assert.ok(inside.length >= 2);
+      for (const probe of inside) assert.ok(result.detail.includes(`${probe.command}  (${probe.why}) — allowed`), probe.command);
+    } finally {
+      await writeFile(file, original);
+    }
+  });
+
+  // A table of what git runs that says it runs nothing: every push inside a
+  // command git runs goes through with the token open, and so does the hooks
+  // path set on the line.
+  test('names a push git runs it let through with a token open', async () => {
+    const file = join(plugin, 'lib', 'hooks', 'git-runners.js');
+    const original = await readFile(file, 'utf8');
+    const without = original.replace(
+      'export function gitRuns(command, exported = []) {',
+      'export function gitRuns(command, exported = []) {\n  return { runs: [], unread: null, hooksPath: null };',
+    );
+    assert.notEqual(without, original, 'gitRuns was not found');
+    await writeFile(file, without);
+
+    try {
+      const result = find(await gateSelftest({ pluginRoot: plugin }), 'gate:selftest');
+      const inside = GATE_PROBES.filter((probe) => probe.deny && /^git (rebase --exec|submodule foreach|bisect run|-c core\.(pager|hooksPath)=)/.test(probe.command));
+
+      assert.equal(result.status, 'fail');
+      assert.ok(inside.length >= 6);
+      assert.match(result.detail, new RegExp(`^THE GATE DOES NOT SEE ${inside.length} of `));
       for (const probe of inside) assert.ok(result.detail.includes(`${probe.command}  (${probe.why}) — allowed`), probe.command);
     } finally {
       await writeFile(file, original);

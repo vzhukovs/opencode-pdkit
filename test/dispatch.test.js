@@ -353,6 +353,62 @@ describe('a command another program runs, and words the shell fills in', () => {
   });
 });
 
+// git runs commands of its own, and each of these pushed with no rule
+// matching: an --exec of a rebase, a bisect's run, a submodule's foreach, a
+// pager and an editor given on the line. A push git runs is refused with the
+// token open, and the token stays unspent.
+describe('a command git runs', () => {
+  const pushLeft = async () => (await gate.verify({ branch: BRANCH, use: 'push', home })).valid;
+
+  test('a push inside one is refused, a token or not', async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const [line, rule] of [
+      [`git rebase --exec "git push --force origin ${BRANCH}" main`, 'force-push-without-lease'],
+      [`git rebase -x "git push origin ${BRANCH}" main`, 'git-runs-push'],
+      [`git submodule foreach "git push --force origin ${BRANCH}"`, 'force-push-without-lease'],
+      [`git bisect run git push --force origin ${BRANCH}`, 'force-push-without-lease'],
+      [`git bisect run git push origin ${BRANCH}`, 'git-runs-push'],
+      [`git -c core.pager="git push --force origin ${BRANCH}" log`, 'force-push-without-lease'],
+      [`git -c core.pager="git push origin ${BRANCH}" log`, 'git-runs-push'],
+      [`GIT_EDITOR="git push origin ${BRANCH}" git commit`, 'git-runs-push'],
+      [`git -c 'credential.helper=!git push origin ${BRANCH}' fetch`, 'git-runs-push'],
+      [`git difftool -y -x "gh pr create --head ${BRANCH}"`, 'git-runs-gh-write'],
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, rule, line);
+    }
+    assert.equal(await pushLeft(), true, 'the token is not spent on a refusal');
+  });
+
+  test('the refusal says what ran it, and how', async () => {
+    const decision = await handle(bash(`git rebase --exec "git push origin ${BRANCH}" main`));
+    assert.match(decision.reason, /once for each commit it replays, with HEAD detached/);
+    assert.match(decision.reason, new RegExp(`through: git rebase --exec: git push origin ${BRANCH}`));
+  });
+
+  test('the repository’s hooks set aside on the line are refused', async () => {
+    const decision = await handle(bash('git -c core.hooksPath=/dev/null commit -m x'));
+    assert.equal(decision.block, true);
+    assert.equal(decision.rule, 'hooks-path');
+  });
+
+  test('ordinary work git runs goes through', async () => {
+    for (const line of [
+      'git rebase --exec "npm test" main',
+      'git -c core.pager=less log',
+      'GIT_EDITOR=true git rebase --continue',
+      "GIT_SEQUENCE_EDITOR=: git rebase --autosquash main",
+      'git submodule foreach "git status"',
+      'git bisect run npm test',
+      'git difftool -y -x meld',
+    ]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, false, `${line}: ${decision.reason}`);
+    }
+  });
+});
+
 // The gate checked the first gated command of a line, and the first refspec
 // of a push: with the token for one branch, `git push origin <b> && git push
 // origin main` and `git push origin <b> main` both pushed main. Every write a
@@ -699,6 +755,8 @@ describe('outside podman-desktop', () => {
     ['moving into it inside a shell', () => `bash -c 'cd ${repo} && git push'`],
     ['a wrapper that runs the push there', () => `env -C ${repo} git push`],
     ['a package manager run there', () => `pnpm -C ${repo} exec git push`],
+    ['moving into it in a command git runs', () => `git rebase --exec 'cd ${repo} && git push' main`],
+    ['a submodule’s foreach, which runs in another repository', () => 'git submodule foreach "git push origin main"'],
   ]) {
     test(`the gate still applies when the command reaches podman-desktop by ${why}`, async () => {
       assert.equal((await elsewhere(line())).block, true);

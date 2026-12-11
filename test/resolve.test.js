@@ -268,6 +268,90 @@ describe('a command another program runs', () => {
   });
 });
 
+// git runs commands of its own: an option names one, a setting given on the
+// line does, a variable in front of it does. Each is read as the line git
+// runs, by the same parser, with what it takes from the git that runs it.
+describe('what git runs from its options and settings', () => {
+  const runnerSteps = (command) => (command.via ?? []).filter((step) => step.runner);
+
+  test('a command an option names is read as one, and says what ran it', async () => {
+    const commands = await reading('git rebase --exec "git -c alias.p=push p origin x" main');
+    const push = commands.find((command) => command.args[0] === 'push');
+    assert.equal(shape(push), 'git push origin x');
+    const [step] = runnerSteps(push);
+    assert.equal(step.runner, 'git rebase --exec');
+    assert.equal(step.value, 'git -c alias.p=push p origin x');
+    assert.match(step.how, /once for each commit it replays/);
+    // The rebase itself is read as before.
+    assert.equal(shape(commands[0]), 'git rebase --exec git -c alias.p=push p origin x main');
+  });
+
+  test('a setting on the line, a variable in front of the command, and one the line sets for the commands after it', async () => {
+    for (const line of [
+      "git -c core.pager='git push origin x' log",
+      "GIT_EDITOR='git push origin x' git commit",
+      "export GIT_PAGER='git push origin x'; git log",
+      "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='git push origin x'; git log",
+    ]) {
+      const push = (await reading(line)).find((command) => command.args[0] === 'push');
+      assert.ok(push, line);
+      assert.equal(runnerSteps(push).length, 1, line);
+    }
+  });
+
+  // git hands a command it runs its -c, as GIT_CONFIG_PARAMETERS: an alias
+  // set on the outer git is the inner one's.
+  test('what it runs takes the -c and the variables of the git that runs it', async () => {
+    const commands = await reading('git -c alias.p=push rebase --exec "git p origin x" main');
+    assert.ok(commands.some((command) => shape(command) === 'git push origin x'));
+    const counted = await reading('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git rebase -x "git p origin x" main');
+    assert.ok(counted.some((command) => shape(command) === 'git push origin x'));
+  });
+
+  test('an alias that expands to one', async () => {
+    const commands = await reading(`git -c 'alias.r=rebase --exec "git push origin x"' r main`);
+    assert.ok(commands.some((command) => shape(command) === 'git push origin x' && runnerSteps(command).length === 1));
+  });
+
+  // Read once: a command inherits the -c of the git that runs it, and a pager
+  // that is git would read itself again for ever.
+  test('each once, whatever runs it again', async () => {
+    const commands = await reading("git -c core.pager='git log' log");
+    assert.deepEqual(commands.map(shape), ['git log', 'git log']);
+  });
+
+  test('in each submodule, where the gate does not read the configuration', async () => {
+    const commands = await reading('git submodule foreach "git push origin x"');
+    const push = commands.find((command) => command.args[0] === 'push');
+    assert.match(push.unread, /each submodule/);
+    // A builtin reads nothing, there as anywhere.
+    assert.equal((await reading('git submodule foreach "git status"')).find((command) => command.args[0] === 'status').unread, undefined);
+  });
+
+  test('reading it starts no process for a builtin', async () => {
+    const { exec, calls } = counting();
+    await reading('git rebase --exec "npm test" main && git -c core.pager=less log && GIT_EDITOR=vim git commit', { exec });
+    assert.deepEqual(calls, []);
+  });
+
+  test('what cannot be read is unread, and core.hooksPath is said', async () => {
+    assert.match((await reading('git --config-env=core.pager=V log'))[0].unread, /--config-env/);
+    assert.equal((await reading('git -c core.hooksPath=/dev/null commit -m x'))[0].hooksPath, '/dev/null');
+    assert.equal((await reading('git commit -m x'))[0].hooksPath, undefined);
+  });
+
+  test('the text of each, as a command line, for the scope of the line', async () => {
+    assert.deepEqual(expansions(await reading('git rebase --exec "cd /elsewhere && git push" main')), ['cd /elsewhere && git push']);
+  });
+
+  test('commands git runs inside commands git runs, eight deep, and no further', async () => {
+    let line = 'git push origin x';
+    for (let depth = 0; depth < 10; depth += 1) line = `git rebase --exec ${JSON.stringify(line)} main`;
+    const commands = await reading(line);
+    assert.ok(commands.some((command) => /deep/.test(command.unread ?? '')));
+  });
+});
+
 // A line that changes directory may run git where the configuration differs
 // from the directory it starts in. The gate reads every directory the line
 // names and holds them to one answer.

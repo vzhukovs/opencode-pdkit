@@ -137,6 +137,17 @@ Refused **always**, token or not:
   "$CMD"`), and a shell reading its commands from a pipe (`… | bash`), or one
   whose syntax the gate does not read running a string (`fish -c`): what it
   runs could be a push, and the gate cannot read it
+- a push, or a `gh` write a token would answer, inside a command git runs:
+  `git rebase --exec`, `git bisect run`, `git submodule foreach`, `git
+  difftool --extcmd`, a filter of `git filter-branch`, and a pager, an
+  editor, an ssh command or a credential helper given on the line (`git -c
+  core.pager=…`, `GIT_EDITOR=… git commit`). git runs it once for each
+  commit, file or submodule, or only when its output goes to a terminal, and
+  a token covers one push: push on a line of its own. A forced push in one is
+  refused as forced, and the refusal names what ran it
+- `core.hooksPath` set on the line: git runs the hooks of that directory in
+  place of the repository's, and Husky's are skipped as `--no-verify` skips
+  them
 - a push, or a subcommand that may be an alias of one, whose configuration the
   gate cannot read: a file git cannot parse, a value in front of the command the
   shell fills in, `cd` to a place the gate cannot name or one the line makes, a
@@ -167,7 +178,9 @@ Refused **always**, token or not:
 
 Ordinary work is untouched: `git status`, `git add <path>`, `git commit -m`,
 `git commit -m "$(cat msg)"`, `gh pr view`, `gh api` reads, an everyday alias
-such as `git st` or `gh co 12`, `bash -c "npm test"`, `timeout 60 npm test`. If a refusal looks wrong, `pdkit doctor
+such as `git st` or `gh co 12`, `bash -c "npm test"`, `timeout 60 npm test`,
+`git rebase --exec "npm test" <base>`, `git -c core.pager=less log`,
+`GIT_EDITOR=true git rebase --continue`. If a refusal looks wrong, `pdkit doctor
 --gate-selftest` says whether the gate is behaving; rephrasing the command is not a
 fix, and the parser was written for exactly that attempt.
 
