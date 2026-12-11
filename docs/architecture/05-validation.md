@@ -26,9 +26,13 @@ And a validation stands for the tree it ran on. `pdkit validate finish` keeps
 the commit the issue's branch stands on and its tree; a fix after it, before
 the cut, makes another tree, `pdkit next` sends the issue back to
 `/pd:validate`, and the move to `audited` is refused until the validation has
-run on the tree the branch is on. What that claims is narrow too: the latest
-validation was finished on this tree — not that each step carried over from an
-earlier one still describes it, which stays the validation's judgment.
+run on the tree the branch is on. Each step and each run of the codified e2e
+keeps the tree it was measured on too, and `finish` refuses one that measured
+nothing on its tree: the e2e green there, its run and its series, or with no
+spec a step attached there. What that claims is narrow too: the latest
+validation was finished on this tree, with that much run on it — not that
+each step carried over from an earlier one still describes it, which stays the
+validation's judgment, nor which build the application ran.
 
 ---
 

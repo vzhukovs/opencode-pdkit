@@ -39,22 +39,25 @@ export const VALIDATED_TREE = 'f'.repeat(40);
  * Attach one step and finish the validation on `tree`, moving nothing: a
  * fixture walks the machine itself. The step is a captured run, green unless
  * `failing`, so the outcome is `pass` or `fail` and no step is left without
- * an artefact for a preflight check to ask about.
+ * an artefact for a preflight check to ask about. It is attached on the tree
+ * the finish records, as a finish from `validated` asks a step to be.
  *
  * @param {number} issue
  * @param {{home: string, head?: string|null, tree?: string|null, branch?: string|null, failing?: boolean}} options
  * @returns {Promise<Awaited<ReturnType<typeof finish>>>}
  */
 export async function validationFinished(issue, options) {
+  const head = options.head ?? null;
+  const tree = options.tree === undefined ? VALIDATED_TREE : options.tree;
   const run = await capture({ command: options.failing ? exits(1) : emits('ok\n') });
-  const attached = await attach({ issue, home: options.home, title: 'the scenario, driven in a fixture', run });
+  const attached = await attach({ issue, home: options.home, title: 'the scenario, driven in a fixture', run, head, tree });
   if (!attached.ok) throw new Error(`validationFinished: ${attached.error}`);
 
   const finished = await finish({
     issue,
     home: options.home,
-    head: options.head ?? null,
-    tree: options.tree === undefined ? VALIDATED_TREE : options.tree,
+    head,
+    tree,
     branch: options.branch ?? null,
     transition: false,
   });

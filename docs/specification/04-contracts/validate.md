@@ -17,10 +17,14 @@ codified test counts as proof.
 3. `pd-validator` drives the application and attaches artefacts:
    `pdkit validate attach --evidence <file> --observed "<what is visible>"`. A
    step carries every R-ID it demonstrates — `--requirement` takes several, and
-   one screenshot of a list usually shows two or three at once.
+   one screenshot of a list usually shows two or three at once — and the
+   commit and the tree the issue's tree stood on when it was attached, which
+   the command reads there; it runs from the issue's tree for that.
 4. The same scenario is codified into a `tests/playwright` spec, and
    `pdkit validate run` runs it. **The run is the basis for `pass`**; exploration
-   screenshots are an attachment to it, not a substitute.
+   screenshots are an attachment to it, not a substitute. The spec is
+   committed before the run that counts, since the run keeps the tree it ran
+   on.
 
    That command must run **exactly that spec**. Appending a path to a resolved
    suite script is not narrowing if the script already carries a path of its own:
@@ -30,12 +34,13 @@ codified test counts as proof.
    when the repository has a config for it → the script plus the spec, but only if
    the script names no path. Otherwise it refuses: a command that runs the whole
    suite under the name of one spec is worse than no command.
-5. `pdkit e2e stability` — `validation.e2e_stability_runs` green runs in a row.
+5. `pdkit e2e stability` — `validation.e2e_stability_runs` green runs in a row,
+   each kept with the tree it ran on.
 6. `pdkit validate finish`, from the issue's tree, computes the outcome, keeps
    it with the commit the tree stands on, that commit's tree and the branch,
-   and moves the state. A spec the validation wrote into the branch is
-   committed before it, or the commit after it moves the branch off the tree
-   recorded.
+   and moves the state — once the codified e2e ran green on that tree (below).
+   A spec the validation wrote into the branch is committed before its runs,
+   or the commit after them moves the branch off the tree they ran on.
 
 Three outcomes, and the third is not leniency:
 
@@ -58,12 +63,46 @@ tree than the latest finish ran on, and the move to `audited` is refused there
 Trees, not commits: a squash keeps the code the application was built from.
 
 Run again from `validated`, `finish` records the run on the new tree and moves
-nothing — `validated -> validated` is no edge. What runs again is the skill's
-judgment, and it asks for the codified e2e and its stability, and every step
-whose scenario the change touched; a step that failed before the fix is set
-aside for the one that shows it passing. The steps of earlier runs stay in the
-record, and `validation.md` lists each finish with the steps it attached, so a
-reader can tell what this tree showed from what an earlier one did.
+nothing — `validated -> validated` is no edge. Which steps run again is the
+skill's judgment: every step whose scenario the change touched, and a step
+that failed before the fix, set aside for the one that shows it passing. What
+the run must have measured on its tree is not:
+
+**A finish stands on what ran on its tree.** Each `pdkit validate run`, each
+run of `pdkit e2e stability` and each step `pdkit validate attach` records
+keeps the commit and the tree the issue's tree stood on, read by the command
+as `finish` reads its own. A finish that would stand — a pass, or unverified
+— asks for:
+
+| The record holds | `finish` asks, on the tree it records, for |
+|---|---|
+| a codified spec, which that tree holds | a green `pdkit validate run` of it — the run PASS rests on, a step — and `validation.e2e_stability_runs` runs of it green in a row there, the series; from `implemented` too |
+| no codified spec that tree holds, from `validated` | a step attached there with an artefact or a run |
+| no codified spec that tree holds, from `implemented` | nothing more than the outcome asks |
+
+The series as well as the run: a flake is a property of the test and the code
+it drives together, so a series run on the tree before a fix says nothing of
+the code after it, and preflight's `e2e-stability`, which compares the spec's
+digest, would take it. A spec the tree does not hold — the branch dropped it —
+asks for no run of it, as preflight asks for no series of a test the diff does
+not add; whether the tree holds it is asked of git, so a deletion nobody
+committed does not count. Short of what it asks, `finish` refuses before it
+keeps anything, and names what to run: `pdkit validate run` and
+`pdkit e2e stability`, each when it is missing, or the step to attach. Before
+this, a finish run again with nothing driven recorded the new tree, and the
+move to `audited` read it as a validation of code nobody had run.
+
+A failed outcome asks for nothing more: it is a finding about the change, kept
+as one, and the round of fixes in `/pd:exec` follows. And a step that failed is
+measured again before it stops counting: `pdkit validate supersede` sets a step
+aside only for one attached after it, its re-run — a step already on record
+when it failed shows, after a fix, the code before the fix.
+
+Every other step the outcome counts is carried over, not refused: a change
+need not touch every scenario. Each finish keeps the steps it carried over
+with the tree each was measured on, `validation.md` lists them under `Carried
+over`, and each run of the series names its tree, so a reader can tell what
+this tree showed from what an earlier one did.
 
 **A fourth thing can happen to a step, and it is not a fourth outcome.** A step
 whose run failed because of the environment — the application launched for
@@ -73,8 +112,9 @@ worst status in the record. `pdkit validate supersede <Vk> --by <Vn> --reason
 "<what happened>"` sets it aside: it keeps its exit code, its run and its reason
 in `validation.md` under `Set aside`, and stops counting towards the outcome.
 The guards are what make it not an eraser — the replacement must have
-demonstrated something itself, a step that passed cannot be set aside, the reason
-is required, and the supersession is journaled. It exists because the
+demonstrated something itself and been attached after the step it replaces, a
+step that passed cannot be set aside, the reason is required, and the
+supersession is journaled. It exists because the
 alternative was observed on 18835: an issue that could not move until somebody
 edited `validation.json` by hand, which is exactly what the record is designed to
 make impossible.

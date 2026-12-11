@@ -37,7 +37,11 @@ and their links go into the repository they were released from.
   validation finished before this version kept no tree, and stands for none
   (below): `pdkit next` names `/pd:validate <n>`, and
   `pdkit state <n> --to audited` refuses until `pdkit validate finish` has run
-  again from the issue's tree. Issues past `validated` need nothing.
+  again from the issue's tree. Steps and e2e runs recorded before this version
+  name no tree either, so that finish asks for what runs on the tree again: the
+  codified e2e and its series, or with no spec a step. An issue in
+  `implemented` with a spec already run does the same, its run and its series
+  made again on the tree it finishes on. Issues past `validated` need nothing.
 
 ### Added
 
@@ -724,6 +728,31 @@ and their links go into the repository they were released from.
   - `pdkit state <n> --to audited` is refused unless the latest finish ran on
     the tree the issue's tree stands on and did not fail, after upstream's
     review's own refusal.
+- **A validation finished again with nothing run on the new tree still
+  passed.** Run from `validated` with nothing driven or attached,
+  `pdkit validate finish` recorded the tree the branch had moved to, and the
+  move to `audited` then took it as a validation of code nobody had run. The
+  skill asked for the codified e2e and its stability again, and nothing held
+  that. Now:
+  - Each step `pdkit validate attach` records, each `pdkit validate run` and
+    each run of `pdkit e2e stability` keeps the commit and the tree the
+    issue's tree stands on, read by the command as `finish` reads its own.
+    `attach` is held to the issue's tree for it, as `run` and `finish` are.
+  - With a spec codified that the tree holds, `finish` refuses until it ran
+    green on the tree it records: a `pdkit validate run`, the run PASS rests
+    on, and `validation.e2e_stability_runs` runs green in a row there — the
+    series too, since a flake belongs to the test and the code together. From
+    `implemented` as well, so a spec is committed before its runs. With no
+    spec, from `validated`, it refuses until a step with an artefact or a run
+    was attached on that tree. The refusal names what to run, and keeps
+    nothing. A failed outcome is kept as before; a spec the branch no longer
+    holds asks for no run of it.
+  - The other steps are carried over, not refused: each finish keeps them
+    with the tree each was measured on, and `validation.md` lists them under a
+    new `Carried over` section; each run of the e2e series names its tree.
+  - `pdkit validate supersede` sets a step aside only for one attached after
+    it — its re-run, as its help always said. A failure set aside for a pass
+    already on record counted, after a fix, as shown by the code before it.
 
 ## [0.18.0] - 2026-11-30
 

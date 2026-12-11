@@ -94,6 +94,19 @@ async function writeSpec(name, contents) {
   return relative;
 }
 
+/**
+ * Walk an issue to `implemented`, the state /pd:validate starts from.
+ *
+ * @param {number} issue
+ * @returns {Promise<void>}
+ */
+async function atImplemented(issue) {
+  await approvablePlan(issue, { home, allocate: false });
+  for (const to of ['triaged', 'planned', 'plan-approved']) assert.ok((await transition(issue, to, { home })).ok, to);
+  await auditReviewed(issue, { home });
+  assert.ok((await transition(issue, 'implemented', { home })).ok);
+}
+
 describe('a step without an artefact', () => {
   test('an issue nobody validated reads as nothing, not as an error', async () => {
     assert.equal(await validation.read(ISSUE, { home }), null);
@@ -412,6 +425,23 @@ describe('setting a step aside', () => {
     const absent = await validation.supersede({ issue: ISSUE, home, step: 'V99', by: green, reason: 'the lock' });
     assert.equal(absent.ok, false);
     assert.match(absent.error, /V99 is not a step/);
+  });
+
+  // A failure set aside for a pass that was on record before it happened lets
+  // a step that failed after a fix count as shown by the code before the fix.
+  // What replaces a step is its re-run, which comes after it.
+  test('a step is set aside only for a later one: a pass already on record did not stop it failing', async () => {
+    const earlier = await validation.attach({ issue: ISSUE, home, title: 'e2e: the volume list', run: await capture({ command: emits('ok\n') }) });
+    const red = await validation.attach({ issue: ISSUE, home, title: 'e2e: the volume list, after the fix', run: await capture({ command: exits(1) }) });
+
+    const refused = await validation.supersede({ issue: ISSUE, home, step: red.step.id, by: earlier.step.id, reason: 'it passed before' });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /V1 was attached before V2/);
+    assert.equal((await validation.read(ISSUE, { home })).steps[1].superseded, null, 'nothing was set aside');
+
+    const rerun = await validation.attach({ issue: ISSUE, home, title: 'e2e: the volume list, run again', run: await capture({ command: emits('ok\n') }) });
+    const accepted = await validation.supersede({ issue: ISSUE, home, step: red.step.id, by: rerun.step.id, reason: 'the port was in use' });
+    assert.equal(accepted.ok, true, accepted.error);
   });
 
   // The one thing this can lose, and it is said at the moment it happens.
@@ -897,14 +927,6 @@ describe('the tree a validation stands for', () => {
   const LATER_TREE = 'd'.repeat(40);
   const BRANCH = 'DESKTOP-8807/short-description';
 
-  /** Walk an issue to `implemented`, the state /pd:validate starts from. */
-  async function atImplemented(issue) {
-    await approvablePlan(issue, { home, allocate: false });
-    for (const to of ['triaged', 'planned', 'plan-approved']) assert.ok((await transition(issue, to, { home })).ok, to);
-    await auditReviewed(issue, { home });
-    assert.ok((await transition(issue, 'implemented', { home })).ok);
-  }
-
   test('a finish keeps the commit, its tree and the branch it ran on', async () => {
     const issue = 8807;
     await atImplemented(issue);
@@ -932,7 +954,7 @@ describe('the tree a validation stands for', () => {
     assert.ok((await validation.finish({ issue, home, head: HEAD, tree: TREE, branch: BRANCH })).ok);
     const before = (await readJournal({ issue, event: 'validated' }, { home })).length;
 
-    await validation.attach({ issue, home, title: 'the spec passes, on the fixed tree', run: await capture({ command: emits('ok\n') }) });
+    await validation.attach({ issue, home, title: 'the spec passes, on the fixed tree', run: await capture({ command: emits('ok\n') }), head: LATER, tree: LATER_TREE });
     const again = await validation.finish({ issue, home, head: LATER, tree: LATER_TREE, branch: BRANCH });
 
     assert.equal(again.ok, true, again.error);
@@ -986,25 +1008,289 @@ describe('the tree a validation stands for', () => {
   });
 });
 
+// A bare finish passed. Run again from `validated` with nothing driven or run,
+// `finish` recorded the tree the branch had moved to, and the move to
+// `audited` then took that finish for a validation of the code: the skill
+// asked for the codified e2e and its stability again, and nothing held it. So
+// each run and step keeps the tree it was measured on, and a finish asks for
+// what ran on its own tree: the codified e2e, a `validate run` and its series;
+// with no spec, from `validated`, a step with an artefact. The rest is carried
+// over and listed with the tree it was measured on.
+describe('what a finish stands on', () => {
+  const HEAD = '1'.repeat(40);
+  const TREE = '2'.repeat(40);
+  const LATER = '3'.repeat(40);
+  const LATER_TREE = '4'.repeat(40);
+  const ON = { head: HEAD, tree: TREE };
+  const ON_LATER = { head: LATER, tree: LATER_TREE };
+
+  /** A spec in the fixture repository, codified, and a script that runs it green — or red. */
+  async function codified(issue, name, options = {}) {
+    const spec = await writeSpec(name, `test("${name}", () => {});\n`);
+    await writeFile(join(repo, 'package.json'), JSON.stringify({ scripts: { 'test:e2e:run': options.red ? 'false' : 'true' } }));
+    const result = await validation.codify({ issue, home, repoRoot: repo, spec });
+    assert.ok(result.ok, result.error);
+    return spec;
+  }
+
+  /** `pdkit validate run`, then the series, on one tree. */
+  async function e2eOn(issue, standing, options = {}) {
+    if (options.run !== false) {
+      const ran = await validation.runSpec({ issue, home, repoRoot: repo, config: CONFIG, ...standing });
+      assert.ok(ran.ok, ran.error);
+    }
+    const runs = options.series ?? 3;
+    if (runs > 0) {
+      const series = await validation.stability({ issue, home, repoRoot: repo, config: CONFIG, runs, ...standing });
+      assert.ok(series.ok, series.error);
+    }
+  }
+
+  /** A screenshot with what it shows, attached on a tree. */
+  async function observedOn(issue, title, standing) {
+    const shot = join(repo, `${issue}-${title.length}.png`);
+    await writeFile(shot, title);
+    const attached = await validation.attach({ issue, home, repoRoot: repo, title, evidence: shot, observed: `${title}, as expected`, ...standing });
+    assert.ok(attached.ok, attached.error);
+    return attached.step;
+  }
+
+  test('a step keeps the commit and the tree it was attached on; one attached where none was read keeps neither', async () => {
+    const kept = await validation.attach({ issue: ISSUE, home, title: 'the list', run: await capture({ command: emits('ok\n') }), ...ON });
+    assert.deepEqual([kept.step?.head, kept.step?.tree], [HEAD, TREE]);
+
+    const unread = await validation.attach({ issue: ISSUE, home, title: 'described, nowhere in particular' });
+    assert.deepEqual([unread.step?.head, unread.step?.tree], [null, null]);
+  });
+
+  test('each run of the codified test keeps the tree it ran on: validate run, and every run of the series', async () => {
+    const issue = 8820;
+    await codified(issue, 'kept.spec.ts');
+
+    const ran = await validation.runSpec({ issue, home, repoRoot: repo, config: CONFIG, ...ON });
+    assert.ok(ran.ok, ran.error);
+    assert.deepEqual([ran.step?.head, ran.step?.tree], [HEAD, TREE]);
+    assert.ok((await validation.stability({ issue, home, repoRoot: repo, config: CONFIG, runs: 2, ...ON_LATER })).ok);
+
+    const runs = (await validation.read(issue, { home }))?.e2e.runs ?? [];
+    assert.deepEqual(
+      runs.map((run) => [run.head, run.tree]),
+      [
+        [HEAD, TREE],
+        [LATER, LATER_TREE],
+        [LATER, LATER_TREE],
+      ],
+    );
+  });
+
+  test('from implemented, the codified e2e has to have run green on the tree the finish records: runs before the last commit are not on it', async () => {
+    const issue = 8821;
+    await atImplemented(issue);
+    await codified(issue, 'committed.spec.ts');
+    // Run while the spec was still uncommitted: the commit after it is the tree the finish records.
+    await e2eOn(issue, ON);
+
+    const refused = await validation.finish({ issue, home, stabilityRuns: 3, ...ON_LATER });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.moved, false);
+    assert.match(refused.error, new RegExp(`tree ${LATER_TREE.slice(0, 8)} at ${LATER.slice(0, 8)}`));
+    assert.match(refused.error, /tests\/playwright\/src\/specs\/committed\.spec\.ts/);
+    assert.match(refused.error, /pdkit validate run --issue 8821/);
+    assert.match(refused.error, /pdkit e2e stability --issue 8821/);
+    assert.deepEqual((await validation.read(issue, { home }))?.finishes, [], 'a refused finish keeps nothing');
+    assert.equal((await state.read(issue, { home })).state, 'implemented');
+
+    await e2eOn(issue, ON_LATER);
+    const finished = await validation.finish({ issue, home, stabilityRuns: 3, ...ON_LATER });
+    assert.equal(finished.ok, true, finished.error);
+    assert.equal(finished.moved, true);
+  });
+
+  test('the run PASS rests on and its series are each asked for, and the refusal names only what is missing', async () => {
+    const runOnly = 8822;
+    await atImplemented(runOnly);
+    await codified(runOnly, 'run-only.spec.ts');
+    await e2eOn(runOnly, ON, { series: 0 });
+
+    const noSeries = await validation.finish({ issue: runOnly, home, stabilityRuns: 3, ...ON });
+    assert.equal(noSeries.ok, false);
+    assert.match(noSeries.error, /1 of 3 green in a row/);
+    assert.match(noSeries.error, /pdkit e2e stability --issue 8822/);
+    assert.doesNotMatch(noSeries.error, /pdkit validate run --issue/);
+
+    const seriesOnly = 8823;
+    await atImplemented(seriesOnly);
+    await observedOn(seriesOnly, 'the empty state', ON);
+    await codified(seriesOnly, 'series-only.spec.ts');
+    await e2eOn(seriesOnly, ON, { run: false });
+
+    const noRun = await validation.finish({ issue: seriesOnly, home, stabilityRuns: 3, ...ON });
+    assert.equal(noRun.ok, false);
+    assert.match(noRun.error, /pdkit validate run --issue 8823/);
+    assert.doesNotMatch(noRun.error, /pdkit e2e stability --issue/);
+
+    await e2eOn(seriesOnly, ON, { series: 0 });
+    const finished = await validation.finish({ issue: seriesOnly, home, stabilityRuns: 3, ...ON });
+    assert.equal(finished.ok, true, finished.error);
+  });
+
+  test('from validated, a finish on a tree nothing ran on is refused, naming what to run, and keeps nothing', async () => {
+    const issue = 8824;
+    await atImplemented(issue);
+    await codified(issue, 'again.spec.ts');
+    await e2eOn(issue, ON);
+    assert.equal((await validation.finish({ issue, home, stabilityRuns: 3, ...ON })).moved, true);
+
+    const bare = await validation.finish({ issue, home, stabilityRuns: 3, ...ON_LATER });
+    assert.equal(bare.ok, false);
+    assert.equal(bare.outcome, 'pass', 'what was on record passed; what is missing is a run on this tree');
+    assert.match(bare.error, /pdkit validate run --issue 8824/);
+    assert.match(bare.error, /pdkit e2e stability --issue 8824/);
+    assert.equal((await validation.latestFinish(issue, { home }))?.tree, TREE, 'the finish on record is still the one on the tree it ran on');
+    assert.equal((await readJournal({ issue, event: 'validation-finished' }, { home })).length, 1);
+
+    await e2eOn(issue, ON_LATER);
+    const again = await validation.finish({ issue, home, stabilityRuns: 3, ...ON_LATER });
+    assert.equal(again.ok, true, again.error);
+    assert.equal(again.revalidated, true);
+    assert.equal((await validation.latestFinish(issue, { home }))?.tree, LATER_TREE);
+  });
+
+  test('steps measured on an older tree are carried over, and validation.md lists each with the tree it was measured on', async () => {
+    const issue = 8825;
+    await atImplemented(issue);
+    await observedOn(issue, 'the empty state', ON);
+    await codified(issue, 'carried.spec.ts');
+    await e2eOn(issue, ON);
+    assert.equal((await validation.finish({ issue, home, stabilityRuns: 3, ...ON })).ok, true);
+
+    await e2eOn(issue, ON_LATER);
+    const again = await validation.finish({ issue, home, stabilityRuns: 3, ...ON_LATER });
+    assert.equal(again.ok, true, again.error);
+    assert.deepEqual(again.finish?.carried, [
+      { id: 'V1', head: HEAD, tree: TREE },
+      { id: 'V2', head: HEAD, tree: TREE },
+    ]);
+
+    const document = await readFile(join(home, 'issues', String(issue), 'validation.md'), 'utf8');
+    const carried = document.split('## Carried over')[1]?.split('\n## ')[0] ?? '';
+    assert.match(carried, new RegExp(`- \\*\\*V1\\*\\* the empty state \\(observed\\) — measured on tree ${TREE.slice(0, 12)} at ${HEAD.slice(0, 12)}`));
+    assert.match(carried, /- \*\*V2\*\* e2e: tests\/playwright\/src\/specs\/carried\.spec\.ts \(pass\)/);
+    assert.doesNotMatch(carried, /\*\*V3\*\*/, 'the run on the tree the finish ran on is not carried over');
+    assert.match(document, /carried over: V1, V2/);
+    assert.match(document, new RegExp(`exit 0 — \`validation/e2e-[0-9]+\\.md\` on tree ${LATER_TREE.slice(0, 12)}`));
+  });
+
+  test('with no spec codified, a finish from validated stands on a step with an artefact measured on its tree', async () => {
+    const issue = 8826;
+    await atImplemented(issue);
+    await validation.attach({ issue, home, title: 'the dialog does not reappear', run: await capture({ command: emits('ok\n') }), ...ON });
+    assert.equal((await validation.finish({ issue, home, ...ON })).moved, true);
+
+    const bare = await validation.finish({ issue, home, ...ON_LATER });
+    assert.equal(bare.ok, false);
+    assert.match(bare.error, new RegExp(`nothing on record was measured on tree ${LATER_TREE.slice(0, 8)} at ${LATER.slice(0, 8)}`));
+    assert.match(bare.error, new RegExp(`V1 on tree ${TREE.slice(0, 8)}`));
+    assert.match(bare.error, /pdkit validate attach --issue 8826/);
+
+    // A step that shows nothing measured nothing.
+    await validation.attach({ issue, home, title: 'the dialog, with no engine to reach it', ...ON_LATER });
+    assert.equal((await validation.finish({ issue, home, ...ON_LATER })).ok, false);
+
+    await observedOn(issue, 'the dialog, on the second launch', ON_LATER);
+    const again = await validation.finish({ issue, home, ...ON_LATER });
+    assert.equal(again.ok, true, again.error);
+    assert.equal(again.revalidated, true);
+  });
+
+  test('from implemented with no spec, the finish keeps its rules: a step measured on another tree is carried over, not refused', async () => {
+    const issue = 8827;
+    await atImplemented(issue);
+    await validation.attach({ issue, home, title: 'the list', run: await capture({ command: emits('ok\n') }), ...ON });
+
+    const finished = await validation.finish({ issue, home, ...ON_LATER });
+    assert.equal(finished.ok, true, finished.error);
+    assert.equal(finished.moved, true);
+    assert.deepEqual(finished.finish?.carried, [{ id: 'V1', head: HEAD, tree: TREE }]);
+  });
+
+  test('a red run on the tree the finish records is kept as a failed finish, not refused: it is a finding about the change', async () => {
+    const issue = 8828;
+    await atImplemented(issue);
+    await codified(issue, 'regressed.spec.ts');
+    await e2eOn(issue, ON);
+    assert.equal((await validation.finish({ issue, home, stabilityRuns: 3, ...ON })).moved, true);
+
+    await codified(issue, 'regressed.spec.ts', { red: true });
+    const red = await validation.runSpec({ issue, home, repoRoot: repo, config: CONFIG, ...ON_LATER });
+    assert.equal(red.step && validation.statusOf(red.step), 'fail');
+
+    const failed = await validation.finish({ issue, home, stabilityRuns: 3, ...ON_LATER });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.outcome, 'fail');
+    assert.match(failed.error, /a step failed/);
+    const latest = await validation.latestFinish(issue, { home });
+    assert.deepEqual([latest?.tree, latest?.failed], [LATER_TREE, ['V2']]);
+  });
+
+  test('a codified spec the tree no longer holds asks for no run of it', async () => {
+    const issue = 8829;
+    const SPEC = 'tests/playwright/src/specs/held.spec.ts';
+    const root = await initRepo('pdkit-validation-held-');
+    try {
+      await writeFiles(root, { [SPEC]: 'test("held", () => {});\n', 'README.md': 'x\n' });
+      const head = await commitAll(root, 'test: the scenario');
+      const tree = await git(['rev-parse', 'HEAD^{tree}'], root);
+      await atImplemented(issue);
+      assert.ok((await validation.codify({ issue, home, repoRoot: root, spec: SPEC })).ok);
+      await validation.attach({ issue, home, title: 'the list', run: await capture({ command: emits('ok\n') }), head, tree });
+
+      const held = await validation.finish({ issue, home, repoRoot: root, head, tree });
+      assert.equal(held.ok, false, 'the tree holds the spec, and nothing ran it');
+      assert.match(held.error, /pdkit validate run --issue 8829/);
+
+      await git(['rm', '-q', SPEC], root);
+      const dropped = await commitAll(root, 'test: drop the scenario');
+      const droppedTree = await git(['rev-parse', 'HEAD^{tree}'], root);
+      const finished = await validation.finish({ issue, home, repoRoot: root, head: dropped, tree: droppedTree });
+      assert.equal(finished.ok, true, finished.error);
+      assert.equal(finished.moved, true);
+    } finally {
+      await cleanup(root);
+    }
+  });
+});
+
+const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+
+/**
+ * `pdkit` in a directory, with a home of its own.
+ *
+ * @param {string} home
+ * @param {string} cwd
+ * @param {...string} args
+ * @returns {Promise<{code: number, stdout: string, stderr: string}>}
+ */
+async function pdkitAt(home, cwd, ...args) {
+  try {
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [BIN, ...args], { cwd, env: { ...process.env, PDKIT_HOME: home }, encoding: 'utf8' });
+    return { code: 0, stdout, stderr };
+  } catch (error) {
+    return { code: error.code ?? 1, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
+  }
+}
+
 // Through the command, in a real repository: the commit and the tree are read
 // where the issue's work is, not typed, and the move to `audited` reads the
 // tree the issue's tree stands on the same way.
 describe('pdkit validate finish, in the issue\'s tree', () => {
   const ISSUE_TREE = 8811;
-  const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
   let cliHome;
   let clone;
   let issueTree;
 
   /** `pdkit` in a directory, with this describe's home. */
-  async function pdkitIn(cwd, ...args) {
-    try {
-      const { stdout, stderr } = await promisify(execFile)(process.execPath, [BIN, ...args], { cwd, env: { ...process.env, PDKIT_HOME: cliHome }, encoding: 'utf8' });
-      return { code: 0, stdout, stderr };
-    } catch (error) {
-      return { code: error.code ?? 1, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
-    }
-  }
+  const pdkitIn = (cwd, ...args) => pdkitAt(cliHome, cwd, ...args);
 
   before(async () => {
     cliHome = await realpath(await mkdtemp(join(tmpdir(), 'pdkit-validation-cli-')));
@@ -1057,9 +1343,23 @@ describe('pdkit validate finish, in the issue\'s tree', () => {
     assert.match(refused.stderr, new RegExp(`the validation ran on tree ${tree.slice(0, 8)} at ${head.slice(0, 8)}, and the tree here is [0-9a-f]{8} at ${fixed.slice(0, 8)}`));
     assert.match(refused.stderr, new RegExp(`/pd:validate ${ISSUE_TREE}`));
 
-    // Validated again on the tree it stands on now: recorded without a move,
-    // and the move to audited is the audit's again.
-    assert.ok((await validation.attach({ issue: ISSUE_TREE, home: cliHome, title: 'the spec passes, fixed', run })).ok);
+    // Finished again with nothing measured on the tree it stands on now: no
+    // spec is codified, so what is asked for is a step, and nothing is kept.
+    const bare = await pdkitIn(issueTree, 'validate', 'finish', '--issue', String(ISSUE_TREE));
+    assert.equal(bare.code, 1);
+    assert.match(bare.stderr, new RegExp(`nothing on record was measured on tree [0-9a-f]{8} at ${fixed.slice(0, 8)}`));
+    assert.match(bare.stderr, new RegExp(`pdkit validate attach --issue ${ISSUE_TREE}`));
+    assert.equal((await validation.latestFinish(ISSUE_TREE, { home: cliHome }))?.tree, tree);
+
+    // Validated again on the tree it stands on now: the step keeps that tree,
+    // the finish is recorded without a move, and the move to audited is the
+    // audit's again.
+    const attached = await pdkitIn(issueTree, 'validate', 'attach', '--issue', String(ISSUE_TREE), '--title', 'the spec passes, fixed', '--run', emits('ok\n'));
+    assert.equal(attached.code, 0, attached.stderr);
+    const fixedTree = await git(['rev-parse', 'HEAD^{tree}'], issueTree);
+    const step = (await validation.read(ISSUE_TREE, { home: cliHome }))?.steps.at(-1);
+    assert.deepEqual([step?.head, step?.tree], [fixed, fixedTree]);
+
     const again = await pdkitIn(issueTree, 'validate', 'finish', '--issue', String(ISSUE_TREE));
     assert.equal(again.code, 0, again.stderr);
     assert.match(again.stdout, /issue stays validated: the validation now stands for tree [0-9a-f]{12}/);
@@ -1067,6 +1367,13 @@ describe('pdkit validate finish, in the issue\'s tree', () => {
 
     const earned = await pdkitIn(issueTree, 'state', String(ISSUE_TREE), '--to', 'audited');
     assert.equal(earned.code, 0, earned.stderr);
+  });
+
+  test('attach keeps the tree it was attached on, so it is held to the issue\'s tree as finish is', async () => {
+    const elsewhere = await pdkitIn(clone, 'validate', 'attach', '--issue', String(ISSUE_TREE), '--title', 'from the main checkout');
+    assert.equal(elsewhere.code, 1, 'a step attached here would carry the main checkout\'s tree');
+    assert.match(elsewhere.stderr, new RegExp(`this tree is not DESKTOP-${ISSUE_TREE}'s, so nothing was run`));
+    assert.equal((await validation.read(ISSUE_TREE, { home: cliHome }))?.steps.some((entry) => entry.title === 'from the main checkout'), false);
   });
 
   test('outside a repository there is no tree to record, and nothing is finished', async () => {
@@ -1078,6 +1385,78 @@ describe('pdkit validate finish, in the issue\'s tree', () => {
     } finally {
       await cleanup(outside);
     }
+  });
+});
+
+// The codified e2e through the commands: `validate run` and `e2e stability`
+// read the tree where the issue's work is, as `finish` does, and `finish` asks
+// for both on the tree it records — once from `implemented`, and again after a
+// change moved the branch.
+describe('the codified e2e through the commands, in the issue\'s tree', () => {
+  const ISSUE_E2E = 8830;
+  const SPEC = 'tests/playwright/src/specs/list.spec.ts';
+  let cliHome;
+  let clone;
+  let issueTree;
+
+  const pdkitIn = (cwd, ...args) => pdkitAt(cliHome, cwd, ...args);
+
+  before(async () => {
+    cliHome = await realpath(await mkdtemp(join(tmpdir(), 'pdkit-validation-e2e-')));
+    // npm for the reason CONFIG gives, and a series of two to keep the runs few.
+    await writeFile(join(cliHome, 'config.yaml'), 'repo:\n  package_manager: npm\nvalidation:\n  e2e_stability_runs: 2\n');
+    clone = await initRepo('pdkit-validation-e2e-clone-');
+    await writeFiles(clone, { 'README.md': 'x\n' });
+    await commitAll(clone, 'chore: start');
+    issueTree = join(await realpath(await mkdtemp(join(tmpdir(), 'pdkit-validation-e2e-trees-'))), `DESKTOP-${ISSUE_E2E}`);
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE_E2E}/short-description`, issueTree, 'main'], clone);
+    await writeFiles(issueTree, {
+      'package.json': `${JSON.stringify({ scripts: { 'test:e2e:run': 'node -e "process.exit(0)"' } })}\n`,
+      [SPEC]: 'test("the list", () => {});\n',
+    });
+    await commitAll(issueTree, 'test(e2e): the list');
+
+    const adopted = await state.adopt(ISSUE_E2E, { home: cliHome, state: 'implemented', reason: 'a fixture' });
+    assert.ok(adopted.ok, adopted.error);
+  });
+
+  after(async () => {
+    await git(['worktree', 'remove', '--force', issueTree], clone).catch(() => {});
+    await cleanup(cliHome, clone, dirname(issueTree));
+  });
+
+  test('validate run and e2e stability keep the tree they ran on, and finish asks for both on its own', async () => {
+    const issue = String(ISSUE_E2E);
+    const tree = await git(['rev-parse', 'HEAD^{tree}'], issueTree);
+    const codified = await pdkitIn(issueTree, 'validate', 'codify', '--issue', issue, '--spec', SPEC);
+    assert.equal(codified.code, 0, codified.stderr);
+
+    const ran = await pdkitIn(issueTree, 'validate', 'run', '--issue', issue);
+    assert.equal(ran.code, 0, `${ran.stdout}${ran.stderr}`);
+    const series = await pdkitIn(issueTree, 'e2e', 'stability', '--issue', issue);
+    assert.equal(series.code, 0, `${series.stdout}${series.stderr}`);
+    const record = await validation.read(ISSUE_E2E, { home: cliHome });
+    assert.deepEqual(record?.e2e.runs.map((run) => run.tree), [tree, tree, tree]);
+    assert.equal(record?.steps[0]?.tree, tree);
+
+    const finished = await pdkitIn(issueTree, 'validate', 'finish', '--issue', issue);
+    assert.equal(finished.code, 0, finished.stderr);
+    assert.match(finished.stdout, /issue moved to validated/);
+
+    // A change after the validation: a new tree, and nothing ran on it.
+    await writeFiles(issueTree, { 'fix.ts': 'export const fixed = 1;\n' });
+    const fixed = await commitAll(issueTree, 'fix(main): after the validation');
+    const bare = await pdkitIn(issueTree, 'validate', 'finish', '--issue', issue);
+    assert.equal(bare.code, 1);
+    assert.match(bare.stderr, new RegExp(`tree [0-9a-f]{8} at ${fixed.slice(0, 8)}`));
+    assert.match(bare.stderr, new RegExp(`pdkit validate run --issue ${issue}`));
+    assert.match(bare.stderr, new RegExp(`pdkit e2e stability --issue ${issue}`));
+
+    assert.equal((await pdkitIn(issueTree, 'validate', 'run', '--issue', issue)).code, 0);
+    assert.equal((await pdkitIn(issueTree, 'e2e', 'stability', '--issue', issue)).code, 0);
+    const again = await pdkitIn(issueTree, 'validate', 'finish', '--issue', issue);
+    assert.equal(again.code, 0, again.stderr);
+    assert.match(again.stdout, /issue stays validated/);
   });
 });
 

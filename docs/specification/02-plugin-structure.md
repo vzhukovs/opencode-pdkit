@@ -59,7 +59,7 @@ not resolve.
 | Module | Responsibility |
 |---|---|
 | `cli.js` | argv parsing, the command registry, `pdkit hook`, exit codes |
-| `commands/` | `<command>.js`: one command's handler and the flags it reads, registered in `cli.js`; `support.js`: what more than one command handler needs — exit codes, `--json` output, the repository a command works on, the refusal that holds a command to its issue's tree |
+| `commands/` | `<command>.js`: one command's handler and the flags it reads, registered in `cli.js`; `support.js`: what more than one command handler needs — exit codes, `--json` output, the repository a command works on and where its checkout stands, the refusal that holds a command to its issue's tree |
 | `doctor.js` | environment checks; separate from `cli.js` so two hundred lines of probes do not live in a command dispatcher |
 | `config.js` | three layers: `defaults/config.yaml` ← `$PDKIT_HOME/config.yaml` ← `<repo>/.pdkit.yaml` |
 | `yaml.js` | a reader for a deliberate subset of YAML (see [section 9](09-configuration.md#the-yaml-subset)) |
@@ -78,7 +78,7 @@ not resolve.
 | `audit-answer.js` | the auditor's answer on record: `audit.md`, written as `pd-auditor` returned it under a header naming the commit it read, an earlier one kept as `audit.r<k>.md`; read back for that commit and the count of its findings, so `/pd:audit` reads the branch again only when it moved |
 | `red.js` | what a task's tests showed red before its code: the `red:` lines of the implementer's report, kept by the session that read it with the task and the commit of its tree, and read back for the proof a pull request body starts with. What the implementer said it saw, not a capture; appended to, never rewritten; owns `red.json` |
 | `backlog.js` | facts about a set of candidate issues; produces an order, not a choice |
-| `repo.js` | package map from `pnpm-workspace.yaml`, git primitives — among them the lines of a file a diff wrote, which a review's finding is placed against |
+| `repo.js` | package map from `pnpm-workspace.yaml`, git primitives — among them the lines of a file a diff wrote, which a review's finding is placed against, and whether a tree holds a file |
 | `scripts.js` | which of the repository's scripts a diff needs (scoped tests, the whole typecheck) and the command that runs one; shared by `slice verify`, validation and preflight |
 | `stats.js` | measures the population the thresholds are about; recommends nothing |
 | `slice.js` | the slice graph: read and save, recording a proposal and a pull request; owns `slices.json`, and is the facade that re-exports `slice/` under the names callers know |
@@ -89,8 +89,8 @@ not resolve.
 | `publishing.js` | where a pull request is opened: the base it opens against, checked against upstream before the push; the opening through the gate; its record in `prs.json` and the move to `pr-open`, in that order; called by `pr create` and `publish`, owns no file |
 | `lease.js` | what a push to an open pull request would take off it: each commit of the head the local branch does not hold and the base does not either, whether it is ours — in the history of the commit the push is measured from — and whether the branch has it as the same patch; which of them a push may not drop; the lease, `--force-with-lease=refs/heads/<b>:<commit>`, and the head the fork holds, which the lease is checked against. Owns no file |
 | `threads.js` | facts about review threads: bot or human, thread → file → slice → task → R-ID, and whether an automated review's finding is still owed an answer; no verdict |
-| `validation.js` | validation steps and their evidence: read and save, attaching, codifying, recording a run, superseding, finishing — each finish kept with the commit, the tree and the branch the caller read, and the latest read back for `pdkit next` and the move to `audited`; owns `validation.json`, and is the facade that re-exports `validation/` under the names callers know |
-| `validation/` | `verdict.js` (the derived status of a step, the outcome of a record, the green streak of the e2e series — a leaf the others import directly), `app.js` (launching and stopping the app under CDP), `e2e.js` (what is waiting to be validated, the single-spec command, the run series), `format.js` (validation.md and the terminal); none names `validation.json` — reading and saving the record, and the facade's functions that do so, are handed over by `validation.js` |
+| `validation.js` | validation steps and their evidence: read and save, attaching, codifying, recording a run, superseding — for a step attached after the one it sets aside — finishing; each step and each e2e run kept with the commit and the tree the caller read, each finish with the commit, the tree and the branch, what it carried over from another tree, and refused short of what ran on its tree — whether that tree holds the codified spec is asked of git through `repo.js`; the latest finish read back for `pdkit next` and the move to `audited`; owns `validation.json`, and is the facade that re-exports `validation/` under the names callers know |
+| `validation/` | `verdict.js` (the derived status of a step, the outcome of a record, a green run and the green streak of the e2e series — a leaf the others import directly), `measured.js` (where each run and step was measured, against the tree a finish records: what was measured on it, what is carried over from another, what a finish asks for that was not measured there, and the refusal naming what to run — a leaf beside `verdict.js`), `app.js` (launching and stopping the app under CDP), `e2e.js` (what is waiting to be validated, the single-spec command, the run series), `format.js` (validation.md and the terminal); none names `validation.json` — reading and saving the record, and the facade's functions that do so, are handed over by `validation.js` |
 | `review.js` | facts about somebody else's pull request, and `reviews/<k>.md` from the review upstream's skill wrote of it; no verdict of its own |
 | `review-skill.js` | upstream's review skill, `review-podman-desktop`, read from `upstream/main` and nowhere else: its version (the git tree of its directory), its files kept under `$PDKIT_HOME/review-skill/<tree>/`, the sections of its rules, the sections whose area a file lies in, and where the rules no longer say what the plugin cites them for. The one way in to those files |
 | `agent-review.js` | a review the skill wrote, read: the comment format `pd-upstream-review` returns and the interactive one a maintainer posts, into one shape — verdict, counts, commit, findings with their place and label; whether the review agrees with itself. No judgment of its own |
@@ -226,7 +226,7 @@ $PDKIT_HOME/                     # default: ~/.pdkit/podman-desktop
 │   ├── receipts/T1.md …         # real command output
 │   ├── red.json                 # each task's red: lines, as its report wrote them; the PR body quotes one
 │   ├── stops/T1-1.md …          # why a task stopped on the plan; input to the amendment
-│   ├── validation.json / .md    # steps, evidence, e2e run series, each finish and its tree; .md is rendered
+│   ├── validation.json / .md    # steps, evidence, e2e run series, each with the tree it ran on; each finish and its tree; .md is rendered
 │   ├── validation/V1.md …       # raw run output, receipt format
 │   ├── audit.md
 │   ├── self-review.json         # upstream's review of our own work: per PR, commit and body; and of the whole branch

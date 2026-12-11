@@ -36,13 +36,12 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { capture, writeReceipt } from '../lib/evidence.js';
+import { writeReceipt } from '../lib/evidence.js';
 import { read as readJournal } from '../lib/journal.js';
 import { render } from '../lib/render.js';
 import { EVENTS, WHOLE_EVENTS } from '../lib/self-review.js';
 import * as slice from '../lib/slice.js';
 import { adopt, allocateRequirement, freezeRequirements, read as readState, setOwns, transition } from '../lib/state.js';
-import { attach } from '../lib/validation.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed, skillReview } from './helpers/audit-review.js';
 import { emits } from './helpers/commands.js';
@@ -498,11 +497,13 @@ describe('pdkit self-review --whole', () => {
     assert.equal((await inBranch('self-review', 'record', '--issue', String(AUDITED), '--whole', '--report', report)).code, 0);
 
     // The review stands, and the validation of the tree it read is the
-    // audit's other condition: finished in the branch's tree, it names it.
+    // audit's other condition: finished in the branch's tree, it names it,
+    // and from `validated` it stands on a step attached on that tree.
     const unvalidated = await inBranch('state', String(AUDITED), '--to', 'audited');
     assert.equal(unvalidated.code, 1);
     assert.match(unvalidated.stderr, /no validation on record names the tree it ran on/);
-    assert.ok((await attach({ issue: AUDITED, home, title: 'the scenario, driven', run: await capture({ command: emits('ok\n') }) })).ok);
+    const attached = await inBranch('validate', 'attach', '--issue', String(AUDITED), '--title', 'the scenario, driven', '--run', emits('ok\n'));
+    assert.equal(attached.code, 0, attached.stderr);
     const validated = await inBranch('validate', 'finish', '--issue', String(AUDITED));
     assert.equal(validated.code, 0, validated.stderr);
 

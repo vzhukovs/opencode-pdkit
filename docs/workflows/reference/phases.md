@@ -184,14 +184,19 @@ code and report, and what they find goes back to the phase that writes it.
   - the application, `pdkit validate launch`, with a CDP endpoint for
     Playwright;
   - drive it, and attach what is seen, `pdkit validate attach`, a step at a
-    time;
-  - codify it: `pdkit validate codify`, `pdkit validate run`, and
-    `pdkit e2e stability`; a spec this phase wrote, committed;
+    time, each kept with the tree it was attached on;
+  - codify it: `pdkit validate codify`; a spec this phase wrote, committed;
+    then `pdkit validate run` and `pdkit e2e stability`, each run kept with
+    the tree it ran on;
   - close it out, `pdkit validate finish`, from the issue's tree: the outcome,
-    and the commit and the tree it ran on;
-  - from `validated`, what runs again: the codified e2e and its stability,
-    every step whose scenario the change touched, a step that failed before
-    set aside for the one that passes now.
+    and the commit and the tree it ran on — refused, naming what to run,
+    until the codified e2e ran green on that tree, the run and the series;
+    with no spec, from `validated`, until a step with an artefact or a run was
+    attached on it. The other steps are carried over, each listed with the
+    tree it was measured on;
+  - from `validated`, what runs again: the build, the codified e2e and its
+    stability, every step whose scenario the change touched, a step that
+    failed before set aside for the one that passes now — attached after it.
 - **Dispatches** `pd-validator`, which drives the application, collects the
   evidence and drafts the e2e test.
 - **The person decides** nothing here: the outcome follows what is attached.

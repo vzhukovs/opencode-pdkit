@@ -114,7 +114,7 @@ edge itself; the section it links to says why.
 | `planned` | `triaged` | no phase; only a move typed by hand — the person: `pdkit state <n> --to triaged --reason "…"`. Neither command that goes back takes it: `pdkit issue rework` and `pdkit issue escalate` each refuse a plan and name this move ([rework](#the-rework-edge)) | — |
 | `planned` | `answered` | no phase; only a move typed by hand — the person: `pdkit state <n> --to answered --reason "…"` | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `plan-approved` | `implemented` | `/pd:exec`, once upstream's review of the branch leaves nothing open | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)) |
-| `implemented` | `validated` | `pdkit validate finish`, `/pd:validate`'s last step, from the issue's tree, which records the commit and the tree it ran on; a failed step moves nothing | — |
+| `implemented` | `validated` | `pdkit validate finish`, `/pd:validate`'s last step, from the issue's tree, which records the commit and the tree it ran on, and refuses before any move while a codified e2e has not run green on that tree ([validation](#a-validation-stands-for-the-tree-it-ran-on)); a failed step moves nothing | — |
 | `validated` | `audited` | `/pd:audit`, once every auditor finding is decided | upstream's review of this commit, nothing open ([review](#implemented-and-audited-are-earned-from-upstreams-review)); the latest validation ran on this commit's tree and did not fail ([validation](#a-validation-stands-for-the-tree-it-ran-on)) |
 | `audited` | `sliced` | `/pd:slice`, once the graph is set and verified | — |
 | `sliced` | `slices-approved` | the person: `pdkit state <n> --to slices-approved`, the approval `/pd:slice` stops for | — |
@@ -495,11 +495,28 @@ since from `validated` it is a finding the audit cannot go on with.
 From `validated`, `finish` records the run on the new tree and moves nothing:
 `validated -> validated` is no edge, and the new finish is the whole of what
 changed. `/pd:validate` runs from there when `pdkit next` names it — the
-branch moved off the validated tree, or no finish names one — and what it runs
-again is the skill's to say: the codified e2e and its stability, and every
-step whose scenario the change touched. Which earlier steps still describe the
-code is a judgment, and the record keeps the facts it rests on, the steps each
-finish attached.
+branch moved off the validated tree, or no finish names one — and which steps
+it drives again is the skill's to say: every step whose scenario the change
+touched. Which earlier steps still describe the code is a judgment, and the
+record keeps the facts it rests on: the steps each finish attached, and those
+it carried over from another tree, each with the tree it was measured on.
+
+What a finish must have measured on its tree is not a judgment. Run again with
+nothing driven or run, `finish` recorded the new tree all the same, and the
+move to `audited` read that finish as a validation of code nobody had run. So
+each step `pdkit validate attach` records, each `pdkit validate run` and each
+run of `pdkit e2e stability` keeps the commit and the tree the issue's tree
+stood on, read by the command, and a finish that would stand — a pass, or
+unverified — asks for what ran on its own tree. With a spec codified that the
+tree holds, a green `pdkit validate run` of it there, which is the step PASS
+rests on, and `validation.e2e_stability_runs` runs of it green in a row there,
+since a flake is a property of the test and the code together; from
+`implemented` too, so a spec is committed before its runs. With none, from
+`validated`, a step attached there with an artefact or a run. Short of that it
+refuses before keeping anything, and names what to run. A failed outcome asks
+for nothing more — it is a finding, kept as one — and a step that failed is
+set aside only for one attached after it, its re-run, so a failure is measured
+again before it stops counting.
 
 The move to `audited` is refused unless the latest finish ran on the tree the
 issue's tree stands on — `pdkit state` resolves it, as it resolves the commit
@@ -512,9 +529,14 @@ after the review's: an open finding is fixed in `/pd:exec`, which moves the
 tree again, and a validation run before that fix would be run twice.
 
 What the rule claims is narrow: the latest validation was finished on this
-tree. That the build the application ran from was made from it, and that the
-steps carried over from an earlier tree still describe the code, are not
-things a record can show.
+tree, with the codified e2e green on it — or, from `validated` with none, a
+step attached on it. That the build the application and the e2e ran from was
+made from it, that the working tree held no change nobody committed when a
+step or a run was recorded, and that the steps carried over from an earlier
+tree still describe the code, are not things a record can show. `pdkit
+validate launch` records no tree for that reason: without `--build` it starts
+whatever build the tree holds, and the codified e2e, which a finish asks for,
+starts the application from that build itself, without the launch.
 
 ## The hard rule
 

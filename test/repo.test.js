@@ -51,6 +51,7 @@ import {
   resolveRepoRoot,
   resolveBase,
   scripts,
+  treeHolds,
 } from '../lib/repo.js';
 import { cleanup, commitAll, git as fixtureGit, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
@@ -314,6 +315,26 @@ describe('git primitives', () => {
 
   test('a directory with no package.json has no scripts', async () => {
     assert.deepEqual(await scripts('/definitely/not/here'), {});
+  });
+
+  // A finish asks for a run of the codified spec only while the tree it
+  // records holds it. "Not held" drops that ask, so it must not be what a tree
+  // git lacks reads as: that is "could not say", and the run is still asked.
+  test('treeHolds says whether a tree holds a file, and null where git cannot say', async () => {
+    const { stdout } = await run_(['rev-parse', 'HEAD^{tree}']);
+    const tree = stdout.trim();
+
+    assert.equal(await treeHolds(tree, 'added.ts', { cwd: work }), true);
+    assert.equal(await treeHolds(tree, 'removed.txt', { cwd: work }), false, 'the branch deleted it');
+    assert.equal(await treeHolds('HEAD', 'added.ts', { cwd: work }), true, 'a commit names its tree');
+    assert.equal(await treeHolds('d'.repeat(40), 'added.ts', { cwd: work }), null);
+
+    const outside = await mkdtemp(join(tmpdir(), 'pdkit-repo-nogit-'));
+    try {
+      assert.equal(await treeHolds(tree, 'added.ts', { cwd: outside }), null);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });
 

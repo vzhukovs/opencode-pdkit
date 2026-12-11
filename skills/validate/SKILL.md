@@ -47,7 +47,9 @@ Prints a CDP endpoint. Playwright MCP attaches to it — configure the server wi
 
 `--build` first when the tree is stale. `/pd:doctor` says whether there is
 anything to drive at all, which is a different problem from Playwright being
-absent and has a different fix.
+absent and has a different fix. The application and the codified e2e both run
+the tree's build, and what you attach is kept with the tree checked out, not
+with the build: a build made before the last commit shows other code.
 
 Stop it when you are done: `pdkit validate stop --issue <n>`.
 
@@ -71,6 +73,9 @@ Measured values, not impressions. "The contrast is sufficient" is an opinion;
 A step with an artefact and nothing said about it does not count — the artefact
 shows something, and which something is yours to state.
 
+Each step keeps the commit and the tree it was attached on, so `attach` runs
+from the issue's tree, as `launch` does.
+
 ## 4. Codify it
 
 ```
@@ -93,14 +98,20 @@ someone else's repository is the worst thing this workflow can deliver, and
 preflight will not accept a series recorded against a spec that was edited
 afterwards.
 
+Each run keeps the tree it ran on, and `finish` asks for both — a green
+`validate run` and the series — on the tree it records. So once the spec is
+what ships, commit it, with anything else this validation wrote into the
+branch (a conventional subject, one `Signed-off-by`), and make the run and the
+series after that commit: runs made while you iterated on the spec ran on the
+tree before it.
+
 On the `quickfix` route no e2e is added at all — it inflates review and CI time,
 which is the opposite of what a small pull request is for.
 
 ## 5. Close it out
 
-If this validation wrote anything into the branch — a spec it codified that no
-task wrote — commit it first, with a conventional subject and one
-`Signed-off-by`. Then, from the issue's tree:
+Nothing this validation wrote into the branch should be left uncommitted: it
+was committed in step 4, before the runs. Then, from the issue's tree:
 
 ```
 pdkit validate finish --issue <n>
@@ -110,7 +121,13 @@ Records the commit the branch stands on and its tree, writes `validation.md`,
 and moves the issue. The tree is what the validation stands for: a squash keeps
 it, and any change after it makes another, which `pdkit next` sends back here
 before the audit, as `pdkit state <n> --to audited` refuses it. A spec
-committed after `finish` is such a change. Three outcomes:
+committed after `finish` is such a change.
+
+With a spec codified, `finish` refuses until it ran green on that tree — a
+`pdkit validate run` and `validation.e2e_stability_runs` green in a row there
+— and names what to run; a spec the branch no longer holds asks for no run. A
+step attached on another tree is not refused: `validation.md` lists it under
+`Carried over`, with the tree it was measured on. Three outcomes:
 
 - **pass** — every step has an artefact.
 - **fail** — a captured run came back red. The issue does not move; that is a
@@ -141,8 +158,9 @@ pdkit validate supersede V4 --issue <n> --by V7 \
 
 `V4` stays in `validation.md` with its exit code, its run and this reason, under
 `Set aside`; it stops counting towards the outcome. What it cannot do is launder
-a failure: the step named by `--by` has to have demonstrated something itself, a
-step that passed cannot be set aside, and the reason is a sentence you write.
+a failure: the step named by `--by` has to have demonstrated something itself
+and been attached after the one it sets aside — its re-run — a step that passed
+cannot be set aside, and the reason is a sentence you write.
 Editing `validation.json` is not the alternative to this — it is the thing this
 exists to make unnecessary.
 
