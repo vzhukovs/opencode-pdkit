@@ -55,9 +55,46 @@ and their links go into the repository they were released from.
   its preflight step. An issue whose slices ship no e2e spec — a spec of
   upstream's used to validate, a slice that carried one dropped from the
   graph — needs nothing.
+- **An open pull request's next rebuild may ask for a re-cut first.** Nothing
+  is needed on upgrading. A slice's branch rebuilt with
+  `pdkit slice materialize --force` — a squash a reviewer asks for, `/pd:pr`
+  after a round of fixes — is now rebuilt where it stands (below). A branch
+  that holds review fixes its change set does not, or whose change set was
+  read where the work began while the branch was moved onto a newer base
+  since, is refused, and the refusal names `pdkit slice re-cut --issue <n>
+  --slice <i>`, then `--force` again. On the issues with a pull request open
+  when this changed, that took the branch to one commit, or one per group,
+  on the commit it forks from, each file as it was, its pull request kept.
 
 ### Added
 
+- **`pdkit slice re-cut`: the graph cut again from the slice branches, in one
+  command.** After the cut a review fix lands on the slice's branch, and the
+  graph keeps reading the cut until it is set again from there. By hand that
+  was `pdkit slice show --json` into a file, its files edited, and
+  `pdkit slice set --from` it with `--ref` the branch, and with several slices
+  every changed file brought into the working branch first.
+  `pdkit slice re-cut --issue <n> [--slice <i> | --all]` reads each slice's
+  files from its branch: a file the branch added is the slice's, one it gave
+  back is not, and a file added to a slice published as several commits joins
+  the commit of its layer. It keeps the slices, their order, the pull request
+  each carries, the deviation from the plan the person approved, and a joined
+  slice's commits and the pull requests it replaces. It moves no state and
+  rebuilds nothing. With several slices, a commit on the working branch lays
+  each branch's files over it, measured from where the branches stand, so the
+  rebuild after it is a reshape. It refuses, naming the file, what would
+  change the cut instead: a file two branches change, a file that moved
+  between slices, a lower branch carrying the upper slice's file, branches on
+  bases upstream changed a file between. It also refuses the working branch
+  checked out, and any state other than `slices-approved`, `preflight-green`,
+  `pr-open` and `review-in-progress`. A tree standing on a branch it reads,
+  with a change not committed, is warned about. `pr threads`, `pr diff`,
+  `slice verify` and preflight read the slices' files as the branches have
+  them afterwards. `slice materialize`'s refusal, `/pd:pr-sync`, `/pd:pr`
+  after a round of fixes and `/pd:exec`'s round of fixes name it. Read from a
+  slice's own branch, the graph records a commit the rebuild then leaves on
+  no branch, which git may prune while the pull request is open; a rebuild
+  whose change set git no longer has is refused, naming the re-cut.
 - **`/pd:diagnose`: a bug is reproduced before it is planned.** A phase of its
   own between triage and the plan, after the `diagnosing-bugs` skill of
   mattpocock/skills. `pd-diagnostician`, a new agent on
@@ -582,7 +619,7 @@ and their links go into the repository they were released from.
   set cut on another base than the branch stands on — the working branch,
   where the work began, under a branch materialized or rebased later — need
   not apply there: the branch is put back, and the refusal names both forks,
-  the graph cut again from the branch as the way on, and the move as
+  `pdkit slice re-cut` as the way on (above), and the move as
   `/pd:resume`'s. The commit a branch was built on is kept in its
   `materialized` record as `base`, and a rebuild says where it was made.
 - **A setting that runs a command could be written with `git config`, and a
@@ -906,9 +943,7 @@ and their links go into the repository they were released from.
   or beside it, that the branch has neither as the cut left it nor as the
   change set has it. The refusal lists each file with the commit that last
   changed it, and names the way to keep the work: the graph cut again from the
-  slice's branch (`pdkit slice show --json` into a file, then
-  `pdkit slice set --from` it with `--ref` the branch), or with several slices
-  the work brought into the working branch first. Then `--force` again, which
+  slice branches, `pdkit slice re-cut` (above). Then `--force` again, which
   rebuilds with the work in it. There is no flag past it. Without `--force`,
   the refusal of a branch that no longer matches no longer offers `--force`
   "which discards whatever is on it". It names the same way, or says that

@@ -31,14 +31,15 @@
      then the branch rebuilt from it:
 
      ```
-     pdkit slice show --issue <n> --json > <cut.json>
-     pdkit slice set --issue <n> --from <cut.json> --ref <the slice's branch>
+     pdkit slice re-cut --issue <n> --slice <i>
      pdkit slice materialize --issue <n> --slice <i> --force
      ```
 
-     With several slices the graph cannot be read from one slice's branch,
-     and `slice set` refuses it. Run the last line alone first: its refusal
-     names the working branch the fixes go into, and the cut from there.
+     The re-cut keeps the slice's commits, its pull request and the ones it
+     replaces. With several slices it lays the branch's files over the
+     working branch, with a commit there. A file a round added joins the
+     commit of its layer; where no one commit is, the re-cut refuses it and
+     names it.
 
      The rebuild is made where the branch stands, on the commit it forked
      from, as the reset above is: it folds the fixes in and rebases nothing.

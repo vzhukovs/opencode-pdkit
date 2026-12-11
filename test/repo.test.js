@@ -53,6 +53,7 @@ import {
   scripts,
   treeHolds,
   differingPaths,
+  entriesAt,
 } from '../lib/repo.js';
 import { cleanup, commitAll, git as fixtureGit, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
@@ -358,6 +359,19 @@ describe('git primitives', () => {
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
+  });
+
+  // A re-cut writes a tree from these entries: a blob without its mode would
+  // turn an executable script into a plain file, and a path the commit lacks
+  // has to read as absent, to be taken out, not as unreadable.
+  test('entriesAt gives the mode and the blob of each path a commit holds, and null where git cannot read it', async () => {
+    const found = await entriesAt('HEAD', ['added.ts', 'kept.txt', 'removed.txt'], { cwd: work });
+
+    assert.deepEqual([...found.keys()].sort(), ['added.ts', 'kept.txt'], 'the branch deleted removed.txt');
+    assert.equal(found.get('added.ts').mode, '100644');
+    assert.equal(found.get('added.ts').blob, (await run_(['rev-parse', 'HEAD:added.ts'])).stdout.trim());
+    assert.deepEqual(await entriesAt('HEAD', [], { cwd: work }), new Map());
+    assert.equal(await entriesAt('d'.repeat(40), ['added.ts'], { cwd: work }), null);
   });
 });
 

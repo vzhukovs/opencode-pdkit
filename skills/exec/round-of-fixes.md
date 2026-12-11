@@ -37,11 +37,11 @@ Then the review again, on the new commit:
   touched is verified again from its branch, `pdkit slice verify --issue <n>
   --slice <i>`, and `/pd:pr <n> <i>` runs from its first step. There
   `materialize` refuses the branch, since the cut on record does not hold
-  the fixes, and names the way on: the graph cut again where the fixes are —
-  from the slice's branch, or with several slices from the working branch
-  once they are brought into it — then `--force`, which rebuilds the slice's
-  commit with the fixes in it. Never a rebuild from the cut on record alone:
-  it would drop them, and it is refused. When a fix changed the files of the
+  the fixes, and names the way on: `pdkit slice re-cut --issue <n> --slice
+  <i>`, which cuts the graph again from the slice's branch, then `--force`,
+  which rebuilds the slice's commit with the fixes in it, where the branch
+  stands. Never a rebuild from the cut on record alone: it would drop them,
+  and it is refused. When a fix changed the files of the
   slice that ships the codified e2e, or of a slice it stands on, the e2e
   runs again on its branch before that slice is pushed: `pdkit next <n>`
   names `/pd:validate <n>` before `/pd:pr <n>`, and preflight refuses the

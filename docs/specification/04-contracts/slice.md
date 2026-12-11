@@ -156,15 +156,62 @@ refused, and a cut set again from the branch takes the file in: a refusal too
 many costs a command, and a rebuild too many costs a fix on a pull request.
 
 The refusal names the way to keep the work, which is to make the change set
-hold it: the graph set again from the slice's branch, which holds the whole
-change set when there is one slice, or with several the work brought into the
-working branch first. `--force` then rebuilds with the work in it, one commit
-or one per group, as a squash would. There is no flag past the refusal. A rebuild that stops
+hold it: `pdkit slice re-cut`, the graph cut again from the slice branches
+(below). `--force` then rebuilds with the work in it, one commit or one per
+group, as a squash would. There is no flag past the refusal, and a change to
+another slice's file is named as belonging on that slice's branch. A rebuild that stops
 partway, on a slice that does not apply where the branch stands or a commit
 the hook refuses, puts the branch back where it was. A stored graph is a proposal too:
 `pdkit slice show --json` given back to `slice set` is the cut as it stands,
 with the deviation the person approved and, for a joined slice, its own pull
 request.
+
+**A re-cut reads the graph from the branches.** `pdkit slice re-cut` cuts the
+graph on record again from where the review fixes are, one command where the
+same was done by hand: the stored graph written to a file, its files edited,
+and given back to `slice set` with the slice's branch as the source, or with
+several slices every changed file brought into the working branch first. It
+keeps what the person approved: the slices, their order and bases, the pull
+request each carries, the deviation from the plan, a joined slice's commits
+and the pull requests it replaces. What it changes is where the content comes
+from, and a slice's files where its branch added one or gave one back, as
+`filesShipped` already reads them. Those are decided with the person in the
+round that made them. So it moves no state and asks for no approval: the
+`re-cut` edge back to `sliced` is for a cut whose structure changes, which
+this command refuses.
+
+With one slice the graph is read from the slice's branch, which holds the
+whole change set. With several, each slice owns its files. A commit on the
+working branch lays each branch's version of its own files over it, and the
+graph is read from that commit, so the change set stays one commit a branch
+holds. Its base is chosen so that each slice's diff from it is its branch's
+own diff, which is what makes the rebuild after it a reshape where the branch
+stands. Where upstream changed none of the files laid between where the
+working branch forks and where the branches do, the commit sits on the
+working branch alone. Otherwise it is a merge with the commit the branches
+fork from, and the working branch's own changes carried onto it. With
+`--slice <i>` one slice is read, and the others keep what the change set holds.
+
+It refuses what reading the branches would get wrong, naming the file: a file
+two branches change; a file that moved between slices; a stacked slice whose
+lower branch carries the upper one's file, or an upper branch that stands on a
+lower one rebuilt since; branches on bases upstream changed a laid file
+between, which only `/pd:resume` brings onto one; a file the working branch
+changed since the cut that a branch holds otherwise. It refuses the working
+branch checked out, since the commit goes on it, and a slice asked for that
+has no branch. A file a branch added to a slice published as several commits
+joins the commit of its layer, and one that no single commit's layer takes is
+left to the person, through the cut by hand. And it refuses outside
+`slices-approved`, `preflight-green`, `pr-open` and `review-in-progress`:
+before the approval a graph is set again with `slice set`, and after a merge or
+a rework the graph is not the one being shipped. Nothing moves when it refuses.
+A branch is read as committed, and a tree standing on one with a change not
+committed is warned about, since the round that made it takes it as on record.
+
+Read from a slice's own branch, the graph records that branch's commit, and a
+rebuild then moves the branch off it: on no branch, git may prune it while the
+pull request is still open. A rebuild whose change set git no longer has is
+refused, naming the re-cut, which reads it from the branch again.
 
 **A rebuild reshapes a branch where it stands.** A slice's first branch is
 built on the base as it is then. A rebuild — `--force`, after a re-cut or
@@ -182,8 +229,8 @@ The working branch forks where the work began, and a slice's branch where it
 was materialized or `/pd:resume` moved it, often hundreds of upstream
 commits later; a file upstream changed in between is a hunk that applies on
 one and not on the other. Then the branch is put back, and the refusal names
-both forks and the way on: the graph cut again from the branch, which puts
-the change set where the branch stands. On one of the issues with a pull
+both forks and the way on: `pdkit slice re-cut`, which puts the change set
+where the branch stands. On one of the issues with a pull
 request open, that was the only thing between its branch and a rebuild. The
 commit a branch was built on is recorded in `materialized` as `base`, which
 answers where git finds no fork at all.

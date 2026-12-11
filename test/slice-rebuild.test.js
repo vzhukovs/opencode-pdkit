@@ -200,7 +200,7 @@ describe('a review fix on the slice branch after the cut', () => {
     assert.equal(result.work[0].commit, fix);
     assert.match(result.error, new RegExp(`${BRANCH} holds work the change set does not`));
     assert.match(result.error, new RegExp(`${EXEC.replaceAll('/', '\\/')} — ${fix.slice(0, 12)} fix\\(main\\): trim the theme`));
-    assert.match(result.error, new RegExp(`pdkit slice set --issue ${ISSUE} --from <cut\\.json> --ref ${BRANCH}`));
+    assert.match(result.error, new RegExp(`pdkit slice re-cut --issue ${ISSUE} --slice 1\\n`));
     assert.match(result.error, new RegExp(`pdkit slice materialize --issue ${ISSUE} --slice 1 --subject "<…>" --force`));
   });
 
@@ -227,19 +227,14 @@ describe('a review fix on the slice branch after the cut', () => {
     assert.equal(result.ok, false);
     assert.deepEqual(result.work.map((entry) => entry.path).sort(), [EXEC, SPEC].sort());
     assert.equal(result.work.find((entry) => entry.path === SPEC).commit, added);
-    assert.match(result.error, /a file the branch added goes into the slice's files/);
+    assert.match(result.error, /The re-cut takes a file the branch added into the slice/);
   });
 
-  test('the re-cut it names keeps the fix: the graph set again from the branch, then --force', async () => {
-    const recut = await slice.set({
-      issue: ISSUE,
-      config: config(),
-      home,
-      facts: await factsOf(ISSUE, BRANCH),
-      // The added file goes into the slice, as the refusal says.
-      proposal: (({ slices, ...rest }) => ({ ...rest, slices: [{ ...slices[0], files: [EXEC, SPEC, THEME] }] }))(await storedCut(ISSUE)),
-    });
+  test('the re-cut it names keeps the fix: the graph cut again from the branch, then --force', async () => {
+    // The added file goes into the slice, as the refusal says.
+    const recut = await slice.recut({ issue: ISSUE, index: 1, repoRoot: repo, home, config: config(), packageMap: packageMap(repo) });
     assert.equal(recut.ok, true, JSON.stringify(recut.problems));
+    assert.deepEqual(recut.graph.slices[0].files, [EXEC, SPEC, THEME].sort());
     const tip = await git(['rev-parse', `refs/heads/${BRANCH}`], repo);
     assert.equal(recut.graph.source.ref, tip);
     assert.equal(recut.graph.source.branch, BRANCH);
@@ -635,10 +630,11 @@ describe('a stacked slice over one rebuilt since', () => {
 
     const refused = await materialize(ISSUE, { index: 2, subject: 'feat(ui): dark theme', force: true });
 
+    // Reset before asserting: the next test rebuilds this branch without it.
+    await git(['reset', '--hard', '--quiet', 'HEAD~1'], repo);
     assert.equal(refused.ok, false);
     assert.deepEqual(refused.work.map((entry) => [entry.path, entry.commit]), [[EXEC, misplaced]]);
-    assert.match(refused.error, new RegExp(`on ${working(ISSUE)}, \`git checkout ${UPPER} -- ${EXEC.replaceAll('/', '\\/')}\``));
-    await git(['reset', '--hard', '--quiet', 'HEAD~1'], repo);
+    assert.match(refused.error, new RegExp(`${EXEC.replaceAll('/', '\\/')} is slice #1's: that change belongs on ${LOWER}`));
   });
 
   test('without it, the branch is rebuilt on the slice below as that is now', async () => {
@@ -651,7 +647,7 @@ describe('a stacked slice over one rebuilt since', () => {
   });
 });
 
-describe('several slices: the work goes back into the change set first', () => {
+describe('several slices: the re-cut lays the branch over the working branch', () => {
   const ISSUE = 4662;
   const BRANCH = `DESKTOP-${ISSUE}/1-main-exec`;
 
@@ -670,27 +666,21 @@ describe('several slices: the work goes back into the change set first', () => {
     await commitAll(repo, 'fix(main): trim the theme, as the reviewer asked');
   });
 
-  // The branch holds one slice of two, so a graph read from it would lack the
-  // other: the fix goes into the branch the change set is read from.
-  test('the refusal names the working branch, not a re-cut from the slice branch', async () => {
+  // The branch holds one slice of two, so a graph read from it alone would
+  // lack the other: the re-cut lays its files over the working branch.
+  test('the refusal names the re-cut, which lays the branch over the working branch', async () => {
     const result = await materialize(ISSUE, { force: true });
 
     assert.equal(result.ok, false);
-    assert.match(result.error, new RegExp(`on ${working(ISSUE)}, \`git checkout ${BRANCH} -- ${EXEC.replaceAll('/', '\\/')}\``));
-    assert.match(result.error, new RegExp(`pdkit slice set --issue ${ISSUE} --from <cut\\.json> --ref ${working(ISSUE)}`));
-    assert.doesNotMatch(result.error, new RegExp(`--ref ${BRANCH}`));
+    assert.match(result.error, new RegExp(`pdkit slice re-cut --issue ${ISSUE} --slice 1\\n`));
+    assert.match(result.error, new RegExp(`the re-cut lays its files over ${working(ISSUE)}, with a commit there`));
   });
 
-  test('followed, it keeps the fix; the stored cut keeps the deviation the person approved', async () => {
-    await git(['checkout', working(ISSUE)], repo);
-    await git(['checkout', BRANCH, '--', EXEC], repo);
-    await commitAll(repo, 'fix(main): trim the theme, as the reviewer asked');
-
-    // No whyDeviates in a graph: it keeps the reason under `hypothesis`, and a
-    // cut given back as it stands is held to the plan again without it.
-    const recut = await slice.set({ issue: ISSUE, config: config(), home, facts: await factsOf(ISSUE, working(ISSUE)), proposal: await storedCut(ISSUE) });
+  test('followed, it keeps the fix, and the deviation the person approved', async () => {
+    const recut = await slice.recut({ issue: ISSUE, index: 1, repoRoot: repo, home, config: config(), packageMap: packageMap(repo) });
     assert.equal(recut.ok, true, JSON.stringify(recut.problems));
     assert.equal(recut.graph.hypothesis.deviation, 'the ui half has another reviewer, and stands alone');
+    assert.equal(await git(['show', `${working(ISSUE)}:${EXEC}`], repo), FIXED.trimEnd());
 
     const rebuilt = await materialize(ISSUE, { force: true });
     assert.equal(rebuilt.ok, true, rebuilt.error);

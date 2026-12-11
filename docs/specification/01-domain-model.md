@@ -291,6 +291,16 @@ requests that only work together to become one. `pdkit slice join` re-cuts the
 graph, and the edge puts it in front of a human again before anything is cut
 from it. `--reason` is required, for the same reason it is on `rework`.
 
+`pdkit slice re-cut` takes no edge. It cuts the same graph again from the
+slice branches, where review fixes land: the slices, their order, their pull
+requests and the deviation the person approved stay as they were, and a
+slice's files follow what its branch added or gave back, which the round that
+did it decided with the person. Nothing the approval was about changes, so
+nothing is approved again. A re-cut whose structure would change — a file
+moving between slices, two branches changing one file — is refused there,
+and is this edge's, through `/pd:slice`
+([its contract](04-contracts/slice.md#pdslice-issue--the-part-no-reference-has)).
+
 ## An open pull request waits on the reviewer, or on us
 
 An issue with a pull request out is in one of two states, and they say whose

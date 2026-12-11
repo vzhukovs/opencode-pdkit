@@ -291,9 +291,10 @@ code and report, and what they find goes back to the phase that writes it.
 - **Steps**
   - the branch, `pdkit branch create`, or under a graph
     `pdkit slice materialize`; after a round of fixes, which landed on the
-    slice's branch, the graph cut again from that branch and the branch
-    rebuilt from it where it stands, as the refusal of `materialize` names —
-    a reshape, not a rebase, which is `/pd:resume`'s;
+    slice's branch, the graph cut again from that branch, `pdkit slice
+    re-cut`, and the branch rebuilt from it where it stands, as the refusal
+    of `materialize` names — a reshape, not a rebase, which is
+    `/pd:resume`'s;
   - the squash, `git reset --soft <base> && git commit` — none for a slice cut
     into commits;
   - preflight, its first pass. On the slice that ships the codified spec,
@@ -358,9 +359,10 @@ code and report, and what they find goes back to the phase that writes it.
   - an amendment, for a row that changes what the plan decided;
   - the fixes, a task at a time, committed on the slice's branch; then the
     replies drafted. A round that adds a file to the pull request, or gives
-    one back to the base, cuts the graph again from where the fixes are; a
-    squash, only when a reviewer asks for one, is made on the slice's branch,
-    never rebuilt from the cut on record;
+    one back to the base, cuts the graph again from where the fixes are,
+    `pdkit slice re-cut`, which moves no state; a squash, only when a
+    reviewer asks for one, is made on the slice's branch, never rebuilt from
+    the cut on record;
   - the cascade, when a fix touched a slice others are stacked on;
   - preflight, both passes, with upstream's review of the commit and the body
     between them. When `e2e-stability` asks — the round's fixes, or a rebase
@@ -519,7 +521,9 @@ Each is a scenario of its own, with the commands and the sessions.
   there; from a plan, going back to triage is the person's own move.
 - **A re-cut.** An approved or published graph cut again, back to `sliced`, and
   approved again — [11 · Splitting an open pull request](../11-split-open-pr.md),
-  [11a · Joining open pull requests](../11a-join-open-prs.md).
+  [11a · Joining open pull requests](../11a-join-open-prs.md). Not
+  `pdkit slice re-cut`, which reads the same graph from the slice branches
+  where review fixes land, and takes no edge.
 - **An amendment to the plan.** Raised in `/pd:exec`, `/pd:validate`,
   `/pd:audit`, `/pd:pr-sync` or `/pd:resume`; reviewed in `/pd:plan` when it
   adds or replaces tasks, approved by command, its tasks run in `/pd:exec`. No
