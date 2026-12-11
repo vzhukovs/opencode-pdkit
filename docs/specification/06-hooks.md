@@ -255,6 +255,8 @@ configuration where the push runs are refused, whatever the branch beside
 them. `--follow-tags` sends the annotated tags the pushed commits reach that
 the remote lacks, which on a fork are upstream's releases; `--no-follow-tags`
 on the line pushes the branch alone where the configuration follows them.
+`pdkit publish` pushes outside the hook, which never sees its push, so it
+writes `--no-follow-tags` itself, whatever the configuration says.
 
 ## A forced push goes through only leased on its commit
 

@@ -379,6 +379,60 @@ describe('pdkit publish', () => {
 
   const publishPr = () => pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--pr', '90001');
 
+  /**
+   * Put a git on PATH that writes each command line it is given to a log, then
+   * runs the real one, and return the log's path.
+   *
+   * @returns {Promise<string>}
+   */
+  async function loggingGit() {
+    const log = join(stubs, 'git.log');
+    const real = (await exec('sh', ['-c', 'command -v git'], { encoding: 'utf8' })).stdout.trim();
+    await writeFile(join(stubs, 'git'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec '${real}' "$@"\n`);
+    await chmod(join(stubs, 'git'), 0o755);
+    return log;
+  }
+
+  const pushesIn = async (log) => (await readFile(log, 'utf8')).split('\n').filter((line) => line.startsWith('push'));
+
+  /** The tags the fork holds. */
+  const forkTags = async () => (await git(['for-each-ref', '--format=%(refname)', 'refs/tags'], remote)).trim();
+
+  // The gate refuses a push that sends tags, `push.followTags` in the
+  // configuration among them, and pdkit pushes outside the hook: with
+  // push.followTags set where the person keeps their configuration, the
+  // publish sent the annotated tags its commits reach — upstream's releases,
+  // on a fork that lacks them — on a token that is consent for the branch.
+  test('push.followTags in the configuration sends no tag with the branch it opens', POSIX, async () => {
+    await git(['config', 'push.followTags', 'true'], repo);
+    await git(['tag', '-a', 'v9.9.9', '-m', 'a release the commits reach'], repo);
+    await stubGh('ok');
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+    const log = await loggingGit();
+
+    const result = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 't', '--body', body());
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(await pushesIn(log), [`push --no-follow-tags origin ${BRANCH}`]);
+    assert.equal(await remoteHead(), await head());
+    assert.equal(await forkTags(), '', 'no tag reached the fork');
+  });
+
+  test('push.followTags in the configuration sends no tag with the branch --pr updates', POSIX, async () => {
+    const first = await opened();
+    await git(['config', 'push.followTags', 'true'], repo);
+    await roundAmended();
+    await git(['tag', '-a', 'v9.9.9', '-m', 'a release the commits reach'], repo);
+    const log = await loggingGit();
+
+    const result = await publishPr();
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(await pushesIn(log), [`push --no-follow-tags --force-with-lease=refs/heads/${BRANCH}:${first} origin ${BRANCH}`]);
+    assert.equal(await remoteHead(), await head());
+    assert.equal(await forkTags(), '', 'no tag reached the fork');
+  });
+
   // The defect: the push leased on the remote-tracking ref, and `pr diff` had
   // just fetched the branch, moving that ref onto the commit somebody else
   // pushed. The lease held, the push replaced their commit, and `pr diff` had
@@ -452,17 +506,12 @@ describe('pdkit publish', () => {
   test('--pr: the lease git is given names the branch\'s ref and the head that was measured', POSIX, async () => {
     const first = await opened();
     await roundAmended();
-
-    const log = join(stubs, 'git.log');
-    const real = (await exec('sh', ['-c', 'command -v git'], { encoding: 'utf8' })).stdout.trim();
-    await writeFile(join(stubs, 'git'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec '${real}' "$@"\n`);
-    await chmod(join(stubs, 'git'), 0o755);
+    const log = await loggingGit();
 
     const result = await publishPr();
 
     assert.equal(result.code, 0, result.stderr);
-    const pushes = (await readFile(log, 'utf8')).split('\n').filter((line) => line.startsWith('push'));
-    assert.deepEqual(pushes, [`push --force-with-lease=refs/heads/${BRANCH}:${first} origin ${BRANCH}`]);
+    assert.deepEqual(await pushesIn(log), [`push --no-follow-tags --force-with-lease=refs/heads/${BRANCH}:${first} origin ${BRANCH}`]);
   });
 
   // A pull request opened before publish kept its pushes, or adopted: nothing

@@ -19,7 +19,8 @@ rather than after, and if it stops between the push and the pull request it
 says so: the branch is public, the token has its pull-request half left, and
 the `pdkit pr create` to finish with is printed. With `--pr <k>` instead of a
 title and body it updates an open pull request: a force-push, then back to
-`pr-open`.
+`pr-open`. Either push says `--no-follow-tags`, so a configuration that
+follows tags sends none with the branch.
 
 A force-push drops whatever the branch does not hold, and the branch of an
 open pull request is not ours alone: a maintainer may push to it, and so may

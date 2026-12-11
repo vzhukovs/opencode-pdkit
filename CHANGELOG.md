@@ -569,6 +569,14 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **`pdkit publish` pushed tags where the configuration follows them.** The
+  gate refuses a push that sends tags, `push.followTags` set in the
+  configuration among them, but publish pushes outside the hook and wrote no
+  `--no-follow-tags`: with `push.followTags=true` in a person's configuration,
+  the push that opens or updates a pull request sent every annotated tag its
+  commits reach that the fork lacks — upstream's releases — on a token that is
+  consent for the branch alone. Both pushes it makes say `--no-follow-tags`
+  now.
 - **A branch could be written with no `git push` in the line.** `git
   send-pack` takes refspecs and `--force` as a push does, `git http-push` and
   `git subtree push` push too, and `/usr/libexec/git-core/git-push`, git's own
