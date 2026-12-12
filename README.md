@@ -416,9 +416,14 @@ clone of a podman-desktop fork, with nothing able to leave it. The routes ran
 against a private copy on GitHub — an upstream repository with podman-desktop's
 history and one quick check for CI, a fork of it, issues copied from
 podman-desktop's without their links and mentions, and a second account to
-review — and every push, pull request, review and reply went there. **No
-podman-desktop issue has been worked in Open Code yet**: nothing has been
-pushed, opened or answered there.
+review — and every push, pull request, review and reply of those runs went
+there.
+
+**In Open Code, live, against podman-desktop itself.** Two issues have been
+worked since, in the fork's clone: one from triage to its audit, then through
+rebases and rounds of fixes, and one in a review round on its open pull
+request. The last three rows are theirs. No pull request has been opened
+there from Open Code; one has been pushed to and answered.
 
 | What | How far |
 |---|---|
@@ -429,14 +434,19 @@ pushed, opened or answered there.
 | `pr-sync` | A review from the second account on the `quickfix` pull request: four threads, one of them already answered by the author, and a request in its body. `/pd:pr-sync` had three fixed and the request deferred, pushed on consent, replied on a reply token, and resolved two threads |
 | Models of different providers | Those issues ran on the defaults: the plan by an OpenAI model, the code by a Claude one, preflight on DeepSeek. `pdkit cost` measured them by issue, by model and by planning round, and set them beside a snapshot taken in Claude Code, saying the two scales differ |
 | Installing | 0.16.0 from npm with `opencode plugin add opencode-pdkit`, then [First run](#first-run) as written, in a fork whose `$PDKIT_HOME` the Claude Code version had used, after the steps in [Moving from the Claude Code version](#moving-from-the-claude-code-version-and-back): `init` kept the config it found, and the self-test passed |
+| Upstream's review skill | `pd-upstream-review` on a real model, on podman-desktop itself: the review of the whole branch at the end of `/pd:exec`, four rounds of fixes after an audit; and the review of our own pull request, as `/pd:pr` runs it, four rounds in a `/pd:pr-sync` round before its push |
+| `/pd:resume` | Five runs on one issue, each by the checkpoint it takes first; two of them journaled the conflicts of their rebase by kind. It dispatched `pd-conflict-analyst` once, and no conflict is journaled from that run |
+| A review round in podman-desktop | `/pd:pr-sync` on an open pull request: a reviewer's posted run of upstream's review read back by `pdkit pr refresh`, two amendments and their tasks, the review above, then a push on consent and a reply token spent. The round kept no decisions with `pdkit pr decisions` |
 
 Not run in Open Code, or not on a real model:
 
-- **Anything in podman-desktop itself**, and so whatever the copy lacks: its CI,
-  other people's open pull requests to tell a flaky check from a real failure,
-  its maintainers and review bot, branch protection and the review decision
-  GitHub reports with it, and history that links to its issues and pull
-  requests.
+- **Anything else in podman-desktop itself**, and so whatever the copy lacks:
+  its CI, other people's open pull requests to tell a flaky check from a real
+  failure, its maintainers and review bot, branch protection and the review
+  decision GitHub reports with it, and history that links to its issues and
+  pull requests. What has run there is in the last three rows above: no pull
+  request opened, one pushed to and answered, and a run of upstream's review
+  that a reviewer posted read back.
 - **A stack of slices published from a fork.** The run stopped before the
   stacked slice went out; what the plugin does about a base that exists only in
   the fork was seen by calling its code, not in a session. **`slice join`** has
@@ -449,14 +459,19 @@ Not run in Open Code, or not on a real model:
 - **A compaction.** None of the sessions was compacted: neither `pre-compact`
   nor whether a command's instructions outlast a provider's own compaction has
   been seen.
-- **Nine of the twenty-two commands** — `/pd:doctor` (its report ran as
-  `pdkit doctor`), `/pd:sync`, `/pd:editor`, `/pd:open`, `/pd:resume`,
-  `/pd:review-pr`, `/pd:close`, `/pd:reset` and `/pd:knowledge` — and the three
-  skills that trigger by meaning ran in Open Code only on a scripted model,
-  while they were ported. Two more are newer than the port and have not run on
-  a real model: `/pd:diagnose`, below, and `/pd:retro`. `pd-archaeologist`,
-  which only the `redo` route calls, and `pd-conflict-analyst` have not run in
-  Open Code, nor has the `redo` route.
+- **Eight of the twenty-two commands** — `/pd:doctor` (its report ran as
+  `pdkit doctor`), `/pd:sync`, `/pd:editor`, `/pd:open`, `/pd:review-pr`,
+  `/pd:close`, `/pd:reset` and `/pd:knowledge` — and the three skills that
+  trigger by meaning ran in Open Code only on a scripted model, while they were
+  ported. Two more are newer than the port and have not run on a real model:
+  `/pd:diagnose`, below, and `/pd:retro`.
+- **Two of the agents, and four uses of a third.** `pd-diagnostician`, which
+  only `/pd:diagnose` calls, and `pd-archaeologist`, which only the `redo`
+  route calls, have not run in Open Code, nor has the `redo` route. Of
+  `pd-upstream-review`'s uses, the review in `/pd:quickfix`, the audit that
+  only reports, the review in `/pd:pr` itself and `/pd:review-pr` on someone
+  else's pull request have not run. `pd-conflict-analyst` has run once, and no
+  conflict is journaled from that run.
 - **Seven of the ten hook events.** `pre-bash`, `pre-write` and `subagent-stop`
   are the ones seen deciding in a live session. The other seven are registered
   in every session, which `pdkit doctor` reports, but what they add was not
@@ -468,11 +483,14 @@ Not run in Open Code, or not on a real model:
   than every run above. `pdkit diagnosis`, the rule that holds a new bug in
   `triaged` without an outcome, and a loop pdkit runs and counts in a fixture
   repository have run in the test suite; the phase has not run on any model.
-- **Upstream's review skill in the loop.** The runs above used the plugin's own
-  four review axes, which `pd-upstream-review` has since replaced. The review
-  loop at the end of `/pd:exec` and in `/pd:quickfix`, the audit that only
-  reports, the `/pd:pr` that only verifies, and reading a maintainer's posted run
-  in `/pd:pr-sync` have run in the test suite, not on a real model.
+- **Upstream's review skill in the rest of the loop.** The runs on the copy
+  used the plugin's own four review axes, which `pd-upstream-review` has since
+  replaced. On podman-desktop itself, the loop at the end of `/pd:exec` and the
+  review of our own pull request in `/pd:pr-sync` have run on a real model, and
+  `pdkit pr refresh` has read back a reviewer's posted run (above). The loop in
+  `/pd:quickfix`, the audit that only reports and the `/pd:pr` that only
+  verifies have run in the test suite, not on a real model, and no maintainer's
+  run has yet been read on a commit our own review read.
 
 The receipt gate rests on a hook Open Code calls experimental,
 `experimental.idle`. A version that renames or reshapes it switches the gate off

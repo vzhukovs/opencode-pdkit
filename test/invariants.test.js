@@ -572,6 +572,58 @@ describe('section 1 names every edge of the machine', () => {
   });
 });
 
+// Section 13 and the README each say which commands have not run in Open Code
+// on a real model, as a count and a list, and the README mirrors the section.
+// Each is moved by a journal entry, by hand, in two files, and the counts
+// around it had drifted before: so the two lists name the same commands,
+// each count is the number its list names, and "of the twenty-two" is the
+// number of skills that are commands, the ones a person types rather than
+// those the model loads by meaning. Which command has run is the journal's to
+// say, and stays prose.
+describe('section 13 and the README count the same commands not run on a real model', () => {
+  const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty', 'twenty-one', 'twenty-two', 'twenty-three', 'twenty-four', 'twenty-five', 'twenty-six', 'twenty-seven', 'twenty-eight', 'twenty-nine', 'thirty'];
+
+  /**
+   * The bullet `- **<n> of the <m> commands** — <list> — …` of a file: its
+   * two counts as numbers, -1 for a word not in WORDS, and the commands its
+   * list names, in order.
+   *
+   * @param {string} file relative to the repository root
+   */
+  async function notRun(file) {
+    const text = await readFile(join(ROOT, file), 'utf8');
+    const found = /^- \*\*([A-Za-z-]+) of the ([a-z-]+) commands\*\* — ([\s\S]*?) — /m.exec(text);
+    assert.ok(found, `${file} has no bullet "- **<n> of the <m> commands** — <the commands> — …"`);
+    return {
+      count: WORDS.indexOf(found[1].toLowerCase()),
+      of: WORDS.indexOf(found[2]),
+      named: [...found[3].matchAll(/`\/pd:([a-z][a-z0-9-]*)`/g)].map((match) => match[1]),
+    };
+  }
+
+  test('both name the same commands, as many as each says, of as many as there are', async () => {
+    const commands = [];
+    for (const name of await readdir(join(ROOT, 'skills'))) {
+      const skill = await readFile(join(ROOT, 'skills', name, 'SKILL.md'), 'utf8').catch(() => null);
+      if (skill && /^disable-model-invocation: true$/m.test(skill.split(/^---$/m)[1] ?? '')) commands.push(name);
+    }
+    assert.ok(commands.length > 0, 'no skill under skills/ is a command');
+
+    const status = await notRun('docs/specification/13-status.md');
+    const readme = await notRun('README.md');
+    assert.deepEqual(readme.named, status.named, 'the README and section 13 name different commands as not run on a real model');
+
+    for (const [file, found] of /** @type {const} */ ([
+      ['docs/specification/13-status.md', status],
+      ['README.md', readme],
+    ])) {
+      assert.equal(found.count, found.named.length, `${file} counts ${found.count} commands and names ${found.named.length}`);
+      assert.equal(found.of, commands.length, `${file} counts the commands out of ${found.of}, and ${commands.length} skills are commands`);
+      assert.deepEqual(found.named.filter((name) => !commands.includes(name)), [], `${file} names a command that is not one`);
+    }
+  });
+});
+
 // The phases page says, for each phase, which subagents it dispatches: a
 // heading `/pd:<name>` and under it a bullet that opens with **Dispatches**.
 // Held one way: every agent that bullet names is one of the plugin's agents,
