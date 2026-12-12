@@ -27,8 +27,9 @@ import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
+import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 import * as active from '../lib/active.js';
 import { issueDir, paths } from '../lib/config.js';
 import { defer, open as openDeferrals } from '../lib/deferrals.js';
@@ -37,6 +38,7 @@ import { append as appendJournal, read as readJournal } from '../lib/journal.js'
 import { register } from '../lib/pr.js';
 import { EVENT, apply, collect, format } from '../lib/reset.js';
 import { read as readState, transition } from '../lib/state.js';
+import { list } from '../lib/worktree.js';
 import { status as attemptStatus } from '../lib/attempts.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 
@@ -229,6 +231,80 @@ describe('what a reset must not touch', () => {
     const still = await openDeferrals({ issue: 4670, home });
     assert.equal(still.length, 1);
     assert.equal(still[0].id, 'D1');
+  });
+});
+
+// --worktrees removes the issue's trees as `close --finish` does, and had the
+// same slip: each was removed by its folder name in the worktrees root, so a
+// tree outside the root took the one inside that shared its name — another
+// issue's as readily. Each goes by the path git lists it at now, and a tree
+// outside the root is kept, as no removal ever reached one.
+describe('reset --worktrees: each tree by its path, and only in the worktrees root', () => {
+  const ISSUE = 4670;
+  let repo;
+  let trees;
+  let elsewhere;
+
+  beforeEach(async () => {
+    repo = await initRepo('pdkit-reset-repo-');
+    trees = join(dirname(repo), `${basename(repo)}-trees`);
+    elsewhere = join(dirname(repo), `${basename(repo)}-elsewhere`);
+    await writeFiles(repo, { 'README.md': 'a fixture\n' });
+    await commitAll(repo, 'chore: seed');
+
+    // The issue's tree in the root, and one of its own outside it with the
+    // same folder name; a tree of its own outside the root named like a tree
+    // of another issue's in the root. Every branch stands on main, so each is
+    // an ancestor of the base and nothing refuses for want of a landing.
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/fix`, join(trees, `DESKTOP-${ISSUE}`), 'main'], repo);
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/by-hand`, join(elsewhere, `DESKTOP-${ISSUE}`), 'main'], repo);
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/scratch`, join(elsewhere, 'scratch'), 'main'], repo);
+    await git(['worktree', 'add', '-q', '-b', 'DESKTOP-4671/scratch', join(trees, 'scratch'), 'main'], repo);
+  });
+
+  afterEach(async () => {
+    await cleanup(repo, trees, elsewhere);
+  });
+
+  const config = () => ({ worktrees: { root: trees } });
+  const registered = async () => (await list(repo)).filter((tree) => !tree.main).map((tree) => tree.path).sort();
+
+  test('a tree outside the root takes nothing of a tree inside that shares its name, the issue\'s or another\'s', async () => {
+    const facts = await collect({ issue: ISSUE, repoRoot: repo, config: config(), home });
+    const outcome = await apply({ issue: ISSUE, facts, repoRoot: repo, config: config(), home, worktrees: true });
+
+    const said = outcome.worktrees.map((tree) => ({ path: tree.path, removed: tree.removed })).sort((left, right) => left.path.localeCompare(right.path));
+    assert.deepEqual(
+      { said, left: await registered() },
+      {
+        said: [
+          { path: join(elsewhere, `DESKTOP-${ISSUE}`), removed: false },
+          { path: join(elsewhere, 'scratch'), removed: false },
+          { path: join(trees, `DESKTOP-${ISSUE}`), removed: true },
+        ],
+        left: [join(elsewhere, `DESKTOP-${ISSUE}`), join(elsewhere, 'scratch'), join(trees, 'scratch')].sort(),
+      },
+    );
+    for (const tree of outcome.worktrees.filter((entry) => !entry.removed)) {
+      assert.equal(tree.error, `${basename(tree.path)} stands outside the worktrees root, ${trees}, the only place a removal reaches`);
+    }
+  });
+
+  // The dry run is where this is meant to be read, so it does not offer to
+  // remove what --worktrees will keep.
+  test('the dry run says a tree outside the root stays', async () => {
+    const facts = await collect({ issue: ISSUE, repoRoot: repo, config: config(), home });
+    const lines = format(facts, { worktrees: true }).split('\n');
+
+    assert.ok(lines.includes(`  would remove: ${join(trees, `DESKTOP-${ISSUE}`)} (DESKTOP-${ISSUE}/fix)`), lines.join('\n'));
+    for (const [path, branch] of [[join(elsewhere, `DESKTOP-${ISSUE}`), 'by-hand'], [join(elsewhere, 'scratch'), 'scratch']]) {
+      assert.ok(
+        lines.includes(`  would keep: ${path} (DESKTOP-${ISSUE}/${branch}) — it stands outside the worktrees root, the only place a removal reaches`),
+        lines.join('\n'),
+      );
+    }
+    assert.ok(!lines.some((line) => line.startsWith('  would remove:') && line.includes(elsewhere)), lines.join('\n'));
+    assert.ok(!lines.some((line) => line.includes('DESKTOP-4671')), 'another issue\'s tree is not this reset\'s');
   });
 });
 

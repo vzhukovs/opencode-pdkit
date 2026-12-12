@@ -1354,13 +1354,25 @@ and their links go into the repository they were released from.
   `state <issue> --to <state>` now shows it, with the moves that are refused
   without it, and `issue escalate <n>` shows it with the line it records
   without one, "escalated from quickfix".
-- **`pdkit close --finish` said `removed` of a tree it had not removed.** A
-  tree is removed by its name in the worktrees root, and where none is
-  registered there, nothing is removed. That is so of a tree that went after
-  `close` listed it, and of one standing outside the root — put there by
-  hand, or under an earlier `worktrees.root` — which stays on disk. Each was
-  printed as removed. Now the line says `not removed`, with the path the
-  removal looked at, as `pdkit worktree remove` says `was not there`.
+- **`pdkit close --finish` and `pdkit reset --worktrees` removed a tree by
+  its folder name, and named another on the line.** Both list the issue's
+  trees from git, wherever they stand, and removed each by its folder name in
+  the worktrees root. A tree of the issue outside the root — put there by
+  hand, or under an earlier `worktrees.root` — that shared its name with a
+  tree inside had that one removed under its own line, whether the tree
+  inside was the issue's or another issue's, and stayed on disk itself. With
+  no namesake in the root, `close` printed it as removed, and it stayed. Now
+  each tree is removed by the path git lists it at, and only in the worktrees
+  root, the one place either command's removal ever reached: a tree outside
+  it is kept and the line says why, and the dry run of `reset` says so
+  instead of offering to remove it. `close` says `not removed` of a tree no
+  longer registered when the removal reached it. Where git has two trees
+  registered at one path, neither is removed. Whether a tree's branch landed
+  is read for the tree at that path, by its real path: under a worktrees root
+  configured through a symlink, `close` kept every squash-merged tree as
+  having no merged pull request recorded. `pdkit worktree remove` removes the
+  tree at the name's place in the root as before, and now refuses a name that
+  leads out of the root.
 
 ## [0.18.0] - 2026-11-30
 

@@ -40,9 +40,10 @@ model: deepseek/deepseek-flash#low
    place for them, not two.
 
 4. **`pdkit close <issue> --finish`** — moves the issue to `merged` and removes
-   its worktrees. Removal refuses on a tree holding an unmerged branch, because
-   that is the one case where tidying up loses work. `--force` only once you
-   mean to abandon those commits.
+   its worktrees: each by the path git lists it at, and only in the worktrees
+   root. Removal refuses on a tree holding an unmerged branch, because that is
+   the one case where tidying up loses work. `--force` only once you mean to
+   abandon those commits.
 
    **Leave the tree first if this session is in it.** If the session moved into
    the issue's worktree with `session_move`, call `session_move` with the main
@@ -60,14 +61,17 @@ model: deepseek/deepseek-flash#low
      leftover could not be deleted either. **This one needs a person.** Git
      no longer tracks that path, so no later `close` will offer it again and the
      next `worktree create` there will fail on it.
-   - `not removed: <tree> — no tree is registered at <path>, …` — nothing was
-     removed: a tree is removed by its name in the worktrees root, and none was
-     registered there. The tree went before `--finish` reached it, or it stands
-     outside the root and was left as it was; say which trees, and leave one
-     still on disk there to the person.
+   - `not removed: <tree> — no tree is registered there` — nothing was
+     removed: git no longer had a tree at that path when `--finish` reached it,
+     so it went after `close` listed it. Nothing to do.
 
-   `kept` means what it says: the tree is still registered, git refused, and
-   nothing was touched.
+   `kept` means what it says: the tree is still registered, nothing was
+   touched, and the reason follows the dash. Git refused, the branch has not
+   landed, git has two trees registered at that path and neither is chosen —
+   or the tree stands outside the worktrees root, which no removal reaches: a
+   tree of the issue put elsewhere by hand, or under an earlier
+   `worktrees.root`. Say which trees were kept and why, and leave one outside
+   the root to the person.
 
 ## When the issue was answered rather than changed
 

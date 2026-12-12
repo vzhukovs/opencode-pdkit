@@ -34,7 +34,7 @@
 import { test, describe, beforeEach, afterEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -341,33 +341,147 @@ describe('close: the trees it takes are the issue\'s own', () => {
     for (const name of NAMES(1234)) await access(join(trees, name));
   });
 
-  // A tree is removed by its name in the worktrees root, and where none is
-  // registered there the removal answers that nothing was: the tree went
-  // after `close` listed it, or it stands outside the root, put there by hand
-  // or under an earlier `worktrees.root`. --finish printed `removed` for both,
-  // and for the second the tree was still on disk.
-  test('--finish does not say it removed a tree no removal reached, and leaves that tree as it was', async () => {
-    const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /**
+   * --finish for issue 123, and the two halves of what it did: what it said
+   * of each tree, and which trees git still has. Side by side, so a line that
+   * names one tree while another went shows as both.
+   *
+   * @param {...string} extra
+   * @returns {Promise<{out: string, said: string[], left: string[]}>}
+   */
+  async function finish(...extra) {
+    const out = await pdkit('close', '123', '--finish', '--repo', repo, ...extra);
+    return {
+      out,
+      said: out.split('\n').filter((line) => /^ {2}(removed|not removed|kept|unregistered)\b/.test(line)).sort(),
+      left: (await list(repo)).filter((tree) => !tree.main).map((tree) => tree.path).sort(),
+    };
+  }
+
+  /** What --finish says of a tree of the issue that stands outside the worktrees root. */
+  const OUTSIDE = (path) => `  kept ${path} — ${basename(path)} stands outside the worktrees root, ${trees}, the only place a removal reaches`;
+
+  // Removal reaches the worktrees root and nothing outside it. A tree of the
+  // issue standing elsewhere — put there by hand, or under an earlier
+  // `worktrees.root` — is left as it was, as it always has been, and the line
+  // says why. --finish once printed `removed` for it while it stayed on disk,
+  // then `not removed` with the path a removal by its name looked at.
+  test('--finish leaves a tree outside the worktrees root as it was, and says why', async () => {
     const elsewhere = join(dirname(repo), `${basename(repo)}-elsewhere`);
     const byHand = join(elsewhere, 'DESKTOP-123-by-hand');
     await git(['worktree', 'add', '-q', '-b', 'DESKTOP-123/by-hand', byHand, 'main'], repo);
 
     try {
-      const out = await pdkit('close', '123', '--finish', '--repo', repo);
+      const { out, said, left } = await finish();
 
-      assert.doesNotMatch(out, /^ {2}removed .*DESKTOP-123-by-hand/m);
-      assert.match(
-        out,
-        new RegExp(`^ {2}not removed: ${esc(byHand)} — no tree is registered at ${esc(join(trees, 'DESKTOP-123-by-hand'))}, where a removal by name looks$`, 'm'),
-      );
-      // The trees in the root go as before, and each is said to.
-      for (const name of NAMES(123)) assert.match(out, new RegExp(`^ {2}removed ${esc(join(trees, name))}$`, 'm'));
+      assert.deepEqual(said, [OUTSIDE(byHand), ...NAMES(123).map((name) => `  removed ${join(trees, name)}`)].sort());
       assert.match(out, /^DESKTOP-123 is merged$/m);
 
       await access(byHand);
-      assert.ok((await list(repo)).some((tree) => basename(tree.path) === 'DESKTOP-123-by-hand'), 'git still has it registered');
+      assert.deepEqual(left, [byHand, ...NAMES(1234).map((name) => join(trees, name))].sort(), 'git still has it registered');
     } finally {
       await cleanup(elsewhere);
     }
+  });
+
+  // Each tree was removed by its folder name in the worktrees root, whichever
+  // tree of the issue had been listed. A tree outside the root that shared its
+  // name with one inside had the inside one removed under its own line, and
+  // stayed; the inside one was then said not to be there. A tree is the path
+  // git has it registered at now, and its line names it.
+  test('--finish takes each tree by its path: one outside the root that shares its folder name with one inside reaches nothing of it', async () => {
+    const elsewhere = join(dirname(repo), `${basename(repo)}-elsewhere`);
+    const outside = join(elsewhere, 'DESKTOP-123');
+    await git(['worktree', 'add', '-q', '-b', 'DESKTOP-123/by-hand', outside, 'main'], repo);
+
+    try {
+      const { said, left } = await finish();
+
+      assert.deepEqual(
+        { said, left },
+        {
+          said: [OUTSIDE(outside), ...NAMES(123).map((name) => `  removed ${join(trees, name)}`)].sort(),
+          left: [outside, ...NAMES(1234).map((name) => join(trees, name))].sort(),
+        },
+      );
+    } finally {
+      await cleanup(elsewhere);
+    }
+  });
+
+  // The worse half of the same slip: the tree a folder name led to need not
+  // be the issue's at all. Here it is issue 1234's, on its own branch, which
+  // is an ancestor of the base — all `close 123` needed to remove it, under
+  // the line of 123's tree.
+  test('--finish never reaches another issue\'s tree through a folder name the two share', async () => {
+    const elsewhere = join(dirname(repo), `${basename(repo)}-elsewhere`);
+    const ours = join(elsewhere, 'scratch');
+    const theirs = join(trees, 'scratch');
+    await git(['worktree', 'add', '-q', '-b', 'DESKTOP-123/scratch', ours, 'main'], repo);
+    await git(['worktree', 'add', '-q', '-b', 'DESKTOP-1234/scratch', theirs, 'main'], repo);
+
+    try {
+      const { said, left } = await finish();
+
+      assert.deepEqual(
+        { said, left },
+        {
+          said: [OUTSIDE(ours), ...NAMES(123).map((name) => `  removed ${join(trees, name)}`)].sort(),
+          left: [ours, theirs, ...NAMES(1234).map((name) => join(trees, name))].sort(),
+        },
+      );
+    } finally {
+      await cleanup(elsewhere);
+    }
+  });
+
+  // What --finish does with uncommitted work, held as it was before removal
+  // went by path: git refuses a tree with changes in it, so the tree is kept
+  // with git's reason, unless --force; the repro tree goes whatever it holds,
+  // since nothing in it was ever going to be kept.
+  test('--finish keeps a tree with uncommitted work, and takes the repro tree whatever it holds', async () => {
+    await writeFile(join(trees, 'DESKTOP-123', 'notes.md'), 'not committed\n');
+    await writeFile(join(trees, 'repro-DESKTOP-123', 'harness.sh'), 'not committed either\n');
+
+    const { said, left } = await finish();
+
+    assert.equal(said.length, 3, said.join('\n'));
+    assert.match(said.find((line) => line.startsWith(`  kept ${join(trees, 'DESKTOP-123')} — `)) ?? said.join('\n'), /contains modified or untracked files/);
+    assert.ok(said.includes(`  removed ${join(trees, 'repro-DESKTOP-123')}`), said.join('\n'));
+    assert.ok(said.includes(`  removed ${join(trees, 'verify-DESKTOP-123')}`), said.join('\n'));
+    assert.deepEqual(left, [join(trees, 'DESKTOP-123'), ...NAMES(1234).map((name) => join(trees, name))].sort());
+    assert.equal(await readFile(join(trees, 'DESKTOP-123', 'notes.md'), 'utf8'), 'not committed\n');
+  });
+
+  // A worktrees root reached through a symlink: git lists each tree at its real
+  // path, and the configured root spells it another way. Whether a branch
+  // landed was read for the tree at the root's spelling of its name, by string,
+  // and found no tree — so a squash-merged branch, with commits main never
+  // gets, was kept. The bound removal stays within is read by real path too.
+  test('--finish through a symlinked worktrees root reads a squash-merged branch as landed, and removes its tree', async () => {
+    const alias = `${trees}-alias`;
+    await symlink(trees, alias, 'junction');
+    await writeFile(join(repo, '.pdkit.yaml'), `worktrees:\n  root: ${alias}\n`);
+    await writeFiles(join(trees, 'DESKTOP-123'), { 'fix.md': 'the fix\n' });
+    await commitAll(join(trees, 'DESKTOP-123'), 'fix: the fix');
+
+    try {
+      const { said, left } = await finish();
+
+      assert.deepEqual(said, NAMES(123).map((name) => `  removed ${join(trees, name)}`).sort());
+      assert.deepEqual(left, NAMES(1234).map((name) => join(trees, name)).sort());
+    } finally {
+      await rm(alias, { force: true });
+    }
+  });
+
+  // --force is the word for abandoning it, and the tree goes.
+  test('--finish --force takes a tree with uncommitted work', async () => {
+    await writeFile(join(trees, 'DESKTOP-123', 'notes.md'), 'not committed\n');
+
+    const { said, left } = await finish('--force');
+
+    assert.deepEqual(said, NAMES(123).map((name) => `  removed ${join(trees, name)}`).sort());
+    assert.deepEqual(left, NAMES(1234).map((name) => join(trees, name)).sort());
   });
 });

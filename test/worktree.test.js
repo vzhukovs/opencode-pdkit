@@ -30,12 +30,17 @@
 
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { access, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { cleanup, commitAll, git, initRepo, seedWorkspace, writeFiles } from './helpers/repo-fixture.js';
+import { treeHasLanded } from '../lib/commands/support.js';
 import { belongsTo, create, list, prepare, remove, rootFor, verifyName } from '../lib/worktree.js';
 import { read as readJournal } from '../lib/journal.js';
+import { markMerged, register as registerPr } from '../lib/pr.js';
 
 let repo;
 let home;
@@ -222,7 +227,7 @@ describe('remove', () => {
     await writeFiles(join(trees, 'wt-branch'), { 'packages/ui/src/theme.ts': 'export const theme = "dark";\n' });
     await commitAll(join(trees, 'wt-branch'), 'feat(ui): dark');
 
-    const refused = await remove({ repoRoot: repo, name: 'wt-branch', config: config(), home });
+    const refused = await remove({ repoRoot: repo, path: join(trees, 'wt-branch'), config: config(), home });
 
     assert.equal(refused.ok, false);
     assert.match(refused.error, /not an ancestor of main and has no merged pull request recorded/);
@@ -240,7 +245,7 @@ describe('remove', () => {
     await writeFiles(join(trees, 'wt-landed'), { 'packages/ui/src/shipped.ts': 'export const shipped = true;\n' });
     await commitAll(join(trees, 'wt-landed'), 'feat(ui): shipped');
 
-    const removed = await remove({ repoRoot: repo, name: 'wt-landed', landed: true, issue: 2, config: config(), home });
+    const removed = await remove({ repoRoot: repo, path: join(trees, 'wt-landed'), landed: true, issue: 2, config: config(), home });
 
     assert.equal(removed.ok, true, removed.error);
     assert.equal(removed.removed, true);
@@ -251,7 +256,7 @@ describe('remove', () => {
   });
 
   test('--force removes it, and says so in the journal', async () => {
-    const forced = await remove({ repoRoot: repo, name: 'wt-branch', force: true, issue: 1, config: config(), home });
+    const forced = await remove({ repoRoot: repo, path: join(trees, 'wt-branch'), force: true, issue: 1, config: config(), home });
 
     assert.equal(forced.ok, true);
     assert.equal(forced.removed, true);
@@ -264,7 +269,7 @@ describe('remove', () => {
   test('a merged branch goes without a fight', async () => {
     await create({ repoRoot: repo, name: 'wt-merged', branch: 'merged-already', config: config(), home });
 
-    const result = await remove({ repoRoot: repo, name: 'wt-merged', config: config(), home });
+    const result = await remove({ repoRoot: repo, path: join(trees, 'wt-merged'), config: config(), home });
     assert.equal(result.ok, true);
   });
 
@@ -288,7 +293,7 @@ describe('remove', () => {
       });
     };
 
-    const result = await remove({ repoRoot: repo, name: 'wt-partial', landed: true, issue: 3, config: config(), home, exec });
+    const result = await remove({ repoRoot: repo, path, landed: true, issue: 3, config: config(), home, exec });
 
     assert.equal(result.ok, true, result.error);
     assert.equal(result.removed, true);
@@ -314,7 +319,7 @@ describe('remove', () => {
       throw Object.assign(new Error('git exited 128'), { stderr: 'fatal: working tree is dirty, use --force to delete it' });
     };
 
-    const result = await remove({ repoRoot: repo, name: 'wt-refused', landed: true, issue: 4, config: config(), home, exec });
+    const result = await remove({ repoRoot: repo, path, landed: true, issue: 4, config: config(), home, exec });
 
     assert.equal(result.ok, false);
     assert.equal(result.unregistered, undefined, 'git still has it; nothing was unregistered');
@@ -324,14 +329,143 @@ describe('remove', () => {
     assert.ok((await list(repo)).some((tree) => tree.path.endsWith('wt-refused')));
   });
 
-  // Not an error, and not a removal either: the answer names where it looked,
-  // so a caller that listed the tree somewhere else can say what happened.
+  // Not an error, and not a removal either: the answer names the path, so a
+  // caller that listed the tree can say what happened to it.
   test('removing what is not there is not an error', async () => {
-    const result = await remove({ repoRoot: repo, name: 'wt-never-existed', config: config(), home });
+    const result = await remove({ repoRoot: repo, path: join(trees, 'wt-never-existed'), config: config(), home });
 
     assert.equal(result.ok, true);
     assert.equal(result.removed, false);
     assert.equal(result.path, join(trees, 'wt-never-existed'));
+  });
+
+  // A tree is the path git has it registered at, not its folder name. Removed
+  // by its name in the worktrees root, a tree listed elsewhere took the one in
+  // the root that shared its name. And removal never reached a tree outside the
+  // root, which is still so: it is kept, and the answer says why.
+  test('takes the tree at the path it is given and no other of its name, and keeps one outside the root', async () => {
+    const elsewhere = `${trees}-elsewhere`;
+    const inside = join(trees, 'wt-same-name');
+    const outside = join(elsewhere, 'wt-same-name');
+    await git(['worktree', 'add', '-q', '--detach', inside, 'main'], repo);
+    await git(['worktree', 'add', '-q', '--detach', outside, 'main'], repo);
+    const registered = async () => (await list(repo)).map((tree) => tree.path).filter((path) => basename(path) === 'wt-same-name').sort();
+
+    try {
+      const kept = await remove({ repoRoot: repo, path: outside, config: config(), home });
+      assert.deepEqual(kept, { ok: false, path: outside, error: `wt-same-name stands outside the worktrees root, ${trees}, the only place a removal reaches` });
+      assert.deepEqual(await registered(), [inside, outside].sort(), 'neither tree went');
+
+      const removed = await remove({ repoRoot: repo, path: inside, config: config(), home });
+      assert.deepEqual(removed, { ok: true, removed: true, path: inside });
+      assert.deepEqual(await registered(), [outside], 'the tree outside the root is still there');
+      await access(outside);
+    } finally {
+      await git(['worktree', 'remove', '--force', outside], repo).catch(() => {});
+      await cleanup(elsewhere);
+    }
+  });
+
+  // Git does not register two trees at one directory, but a gitdir file edited
+  // by hand, or a symlink moved under a registered path, leaves two entries
+  // that resolve to one. Taking the first would be a guess at which was meant.
+  test('two registrations that resolve to one path are refused, not chosen between', async () => {
+    const target = join(trees, 'wt-twice');
+    const other = join(trees, 'wt-twice-other');
+    const alias = `${trees}-alias`;
+    await git(['worktree', 'add', '-q', '--detach', target, 'main'], repo);
+    await git(['worktree', 'add', '-q', '--detach', other, 'main'], repo);
+    await symlink(trees, alias, 'junction');
+    // The second registration made to name the first tree, through the alias.
+    const gitdir = join(repo, '.git', 'worktrees', 'wt-twice-other', 'gitdir');
+    const was = await readFile(gitdir, 'utf8');
+    await writeFile(gitdir, `${join(alias, 'wt-twice', '.git')}\n`);
+    const entries = async () => (await list(repo)).map((tree) => tree.path).filter((path) => basename(path) === 'wt-twice').sort();
+
+    try {
+      assert.deepEqual(await entries(), [target, join(alias, 'wt-twice')].sort(), 'the fixture: two entries, one directory');
+
+      const result = await remove({ repoRoot: repo, path: target, config: config(), home });
+
+      assert.equal(result.ok, false);
+      assert.equal(result.removed, undefined);
+      assert.match(result.error, /^git has 2 trees registered at .*wt-twice \(.*\), and which one to remove is not a thing to guess$/);
+      await access(target);
+      assert.deepEqual(await entries(), [target, join(alias, 'wt-twice')].sort(), 'both entries are still there');
+    } finally {
+      await writeFile(gitdir, was);
+      await rm(alias, { force: true });
+      await git(['worktree', 'remove', '--force', target], repo).catch(() => {});
+      await git(['worktree', 'remove', '--force', other], repo).catch(() => {});
+    }
+  });
+});
+
+// `pdkit worktree remove` is the caller that has only a name, and a name is a
+// place in the worktrees root: the tree registered there goes, and a tree
+// elsewhere that shares the name is not reached, nor is a name that leads out
+// of the root.
+describe('pdkit worktree remove: a name is a place in the worktrees root', () => {
+  const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+
+  /** @param {string} cwd @param {...string} args */
+  const pdkit = async (cwd, ...args) => {
+    try {
+      const { stdout, stderr } = await promisify(execFile)(process.execPath, [BIN, ...args], { cwd, encoding: 'utf8' });
+      return { code: 0, stdout, stderr };
+    } catch (error) {
+      return { code: error.code ?? 1, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
+    }
+  };
+
+  test('removes the tree at its name in the root and no other of that name', async () => {
+    const fork = await initRepo('pdkit-worktree-cli-');
+    const root = join(dirname(fork), `${basename(fork)}-trees`);
+    const elsewhere = join(dirname(fork), `${basename(fork)}-elsewhere`);
+    try {
+      await writeFiles(fork, { 'README.md': 'a fixture\n', '.gitignore': '.pdkit.yaml\n' });
+      await commitAll(fork, 'chore: seed');
+      await writeFile(join(fork, '.pdkit.yaml'), `worktrees:\n  root: ${root}\n`);
+      await git(['worktree', 'add', '-q', '--detach', join(root, 'wt-cli'), 'main'], fork);
+      await git(['worktree', 'add', '-q', '--detach', join(elsewhere, 'wt-cli'), 'main'], fork);
+      const left = async () => (await list(fork)).filter((tree) => !tree.main).map((tree) => tree.path).sort();
+
+      assert.deepEqual(await pdkit(fork, 'worktree', 'remove', '--name', 'wt-cli', '--repo', fork), { code: 0, stdout: 'wt-cli removed\n', stderr: '' });
+      assert.deepEqual(await left(), [join(elsewhere, 'wt-cli')]);
+
+      assert.deepEqual(await pdkit(fork, 'worktree', 'remove', '--name', 'wt-cli', '--repo', fork), { code: 0, stdout: 'wt-cli was not there\n', stderr: '' });
+
+      const out = await pdkit(fork, 'worktree', 'remove', '--name', join('..', basename(elsewhere), 'wt-cli'), '--repo', fork);
+      assert.equal(out.code, 1);
+      assert.equal(out.stderr, `pdkit worktree remove: wt-cli stands outside the worktrees root, ${root}, the only place a removal reaches\n`);
+      assert.deepEqual(await left(), [join(elsewhere, 'wt-cli')], 'the tree outside the root is still there');
+    } finally {
+      await cleanup(fork, root, elsewhere);
+    }
+  });
+});
+
+// `close --finish` and `pdkit worktree remove` pass `remove` whether the
+// tree's branch landed, read from prs.json for the tree at the path they
+// remove. It was read for the tree at the name's place in the root, by string:
+// a tree listed elsewhere had another tree's branch read for it, and a root
+// reached through a symlink matched no tree at all.
+describe('treeHasLanded: read for the tree at the path a removal is given', () => {
+  test('the branch of the tree at that path, by real path, and of no other', async () => {
+    await create({ repoRoot: repo, name: 'wt-squashed', branch: 'DESKTOP-5/squashed', config: config(), home });
+    await registerPr({ issue: 5, number: 905, branch: 'DESKTOP-5/squashed', home });
+    await markMerged({ issue: 5, number: 905, home });
+
+    const alias = `${trees}-landed-alias`;
+    await symlink(trees, alias, 'junction');
+    try {
+      assert.equal(await treeHasLanded(repo, join(trees, 'wt-squashed'), 5, home), true);
+      assert.equal(await treeHasLanded(repo, join(alias, 'wt-squashed'), 5, home), true, 'the same tree, reached through a symlink');
+      assert.equal(await treeHasLanded(repo, join(`${trees}-elsewhere`, 'wt-squashed'), 5, home), false, 'nothing is registered there');
+      assert.equal(await treeHasLanded(repo, join(trees, 'wt-squashed'), 6, home), false, 'another issue has no such pull request');
+    } finally {
+      await rm(alias, { force: true });
+    }
   });
 });
 

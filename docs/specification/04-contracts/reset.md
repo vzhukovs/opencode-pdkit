@@ -42,7 +42,10 @@ Working trees are a fifth case and sit outside `$PDKIT_HOME`. A branch carrying
 unpushed commits is *work*, not a record of work, so removal is `--worktrees`
 rather than the default, and still goes through the check that refuses a tree
 holding a branch which has not landed. A command called "start over" must not be
-the thing that silently drops commits.
+the thing that silently drops commits. The trees go as [`/pd:close`](close.md)
+removes them, each by its path and only in the worktrees root: a tree of the
+issue outside the root is kept, and the dry run says so rather than offering
+to remove it.
 
 **One consumer had to change.** Attempt counts are derived from the journal, and
 task numbering restarts with the record — so the T1 of the new cycle would

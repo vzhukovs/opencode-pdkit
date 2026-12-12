@@ -69,6 +69,11 @@ branch. `--force` only once you mean to abandon those commits — and prefer
 pushing them to your fork first, since the refusal is not recoverable
 afterwards.
 
+Each tree goes by the path git lists it at, and only in the worktrees root, as
+`/pd:close` removes them. A tree of the issue put elsewhere — by hand, or under
+an earlier `worktrees.root` — is kept: the dry run says so instead of offering
+to remove it, and so does the line after `--confirm`. Leave it to the person.
+
 ## What this is not
 
 **It is not a state transition, and there is no route back to `new`.** The

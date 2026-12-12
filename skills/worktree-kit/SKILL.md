@@ -48,5 +48,9 @@ main checkout is moved out: `git -C <fork> switch main`, then
 landed in `main`. Removing it takes the commits with it and leaves nothing that
 says it happened, so `--force` is the way to say you meant to abandon them.
 
+A name is a place in the worktrees root: the tree registered there goes, and
+nothing else — not a tree elsewhere that shares the name, and nothing outside
+the root.
+
 A tree git lists that is not on disk is a leftover, not a problem: `git worktree
 prune`. `/pd:doctor` reports both.

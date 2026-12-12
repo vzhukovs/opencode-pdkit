@@ -51,7 +51,9 @@ pdkit reset 12345 --confirm --worktrees
 
 and removal still refuses a tree holding a branch that has not landed. A branch
 with unpushed commits is work, not a record of work, and a command called "start
-over" must not be the thing that drops it.
+over" must not be the thing that drops it. Only trees in the worktrees root are
+removed, each by its path: one you put elsewhere is kept, and the dry run says
+so.
 
 ## Three things this is not
 
