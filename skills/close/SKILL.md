@@ -50,16 +50,21 @@ model: deepseek/deepseek-flash#low
    in leaves it with no working directory, and the next step then needs a new
    session.
 
-   Three outcomes per tree, and they are worth telling apart:
+   Four outcomes per tree, and they are worth telling apart:
 
    - `removed` — gone.
    - `removed — git left files behind; deleted` — `git worktree remove` failed
      after it had already dropped the registration, which git does first. The
      directory was deleted here and the journal says so. Nothing to do.
    - `unregistered but still on disk: <path>` — the same failure, and the
-     leftover could not be deleted either. **Only this one needs a person.** Git
+     leftover could not be deleted either. **This one needs a person.** Git
      no longer tracks that path, so no later `close` will offer it again and the
      next `worktree create` there will fail on it.
+   - `not removed: <tree> — no tree is registered at <path>, …` — nothing was
+     removed: a tree is removed by its name in the worktrees root, and none was
+     registered there. The tree went before `--finish` reached it, or it stands
+     outside the root and was left as it was; say which trees, and leave one
+     still on disk there to the person.
 
    `kept` means what it says: the tree is still registered, git refused, and
    nothing was touched.

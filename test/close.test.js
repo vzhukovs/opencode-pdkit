@@ -340,4 +340,34 @@ describe('close: the trees it takes are the issue\'s own', () => {
     assert.deepEqual(left.sort(), NAMES(1234));
     for (const name of NAMES(1234)) await access(join(trees, name));
   });
+
+  // A tree is removed by its name in the worktrees root, and where none is
+  // registered there the removal answers that nothing was: the tree went
+  // after `close` listed it, or it stands outside the root, put there by hand
+  // or under an earlier `worktrees.root`. --finish printed `removed` for both,
+  // and for the second the tree was still on disk.
+  test('--finish does not say it removed a tree no removal reached, and leaves that tree as it was', async () => {
+    const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const elsewhere = join(dirname(repo), `${basename(repo)}-elsewhere`);
+    const byHand = join(elsewhere, 'DESKTOP-123-by-hand');
+    await git(['worktree', 'add', '-q', '-b', 'DESKTOP-123/by-hand', byHand, 'main'], repo);
+
+    try {
+      const out = await pdkit('close', '123', '--finish', '--repo', repo);
+
+      assert.doesNotMatch(out, /^ {2}removed .*DESKTOP-123-by-hand/m);
+      assert.match(
+        out,
+        new RegExp(`^ {2}not removed: ${esc(byHand)} — no tree is registered at ${esc(join(trees, 'DESKTOP-123-by-hand'))}, where a removal by name looks$`, 'm'),
+      );
+      // The trees in the root go as before, and each is said to.
+      for (const name of NAMES(123)) assert.match(out, new RegExp(`^ {2}removed ${esc(join(trees, name))}$`, 'm'));
+      assert.match(out, /^DESKTOP-123 is merged$/m);
+
+      await access(byHand);
+      assert.ok((await list(repo)).some((tree) => basename(tree.path) === 'DESKTOP-123-by-hand'), 'git still has it registered');
+    } finally {
+      await cleanup(elsewhere);
+    }
+  });
 });

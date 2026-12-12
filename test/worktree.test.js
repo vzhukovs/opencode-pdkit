@@ -324,11 +324,14 @@ describe('remove', () => {
     assert.ok((await list(repo)).some((tree) => tree.path.endsWith('wt-refused')));
   });
 
+  // Not an error, and not a removal either: the answer names where it looked,
+  // so a caller that listed the tree somewhere else can say what happened.
   test('removing what is not there is not an error', async () => {
     const result = await remove({ repoRoot: repo, name: 'wt-never-existed', config: config(), home });
 
     assert.equal(result.ok, true);
     assert.equal(result.removed, false);
+    assert.equal(result.path, join(trees, 'wt-never-existed'));
   });
 });
 

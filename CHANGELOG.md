@@ -1325,6 +1325,13 @@ and their links go into the repository they were released from.
   `state <issue> --to <state>` now shows it, with the moves that are refused
   without it, and `issue escalate <n>` shows it with the line it records
   without one, "escalated from quickfix".
+- **`pdkit close --finish` said `removed` of a tree it had not removed.** A
+  tree is removed by its name in the worktrees root, and where none is
+  registered there, nothing is removed. That is so of a tree that went after
+  `close` listed it, and of one standing outside the root — put there by
+  hand, or under an earlier `worktrees.root` — which stays on disk. Each was
+  printed as removed. Now the line says `not removed`, with the path the
+  removal looked at, as `pdkit worktree remove` says `was not there`.
 
 ## [0.18.0] - 2026-11-30
 
