@@ -548,10 +548,11 @@ upstream. Then the series of the e2e, which
 the move past a merge and a new cut would make due again; then the next
 slice's `/pd:pr`; then the dashboard. Where a slice's standing could not be
 told, `repo.fork` is not set, or a pull request is open on no slice of the
-graph and so may be the one a slice seems to lack, the dashboard's line and
-the next slice's say so rather than name a step on a guess. A graph of one
-slice reads none of it: once its pull request is open, nothing is left to
-open.
+graph and so may be the one a slice seems to lack, the dashboard's line says
+so rather than name a step on a guess, and so does every line `/pd:pr` gets —
+the next slice's, and the series' when it is not read and the next slice
+ships the spec — from one list. A graph of one slice reads none of it: once
+its pull request is open, nothing is left to open.
 
 And `slices-approved` and `preflight-green` read the same, where `/pd:pr` is
 the state's own step. A re-cut brings an issue from `pr-open` back through

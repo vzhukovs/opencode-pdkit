@@ -2348,6 +2348,26 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
     assert.equal(step('pr-open', { e2e: { ...due, slice: 1, read: false }, stack: stack({ next: NEXT }) }), OPENS);
   });
 
+  // The series' line is the one /pd:pr gets there, in place of the next
+  // slice's, and it dropped what could not be told, which the next slice's
+  // line says — an open pull request's branch not read, a slice whose
+  // standing was not, a fork not set. 32add84 had the two other states say it
+  // on that line; `pr-open` says it the same way, from the same list.
+  test('and with it what could not be told, as the next slice\'s line says it', () => {
+    const SERIES = `/pd:pr 77 — whether a series of ${SPEC} on record ran on slice #2's files as ${SECOND} has them was not read here`;
+    const standing = { kind: 'standing', index: 3, error: 'where slice #1 ended is not known here: nothing records it' };
+    const fork = { kind: 'fork', index: 3, base: 'DESKTOP-77/1-first' };
+    assert.equal(
+      step('pr-open', { e2e: { ...due, read: false }, stack: stack({ next: NEXT, unknown: [standing] }) }),
+      `${SERIES}; slice #3: where slice #1 ended is not known here: nothing records it`,
+    );
+    assert.equal(
+      step('pr-open', { branches: [{ ...moved, tip: null, moved: false }], e2e: { ...due, read: false }, stack: stack({ next: NEXT, unknown: [fork] }) }),
+      `${SERIES}; whether a branch waits for /pd:pr-sync is not known: DESKTOP-77/1-first was not read here; ` +
+        'whether slice #3 opens now is not known: repo.fork is not set, so whether upstream has DESKTOP-77/1-first is not on record',
+    );
+  });
+
   test('a proposed amendment still comes first', () => {
     const amendment = { id: 'A1', tasks: true };
     for (const state of ['pr-open', 'slices-approved', 'preflight-green']) {

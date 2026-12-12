@@ -705,9 +705,12 @@ and their links go into the repository they were released from.
   below's branch is the fork's — a slice stacked on one still open is not
   named, as before. What could not be told — where a slice stands, a
   `repo.fork` not set, a pull request open on no slice of the graph — is said
-  on the line rather than guessed. The session-start summary names the same
-  line, and `/pd:pr-status` names the one `pdkit next` prints for each issue.
-  An issue whose graph has one slice reads none of this.
+  on the line rather than guessed: on the dashboard's, and on every line
+  `/pd:pr` gets in the three states, from one list. From `pr-open`, the line
+  `/pd:pr` gets when the next slice ships the spec and its series was not
+  read said that, and dropped the rest. The session-start summary names the
+  same line, and `/pd:pr-status` names the one `pdkit next` prints for each
+  issue. An issue whose graph has one slice reads none of this.
 - **A slice stacked on one whose pull request merged or closed was measured
   from the branch below.** Upstream merges slices one at a time. A merged
   slice's branch stands where it was cut, or is gone, and its work is

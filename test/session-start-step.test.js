@@ -704,6 +704,38 @@ const CASES = [
       return SLICE;
     },
   },
+  // The next slice to open ships the spec, and its series ran on a tree git
+  // does not have: /pd:pr says the series was not read — and, as the next
+  // slice's own line does, that the open pull request's branch was not either.
+  {
+    name: 'pr-open, the next slice ships the spec, its series not compared, and the open one\'s branch not read: /pd:pr says both',
+    rule: new RegExp(
+      `^/pd:pr ${ISSUE} — whether a series of ${literally(SPEC)} on record ran on slice #2's files as ${literally(`DESKTOP-${ISSUE}/2-ships`)} has them ` +
+        `was not read here; whether a branch waits for /pd:pr-sync is not known: ${literally(`DESKTOP-${ISSUE}/1-elsewhere`)} was not read here$`,
+    ),
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await mkdir(dir(home), { recursive: true });
+      const entry = (index, slug, files, pr) => ({
+        index, slug, branch: `DESKTOP-${ISSUE}/${index}-${slug}`, title: slug, baseSlice: null, files, layers: ['other'], requirements: [], whySeparate: 'apart', selfJustifying: 'yes', verification: null, pr,
+      });
+      await writeFile(
+        join(dir(home), 'slices.json'),
+        JSON.stringify({
+          issue: ISSUE,
+          strategy: 'prefer-independent',
+          updatedAt: READ_AT,
+          source: { base: 'main', ref: sha.shipped, refName: 'shipped', branch: 'shipped', repo: null },
+          hypothesis: null,
+          slices: [entry(1, 'elsewhere', ['b.ts'], 4001), entry(2, 'ships', ['a.ts', SPEC], null)],
+        }),
+      );
+      await place(`DESKTOP-${ISSUE}/2-ships`, sha.shipped);
+      await pullRequests(home, [open(4001, `DESKTOP-${ISSUE}/1-elsewhere`, sha.head, { slice: 1 })]);
+      await seriesRecorded(ISSUE, { home, spec: SPEC, tree: 'f'.repeat(40) });
+      return `DESKTOP-${ISSUE}/2-ships`;
+    },
+  },
   {
     name: 'pr-open, the pull request of the slice that ships the spec merged: nothing is asked of it',
     rule: /^\/pd:pr-status$/,
