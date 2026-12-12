@@ -22,3 +22,14 @@
 
    `pdkit slice set` warns about this at the cut, which is the last point where
    choosing independence is still cheap.
+
+   **Once the slice below merged** — `pdkit pr refresh <k>` reads it so — the
+   branch below is no longer this one's base. The pull request opens against
+   `main` from where the branch stands, which preflight measured: past the
+   merge, it carries this slice's commits alone. Still on the merged slice's
+   end, where upstream squashed it, it would carry that slice's commits again,
+   and `publish` refuses it, naming `/pd:resume <n>`, which moves the branch
+   past the merge; then this step runs again. **Once it closed without
+   merging**, its work will not land, and the refusal names a new cut,
+   `/pd:slice <n>`. Whether to ship this slice with that work instead, on
+   `--base main` with the body saying so, is the person's to decide.

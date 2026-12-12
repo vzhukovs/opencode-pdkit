@@ -1,0 +1,32 @@
+# /pd:resume — step 3, a slice whose pull request merged or closed
+
+   A slice whose pull request merged or closed is not rebased. `pdkit drift`
+   keeps it as it is, as every pdkit command does: its work is upstream's now,
+   or abandoned. Leave its branch where it is.
+
+   A slice stacked on one that **merged** stands on that slice's end until it
+   is moved. Where upstream squashed the merge, the base branch does not have
+   the commits it stands on, and drift's line under it says `where #<j>
+   ended`: a pull request against `main` would carry them again, and
+   `pdkit pr create` and `pdkit publish` refuse it until the branch stands past
+   the merge. Move it there with its own commits alone:
+
+   ```
+   git rebase --onto upstream/main <the commit its drift line measures from> <its branch>
+   ```
+
+   That commit is the `from` of its line in `pdkit drift <n>`: where the slice
+   below ended, which every pdkit command reads it from. A plain `git rebase
+   upstream/main` would replay the merged slice's commits onto their own
+   squash and conflict on them. A conflict in the slice's own commits is
+   classified as for any slice. Once moved, drift's line says
+   `on upstream/main past the merge`, as it does for a merge that kept the
+   slice below's commits; then the branch is rebased as any slice, and
+   preflight, verify and its pull request measure it from there, against
+   `main`. A line that says where the slice below ended is not known names the
+   command that records it: run that, then `pdkit drift <n>` again.
+
+   A slice stacked on one that **closed** without merging stands on work that
+   will not land. Do not move it: moving it drops what it was cut on. Stop, and
+   put it to the person: what it carries is a new cut, `/pd:slice <n>`,
+   approved again.

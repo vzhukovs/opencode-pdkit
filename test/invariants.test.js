@@ -638,6 +638,7 @@ describe('a step cited by its number is the step meant', () => {
       8: 'Preflight',
       9: 'Publish, in this order',
     },
+    resume: { 3: 'Rebase, slice by slice, in merge order' },
     slice: { 3: 'The criterion' },
   };
 

@@ -317,14 +317,16 @@ pdkit rollback <n> --confirm               # ... and give it back
 ```bash
 pdkit preflight <n> [--slice <i>]          # minutes: it runs the real test, lint and typecheck
 pdkit slice verify --issue <n> --all       # builds each slice alone, from main; a tree
-                                           # that already passed is taken, not built again
+                                           # that already passed is taken, not built again;
+                                           # a slice whose PR merged or closed kept, not built
 pdkit slice verify --issue <n> --slice <i> --commits
                                            # each intermediate commit typechecked; information, not a gate
 pdkit validate steps --issue <n>           # what is waiting, and what is done
 pdkit validate supersede <Vk> --issue <n> --by <Vn> --reason <t>
                                            # a step that measured the environment,
                                            # set aside for its re-run, attached after it
-pdkit drift <n>                            # what landed upstream under this work
+pdkit drift <n>                            # what landed upstream under this work; a slice
+                                           # stacked on a merged one measured from where it stands
 pdkit audit <n> --base main                # facts, no verdict
 pdkit audit record --issue <n> --report <answer.md>
                                            # pd-auditor's answer as audit.md, against the commit the tree stands on
@@ -405,6 +407,14 @@ base has to be a branch of the repository it opens against, and your slice
 branches live in your fork. So from a fork a stack cannot be expressed: either
 merge the slice below first, or open with `--base main` and say in the body that
 the diff carries the other slice until it lands.
+
+Once the slice below merged — `pdkit pr refresh <k>` reads it so — the pull
+request opens against `main` from where the branch stands past the merge. Still
+on the merged slice's end, where upstream squashed it, it would carry that
+slice's commits again, and is refused until `/pd:resume` moves the branch past
+the merge. Above a slice closed without merging, it is refused, naming a new cut
+(`/pd:slice`); `--base main` by hand ships that work with it. `pdkit slice
+cascade` restacks nothing onto a merged or closed slice, and says what to do.
 
 ---
 

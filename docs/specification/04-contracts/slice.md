@@ -315,13 +315,66 @@ one with `--slice` is refused, and so is rebuilding one.
 A slice stacked on one that merged or closed stands where it stands. While it
 is still on the branch below, that is where its diff starts and where a
 rebuild leaves it: at the branch, at the head its pull request was last pushed
-or read at, or at the commit it was built on, whichever is nearest its tip.
-Once `/pd:resume` has moved it onto the base branch past the merge, it starts
-where it forks from that, and a rebuild leaves it there. It is never put back
-on a merged slice it has left, and a branch below that is gone is no refusal.
-The re-cut and the rebuild ask `standsOnSettled` in `lib/slice/graph.js`, so
-they cannot disagree. Its graph record still names the slice below as its
-base: the structure the person approved is kept.
+or read at, at the commit it was built on, or where its reflog set it on that
+branch, whichever is nearest its tip. Once `/pd:resume` has moved it onto the
+base branch past the merge, it starts where it forks from that, and a rebuild
+leaves it there. It is never put back on a merged slice it has left, and a
+branch below that is gone is no refusal. Cut for the first time, it is cut on
+the base branch, which holds a merged slice's work. Its graph record still
+names the slice below as its base: the structure the person approved is kept.
+
+**One answer, for every consumer.** `standingOf` in `lib/slice/graph.js` says
+where a slice stands and what it is measured against, and every consumer asks
+it, through the facade outside `lib/slice/`, with the settled slices its
+command read from `prs.json` through `lib/pr.js`. For a slice on the base
+branch, or stacked on one whose pull request is open, it gives the base branch
+or the branch below, as before. Above a settled slice it gives the commit the
+branch stands on, and whether that commit is on the base branch. Before, only
+the re-cut and the rebuild asked; everything else took the branch below as the
+base. Verify built a merged slice and refused a slice `/pd:resume` had moved
+past the merge. Preflight and the files a stack ships read upstream's commits
+since the cut as the slice's own. Drift reported as drift what the branch
+already held. The cascade rebased the slice back onto the merged one. And
+`pr create` refused it with the advice to merge the slice below first. Now:
+
+- `slice verify`, with `--all` or `--slice`, keeps a settled slice as it is
+  and builds none of it, and says so; a slice above one is built where it
+  stands, and from the change set, a stacked slice applies nothing of a
+  settled slice or below it.
+- Preflight measures from where the slice stands and says why in its report.
+  `filesShipped`, which `e2e-stability` and `pdkit next` read, leaves out a
+  settled slice and all below it. A merged slice's files are upstream's now,
+  and a series of the e2e is not asked to run again for upstream's changes; a
+  closed one's are abandoned, and no pull request of the stack ships them.
+- Drift keeps a settled slice as it is and measures nothing for it — its own
+  merge would read as drift — and measures a slice above it from where it
+  stands.
+- `slice cascade` restacks nothing onto a settled slice. It keeps the slice as
+  it is, and holds one stacked on it where it stands, with a line naming the
+  way on: `/pd:resume` above a merged slice, a new cut above a closed one.
+- The base a pull request opens against, in `pr create` and `publish`, is the
+  base branch once the branch stands on it: moved there past the merge, or
+  merged with a commit that keeps the slice below's own. That is measured, not
+  assumed from the merge method. Still on a merged slice's end that the base
+  branch does not have, as a squash leaves it, the pull request would carry
+  that slice's commits again: refused, naming `/pd:resume`, for the base
+  branch named by hand too. On a closed slice's end, refused, naming a new
+  cut; `--base main` by hand is the person's choice to ship that work with it.
+
+Where nothing says where the slice below ended — its branch gone, no head on
+record that the branch holds, no commit it was recorded as built on, no
+reflog start — the fork with the base branch was taken, and from there the
+slice below's work read as the slice above's: a re-cut took its files in
+without a word. Now, while the branch changes the slice below's files measured
+from that fork, every consumer refuses, naming the two ways to say where the
+slice below ended: `pdkit pr refresh <k>`, which records the head its pull
+request was last at, or the branch below put back with `git branch`. The one
+evidence taken in their place is the stacked branch's reflog, read as the
+re-cut reads a cut there. Its newest start counts when it names the branch
+below, as materialize sets a stacked branch on it, and only while nothing
+since moved the branch but commits on it and resets that keep the start under
+it. A rebase since — a restack on a newer slice below — and the start is no
+longer where the branch stands: refused too.
 
 **A rebuild reshapes a branch where it stands.** A slice's first branch is
 built on the base as it is then. A rebuild — `--force`, after a re-cut or
@@ -334,7 +387,7 @@ there was no way to squash a branch without rebasing it. A stacked slice
 rebuilt on the branch below is restacked, as `slice cascade` restacks it, and
 neither moves the stack onto upstream. Above a slice whose pull request merged
 or closed, the branch below is no longer the stack's, and the rebuild leaves
-the slice where it stands (below). Moving a slice onto a newer upstream
+the slice where it stands (above). Moving a slice onto a newer upstream
 is `/pd:resume`'s job, done slice by slice and on purpose. A change set cut
 on another base than the branch stands on need not apply where it stands.
 The working branch forks where the work began, and a slice's branch where it

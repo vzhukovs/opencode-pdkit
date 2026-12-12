@@ -41,6 +41,21 @@ open against `main` with `--base main` and state in the body that the diff
 carries the other slice until it lands. `slice set` warns at the cut, which is
 where independence is still cheap.
 
+**Once the slice below merged or closed, its branch is no longer the base.**
+Asked of it after the merge, `pr create` refused again with the same advice to
+merge it first. Now the base comes from where the branch stands, as preflight
+measured it (`standingOf`, [`/pd:slice`](slice.md)), once `prs.json` says the
+slice below merged or closed. On the base branch — moved there past the merge
+by `/pd:resume`, or merged with a commit that keeps the slice below's own —
+the pull request opens against `main` and carries the slice's own commits.
+Still on a merged slice's end that `main` does not have, as a squash leaves
+it, it would carry that slice's commits as well: refused, naming
+`/pd:resume`, for `--base main` named by hand too. On a closed slice's end its
+work will not land: refused, naming a new cut, `/pd:slice`; `--base main` by
+hand is then the person's choice to ship that work with it. The refusal of a
+stack from a fork says how "merge it first" comes true: the merge read into
+`prs.json` with `pdkit pr refresh`, and the branch past it.
+
 The first multi-slice live run found this the expensive way. Slice #2 was
 verified, preflighted and shown to the user against slice #1's branch — two
 files, +130/−2 — and opened against `main` at four files, +435/−10, with a body

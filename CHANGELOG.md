@@ -124,7 +124,15 @@ and their links go into the repository they were released from.
   base the open slices were moved onto past the merge. A slice stacked on
   one is measured, and rebuilt, where it stands: on the branch below while
   it is still there, on upstream once `/pd:resume` moved it, never back onto
-  a merged slice it left. `pr threads`, `pr diff`, `slice verify` and
+  a merged slice it left. Where nothing says where the slice below ended —
+  its branch gone, no head on record for its pull request that the branch
+  holds, no commit the slice was recorded as built on, no start in the
+  branch's reflog that names the branch below with nothing but commits since
+  — and the branch, from where it forks from the base branch, changes the
+  slice below's files, the re-cut is refused: measured from there, the slice
+  below's work read as the slice above's and was taken in without a word. The
+  refusal names `pdkit pr refresh <k>`, which records that head, and the
+  branch below put back with `git branch`. `pr threads`, `pr diff`, `slice verify` and
   preflight read the slices' files as the branches have them afterwards.
   `slice materialize`'s refusal, `/pd:pr-sync`, `/pd:pr` after a round of
   fixes and `/pd:exec`'s round of fixes name it. Read from a
@@ -642,6 +650,53 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **A slice stacked on one whose pull request merged or closed was measured
+  from the branch below.** Upstream merges slices one at a time. A merged
+  slice's branch stands where it was cut, or is gone, and its work is
+  upstream's, under another commit when it was squashed; a closed one's will
+  not land. The re-cut and the rebuild read where the slice above stands, as
+  their entries say, and everything else took the branch below as its base.
+  `pdkit slice verify --all` built the merged slice, whose branch is not on
+  the base branch any more, and refused the slice above once `/pd:resume` had
+  moved it past the merge, or once the branch below was deleted. Preflight
+  measured the slice above from the branch below: past the merge, with
+  upstream's commits since the cut as its own, and with the branch deleted,
+  not at all. `pdkit drift` reported the merge as drift on the merged slice,
+  and on the slice above the upstream commits its branch already held.
+  `pdkit slice cascade` rebased the slice above back onto the merged one, or
+  failed on a branch that was gone. A first `pdkit slice materialize` cut it
+  on the merged slice's branch. And from a fork, `pdkit pr create` and
+  `pdkit publish` refused its pull request with the advice to merge the slice
+  below first, after the merge as before it. Now each asks the graph one
+  question, `standingOf` in `lib/slice/graph.js`, with what `prs.json` says
+  merged or closed — `pdkit pr refresh <k>` reads a merge — so none can
+  disagree:
+  - `slice verify`, with `--all` or `--slice`, keeps a settled slice as it is,
+    builds none of it, and says so; the slice above is built where its branch
+    stands, and from the change set applies nothing of a settled slice.
+  - Preflight measures the slice above from where it stands, and its report
+    says why its base is a commit. Drift keeps the settled slice as it is and
+    measures the slice above from there too. A first cut is made on the base
+    branch, which holds a merged slice's work. `slice join` reads a branch's
+    commits from where it stands.
+  - `slice cascade` restacks nothing onto a settled slice. It keeps the slice
+    as it is and holds the one above where it stands, with a line naming the
+    way on: `/pd:resume` above a merged slice, a new cut, `/pd:slice`, above a
+    closed one.
+  - The pull request opens against the base branch once the branch stands on
+    it — moved there past the merge, or merged with a commit that keeps the
+    slice below's own; measured, not assumed — and carries its own commits
+    alone. On a merged slice's end that the base branch does not have, as a
+    squash leaves it, the pull request would carry that slice's commits again:
+    refused, naming `/pd:resume`, `--base main` by hand included. On a closed
+    slice's end, refused, naming a new cut; `--base main` by hand is the
+    person's choice to ship that work with it. The refusal of a stack from a
+    fork says how merging the slice below first comes true: the merge read
+    with `pdkit pr refresh <k>`, then the branch past it.
+  - `/pd:resume` says how to move a slice above a merged one: onto upstream
+    with its own commits alone, `git rebase --onto upstream/main` from the
+    commit drift measures it from. One above a closed slice it leaves to the
+    person, as a new cut.
 - **A rebuild of a slice's branch rebased it onto upstream as well.**
   `pdkit slice materialize --force` applied the slice on the base as it was
   that day, so rebuilding a branch cut weeks before moved it onto today's
@@ -651,7 +706,8 @@ and their links go into the repository they were released from.
   branch stands: on the commit it forks from, or, for a stacked slice, on the
   branch below as that is now, which restacks it as `pdkit slice cascade`
   does — unless the slice below merged or closed, and then where the branch
-  stands now. Neither moves onto upstream; that is `/pd:resume`'s, slice by
+  stands now, refused where nothing says where the slice below ended, as the
+  re-cut is (above). Neither moves onto upstream; that is `/pd:resume`'s, slice by
   slice. A slice whose pull request merged or closed is not rebuilt.
   A slice's first branch is still made on the base as it is then. A change
   set cut on another base than the branch stands on — the working branch,
@@ -938,8 +994,10 @@ and their links go into the repository they were released from.
   else, so a series run before the fix went on passing it, and nothing asked
   for the e2e to run again before the push. Now the check takes a series for
   the slice that ships the spec only on one tree that holds the slice's files
-  — its own, those of the slices it stands on, and whatever else its branch
-  changes — as the branch has them, one `git diff` per tree on record. The
+  — its own, those of the slices it stands on short of one whose pull request
+  merged or closed, and whatever else its branch changes over where it stands
+  — as the branch has them, one `git diff` per tree on record. A merged
+  slice's files are upstream's now, and a closed one's ship nowhere. The
   series the validation ran before the cut holds a slice cut cleanly from its
   tree, so the first push runs nothing again; a squash keeps the files and
   the pass; a fix, or a rebase that changed them, fails the check, naming the

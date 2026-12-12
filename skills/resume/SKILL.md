@@ -155,6 +155,11 @@ instead of the requirement that was.
    them too, conflict or not; when nobody can tell whether what the plan
    decided still holds, it is semantic.
 
+   **A slice whose pull request merged or closed, or one stacked on it** —
+   `pdkit drift` says `kept as it is` of the first, and `below it merged` or
+   `below it closed` under the second: read
+   `${CLAUDE_PLUGIN_ROOT}/skills/resume/settled.md` and follow it.
+
 4. **Re-verify from scratch.** A previous green describes a diff that no longer
    exists — and the digest check will say so before you do.
 
