@@ -15,19 +15,23 @@ Every file ends with links to the previous and next scenario and to the part of
 
 **What works today:** every scenario below has machinery behind it and is covered
 by tests. **What has been proven against podman-desktop itself is narrower, and
-was proven with the Claude Code version, up to 0.15.0.** In Open Code, the
-`quickfix` route, the `standard` route as far as its first pull request, and
-`pr-sync` have run on real models against a private copy of podman-desktop on
-GitHub; no podman-desktop issue has been worked in Open Code yet. The difference
-is worth knowing before trusting a step:
+most of it was proven with the Claude Code version, up to 0.15.0.** In Open
+Code, the `quickfix` route, the `standard` route as far as its first pull
+request, and `pr-sync` have run on real models against a private copy of
+podman-desktop on GitHub. On podman-desktop itself two issues have been worked
+in Open Code since — one from triage to its audit and through rebases, one in a
+review round on its open pull request — and no pull request has been opened
+there from Open Code. Triage, the plan, execution, a review round and a rebase
+were redesigned after those runs, and no new design among them has run on a
+real model yet. The difference is worth knowing before trusting a step:
 [section 13 of `specification/`](../specification/13-status.md) keeps both
 accounts, with evidence per row. In short, with the Claude Code version: the
 `quickfix` and `standard` routes have each gone end to end to a published
 upstream pull request, once as a two-slice graph into two of them, and one issue
 has been through the whole machine to `merged` with a reviewer and a rebase in
-the middle. Much of that was driven through `pdkit` in a terminal — so ten of
+the middle. Much of that was driven through `pdkit` in a terminal — so nine of
 the twenty-four skills it had were never invoked as `/pd:*` even there. In Open
-Code, twelve have run only on a scripted model, and the two newer than the port,
+Code, six have run only on a scripted model, and the two newer than the port,
 `/pd:diagnose` and `/pd:retro`, on no real model yet.
 
 ## Before anything
