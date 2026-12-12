@@ -678,15 +678,25 @@ and their links go into the repository they were released from.
   verify` does not build it as stacked from the change set, and
   `--standalone` builds it alone; preflight names the new cut where it named
   `materialize`. The skill for a settled slice's end is one table, which the
-  refusals name too. The order: a maintainer's rejection, the round under way
-  and a push waiting first — rounds on a pull request already open; then
-  `/pd:resume`, then `/pd:slice`; then the series of the e2e; then `/pd:pr`;
-  then the dashboard. From `slices-approved`, which a re-cut brings an issue
-  back to with its pull requests kept, and from `preflight-green`, where a
-  publish stopped partway, the line named `/pd:pr` while publish refused such
-  a slice; both name `/pd:resume` and `/pd:slice` the same way now, before the
-  series and before `/pd:pr`, which stays their own line: no round on an open
-  pull request is read there, nor the next slice. `pdkit next` still asks the
+  refusals name too. The order: a publish that stopped after its push (below);
+  a maintainer's rejection, the round under way and a push waiting — rounds on
+  a pull request already open; then `/pd:resume`, then `/pd:slice`; then the
+  series of the e2e; then `/pd:pr`; then the dashboard. From
+  `slices-approved`, which a re-cut brings an issue back to with its pull
+  requests kept, and from `preflight-green`, where a publish stopped partway,
+  the line named `/pd:pr` while publish refused such a slice; both name
+  `/pd:resume` and `/pd:slice` the same way now, before the series and before
+  `/pd:pr`, which stays their own line: no round on an open pull request is
+  read there, nor the next slice. A publish that stopped after its push comes
+  before all of it, in the three states, and only a proposed amendment before
+  it: a slice with no pull request on record whose branch's push token is
+  half spent — its push let through, its pull request not — names
+  `/pd:pr <n>`, `slice #<i>'s publish is under way`, read from the journal,
+  since every session start revokes the token. `pdkit publish` pushes without
+  a lease where it opens a pull request, so a branch that `/pd:resume`'s
+  rebase, a new cut or a round's cascade moved after its push is one no
+  command of pdkit pushes: `/pd:resume` stops over it, and `/pd:pr` finishes
+  the publish with the person's yes again. `pdkit next` still asks the
   network nothing: where `pr create` asks upstream whether it has the branch a
   stacked slice opens against, the record answers, and from a fork the slice
   below's branch is the fork's — a slice stacked on one still open is not

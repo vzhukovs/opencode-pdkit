@@ -2190,8 +2190,12 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
   const THIRD = 'DESKTOP-77/3-third';
   const END = 'e'.repeat(40);
   /** The slices' facts, nothing in them unless told. */
-  const stack = (over = {}) => ({ ends: [], next: null, unknown: [], ...over });
+  const stack = (over = {}) => ({ ends: [], next: null, pushed: null, unknown: [], ...over });
   const NEXT = { index: 2, branch: SECOND, base: 'main', cut: false, below: null, on: null };
+  // A publish that stopped after its push: the gate let slice #3's push
+  // through, and no pull request on record opens from it.
+  const PUSHED = { index: 3, branch: THIRD, at: '2026-12-12T09:30:00Z', base: 'main' };
+  const PUBLISHING = `/pd:pr 77 — slice #3's publish is under way: the gate let a push of ${THIRD} through 2026-12-12 09:30, and no pull request on record opens from it; it opens against main`;
   const MERGED = { index: 2, branch: SECOND, pr: null, below: { index: 1, pr: 2870, state: 'merged' }, base: END, baseBranch: 'upstream/main', cut: true, onBase: false };
   const CLOSED = { index: 3, branch: THIRD, pr: 2873, below: { index: 1, pr: 2870, state: 'closed' }, base: END, baseBranch: 'upstream/main', cut: true, onBase: false };
   const OPENS = `/pd:pr 77 — slice #2 has no pull request yet, and opens against main`;
@@ -2306,7 +2310,7 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
 
   test('a round under way comes first: review-in-progress reads none of them', () => {
     const reviewRound = { number: 2871, at: '2026-12-10T14:02:11.000Z' };
-    for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
+    for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }, { pushed: PUSHED }]) {
       assert.equal(step('review-in-progress', { reviewRound, stack: stack(facts) }), '/pd:pr-sync 2871 — the round on #2871 is under way: its decisions were last kept 2026-12-10 14:02');
       assert.equal(step('review-in-progress', { stack: stack(facts) }), '/pd:pr-sync <pr>');
     }
@@ -2347,7 +2351,7 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
   test('a proposed amendment still comes first', () => {
     const amendment = { id: 'A1', tasks: true };
     for (const state of ['pr-open', 'slices-approved', 'preflight-green']) {
-      for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
+      for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }, { pushed: PUSHED, ends: [MERGED] }]) {
         assert.equal(step(state, { amendment, stack: stack(facts) }), '/pd:plan 77 — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it');
       }
     }
@@ -2400,8 +2404,57 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
     }
   });
 
+  // A publish that stopped after its push: /pd:pr's publish for a slice had
+  // the gate let its push through, then stopped before the pull request
+  // opened. Its branch is on the fork as pushed, and `pdkit publish` pushes
+  // without a lease, so whatever moves the branch first — /pd:resume's rebase,
+  // a new cut, a round's cascade — leaves a branch no pdkit command can push.
+  // 32add84 had preflight-green name /pd:resume or /pd:slice first. Finishing
+  // the publish comes before them, in all three states, and from `pr-open`
+  // before a round on an open pull request too: a cascade restacks a slice
+  // stacked on the one a round fixes. Only a proposed amendment, which moves
+  // no branch, comes first.
+  test('a publish under way: /pd:pr for its slice, saying what the journal and the record show', () => {
+    for (const state of ['slices-approved', 'preflight-green', 'pr-open']) {
+      assert.equal(step(state, { stack: stack({ pushed: PUSHED }) }), PUBLISHING, state);
+    }
+  });
+
+  test('in slices-approved and preflight-green it comes before a slice on a settled end, the series and the state\'s own /pd:pr', () => {
+    for (const state of ['slices-approved', 'preflight-green']) {
+      assert.equal(step(state, { stack: stack({ ends: [MERGED], pushed: PUSHED }) }), PUBLISHING, `${state}: before /pd:resume`);
+      assert.equal(step(state, { stack: stack({ ends: [{ ...CLOSED, index: 2, branch: SECOND }], pushed: PUSHED }) }), PUBLISHING, `${state}: before /pd:slice`);
+      assert.equal(step(state, { e2e: due, stack: stack({ pushed: PUSHED }) }), PUBLISHING, `${state}: before the series`);
+      assert.equal(step(state, { e2e: { ...due, read: false }, stack: stack({ pushed: PUSHED }) }), PUBLISHING, `${state}: before the series not read`);
+    }
+  });
+
+  test('from pr-open it comes before a round on an open pull request too, and before the next slice', () => {
+    assert.equal(step('pr-open', { agentReview: AGENT, stack: stack({ pushed: PUSHED }) }), PUBLISHING, "before a maintainer's rejection");
+    assert.equal(step('pr-open', { branches: [moved], stack: stack({ pushed: PUSHED }) }), PUBLISHING, 'before a push waiting');
+    assert.equal(step('pr-open', { stack: stack({ ends: [MERGED], pushed: PUSHED }) }), PUBLISHING, 'before /pd:resume');
+    assert.equal(step('pr-open', { e2e: due, stack: stack({ next: NEXT, pushed: PUSHED }) }), PUBLISHING, 'before the series');
+    assert.equal(step('pr-open', { stack: stack({ next: NEXT, pushed: PUSHED }) }), PUBLISHING, 'before the next slice');
+  });
+
+  // A skip is never a pass, here as on every /pd:pr line of these states.
+  test('what could not be told is said on it', () => {
+    const standing = { kind: 'standing', index: 2, error: 'where slice #1 ended is not known here: nothing records it' };
+    for (const state of ['slices-approved', 'preflight-green', 'pr-open']) {
+      assert.equal(
+        step(state, { stack: stack({ pushed: PUSHED, unknown: [standing] }) }),
+        `${PUBLISHING}; slice #2: where slice #1 ended is not known here: nothing records it`,
+        state,
+      );
+    }
+    assert.equal(
+      step('pr-open', { branches: [{ ...moved, tip: null, moved: false }], stack: stack({ pushed: PUSHED }) }),
+      `${PUBLISHING}; whether a branch waits for /pd:pr-sync is not known: DESKTOP-77/1-first was not read here`,
+    );
+  });
+
   test('no other state reads them', () => {
-    const facts = stack({ ends: [MERGED, CLOSED], next: NEXT, unknown: [{ kind: 'strays', prs: [2875] }] });
+    const facts = stack({ ends: [MERGED, CLOSED], next: NEXT, pushed: PUSHED, unknown: [{ kind: 'strays', prs: [2875] }] });
     assert.equal(step('audited', { stack: facts }), '/pd:slice 77');
     assert.equal(step('validated', { stack: facts }), '/pd:audit 77');
     assert.equal(nextSkill(/** @type {any} */ (record('sliced')), { stack: facts }), null);

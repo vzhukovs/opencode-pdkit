@@ -46,6 +46,7 @@ import { promisify } from 'node:util';
 
 import { start } from '../lib/active.js';
 import { recordOutcome } from '../lib/diagnosis.js';
+import { close as closeGate, open as openGate } from '../lib/gate.js';
 import { handle } from '../lib/hooks/session-start.js';
 import { append } from '../lib/journal.js';
 import { markRevised } from '../lib/plan-review.js';
@@ -858,6 +859,28 @@ const CASES = [
       await place(BELOW, sha.head);
       await place(ABOVE, sha.ahead);
       await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1, state: 'merged', mergedAt: READ_AT })]);
+      return ABOVE;
+    },
+  },
+  // A publish that stopped after its push: the token half spent — the
+  // session start revokes the token itself, and the journal keeps the spend —
+  // and no pull request on record for the slice. Finishing it comes before a
+  // round on the open pull request, whose branch moved here.
+  {
+    name: "pr-open, a second slice's publish under way, the first slice's branch moved: /pd:pr for the publish first",
+    rule: new RegExp(
+      `^/pd:pr ${ISSUE} — slice #2's publish is under way: the gate let a push of ${literally(ABOVE)} through \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}, ` +
+        'and no pull request on record opens from it; it opens against main$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'preflight-green');
+      await twoSlices(home, { stacked: false });
+      await place(BELOW, sha.ahead);
+      await place(ABOVE, sha.head);
+      await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1 })]);
+      assert.equal((await openGate({ issue: ISSUE, branch: ABOVE, home })).ok, true);
+      assert.equal((await closeGate({ branch: ABOVE, kind: 'push' }, { home, use: 'push' })).ok, true);
+      assert.equal((await transition(ISSUE, 'pr-open', { home, reason: '#4001 updated' })).ok, true);
       return ABOVE;
     },
   },

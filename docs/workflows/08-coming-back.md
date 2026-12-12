@@ -19,6 +19,13 @@ the next once that one is pushed. Once no branch waits for a push,
 waiting on its reviewer — or names `/pd:pr 12345` for a slice the rebase moved
 past a merge that has no pull request yet.
 
+A publish left halfway before the break comes first: a slice whose branch was
+pushed and whose pull request never opened. `pdkit next 12345` names
+`/pd:pr 12345` for it, `slice #<i>'s publish is under way`, and `/pd:resume`
+stops before anything is rebased while it does: `pdkit publish` pushes that
+branch without a lease, so a rebased one could no longer reach the fork.
+Finish the publish, then come back here.
+
 `pdkit drift 12345` measures each slice from **its own** branch point, and says
 separately which upstream commits touched lines the plan cites. A commit in the
 file is a candidate for a mechanical conflict; a commit in those lines is a

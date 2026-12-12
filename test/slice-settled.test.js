@@ -61,6 +61,7 @@ import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, packageMap, seedWorkspace, writeFiles, writeTask } from './helpers/repo-fixture.js';
 import { validationFinished } from './helpers/validation-record.js';
 import * as drift from '../lib/drift.js';
+import * as gate from '../lib/gate.js';
 import { nextContext } from '../lib/next-context.js';
 import * as pr from '../lib/pr.js';
 import { loadChecks, prepare, run } from '../lib/preflight/index.js';
@@ -75,6 +76,7 @@ const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit
 const EXEC = 'packages/main/src/exec.ts';
 const LONG = 'packages/main/src/long.ts';
 const SPEC = 'tests/playwright/src/specs/long.spec.ts';
+const THEME = 'packages/ui/src/theme.ts';
 
 /**
  * A file long enough that upstream can change one line of it and a slice
@@ -89,6 +91,7 @@ const EXEC_CUT = '// SPDX-License-Identifier: Apache-2.0\nexport function exec(t
 const EXEC_FIX = '// SPDX-License-Identifier: Apache-2.0\nexport function exec(theme: string) { return theme.trim(); }\n';
 const LONG_CUT = lines({ 2: 'export const line2 = "two";' });
 const SPEC_CUT = '// SPDX-License-Identifier: Apache-2.0\ntest("line two", async () => {});\n';
+const THEME_CUT = '// SPDX-License-Identifier: Apache-2.0\nexport const theme = "dark";\n';
 const UPSTREAM_19 = { 19: 'export const line19 = "upstream";' };
 
 const CUT = { [EXEC]: EXEC_CUT, [LONG]: LONG_CUT };
@@ -201,14 +204,14 @@ const working = (issue) => `DESKTOP-${issue}/work`;
  * approved, with the tree on the working branch.
  *
  * @param {number} issue
- * @param {{slices?: Array<object>, files?: Record<string, string>}} [cut]
+ * @param {{slices?: Array<object>, files?: Record<string, string>, hypothesis?: number}} [cut]  hypothesis: the slices the plan expects, two unless told
  */
 async function approvedIssue(issue, cut = {}) {
   await git(['checkout', '-q', '-B', working(issue), 'main'], repo);
   await writeFiles(repo, cut.files ?? CUT);
   await commitAll(repo, 'feat: the whole change set');
 
-  await approvablePlan(issue, { home, slices: 2 });
+  await approvablePlan(issue, { home, slices: cut.hypothesis ?? 2 });
   await writeTask({ home, issue, id: 'T1', satisfies: ['R1'], owns: [] });
   await auditReviewed(issue, { home });
   await validationFinished(issue, { home });
@@ -1515,6 +1518,137 @@ describe('preflight-green, a slice still on the end of one that merged', () => {
     await git(['rebase', '--quiet', '--onto', 'main', lowerTip, UPPER], repo);
 
     assert.equal(await nextLine(ISSUE), `/pd:pr ${ISSUE}`);
+  });
+});
+
+/**
+ * A publish of `branch` stopped after its push, as `pdkit publish` leaves one
+ * whose pull request did not open: preflight-green earned, the token issued,
+ * its push used and its pull request not. The issue is left preflight-green.
+ *
+ * @param {number} issue
+ * @param {string} branch
+ */
+async function pushedNotOpened(issue, branch) {
+  await preflightGreen(issue, { home });
+  const green = await state.transition(issue, 'preflight-green', { home });
+  assert.equal(green.ok, true, green.error);
+  const issued = await gate.open({ issue, branch, home });
+  assert.equal(issued.ok, true, issued.error);
+  const spent = await gate.close({ branch, kind: 'push' }, { home, use: 'push' });
+  assert.equal(spent.ok, true, spent.error);
+}
+
+/** The line for a publish under way, its time as the journal has it. */
+const underWay = (issue, index, branch) =>
+  new RegExp(
+    `^/pd:pr ${issue} — slice #${index}'s publish is under way: the gate let a push of ${branch.replaceAll('/', '\\/')} through ` +
+      '\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}, and no pull request on record opens from it; it opens against main$',
+  );
+
+// /pd:pr's publish for slice #3 pushed, then stopped before its pull request
+// opened, and the issue is preflight-green; slice #2 stands on the end of #1,
+// which merged. 32add84 had `pdkit next` name /pd:resume first, whose rebase
+// moves every slice's branch — #3's too, on the fork as pushed, where
+// `publish`, which pushes without a lease, can no longer reach it. Before it,
+// the line was /pd:pr, which finishes the publish. The token is gone with the
+// session that issued it; the journal keeps the push it let through.
+describe('a publish under way in preflight-green, another slice on a merged slice\'s end', () => {
+  const ISSUE = 4741;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+  const PUSHED = `DESKTOP-${ISSUE}/3-ui-theme`;
+  let seed;
+  let lowerTip;
+
+  before(async () => {
+    seed = await git(['rev-parse', 'main'], repo);
+    await approvedIssue(ISSUE, {
+      hypothesis: 3,
+      files: { ...CUT, [THEME]: THEME_CUT },
+      slices: [...STACK, { slug: 'ui-theme', title: 'a dark theme', files: [THEME] }],
+    });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 981 }]);
+    for (const [index, subject] of [[2, 'feat(main): line two'], [3, 'feat(ui): a dark theme']]) {
+      const cut = await slice.materialize({ issue: ISSUE, index, repoRoot: repo, subject, home, config: config() });
+      assert.equal(cut.ok, true, cut.error);
+    }
+    lowerTip = await git(['rev-parse', LOWER], repo);
+    await pushedNotOpened(ISSUE, PUSHED);
+    await gate.revokeAll({ home });
+    await squashMerged(ISSUE, 981);
+  });
+
+  after(async () => {
+    await resetMain(seed);
+  });
+
+  test('/pd:pr for slice #3, before /pd:resume for slice #2', async () => {
+    assert.equal((await state.read(ISSUE, { home })).state, 'preflight-green');
+    assert.match(await nextLine(ISSUE), underWay(ISSUE, 3, PUSHED));
+  });
+
+  test('once its pull request is open, /pd:resume for slice #2, as before', async () => {
+    await pr.register({ issue: ISSUE, number: 982, slice: 3, branch: PUSHED, base: 'main', home });
+    await pr.recordPush({ issue: ISSUE, number: 982, head: await git(['rev-parse', PUSHED], repo), home });
+    const moved = await state.transition(ISSUE, 'pr-open', { home, reason: '#982 opened' });
+    assert.equal(moved.ok, true, moved.error);
+
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:resume ${ISSUE} — ${UPPER} stands on ${lowerTip.slice(0, 8)}, where slice #1 ended, and #981 merged: ` +
+        'main does not have that commit, and the branch moves onto it past the merge',
+    );
+  });
+});
+
+// The same from `pr-open`: slice #2's publish stopped after its push, and a
+// push to slice #1's open pull request brought the issue back to `pr-open`,
+// as `publish --pr` does. Slice #2 was named only as the next slice to open,
+// and after a round on #1 — whose cascade restacks a slice stacked on it, a
+// branch on the fork as pushed among them. Finishing the publish comes first.
+// The push to #1's pull request is not one: it has its pull request.
+describe('a publish under way in pr-open, the first slice\'s pull request open', () => {
+  const ISSUE = 4742;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+  let lowerTip;
+
+  before(async () => {
+    await approvedIssue(ISSUE, { slices: [STACK[0], { slug: 'main-long', title: 'line two', files: [LONG] }] });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 983 }]);
+    lowerTip = await git(['rev-parse', LOWER], repo);
+    await pr.recordPush({ issue: ISSUE, number: 983, head: lowerTip, home });
+    const cut = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config() });
+    assert.equal(cut.ok, true, cut.error);
+    await pushedNotOpened(ISSUE, UPPER);
+    // `publish --pr 983`: the push to #983, and back to pr-open.
+    assert.equal((await gate.open({ issue: ISSUE, branch: LOWER, home })).ok, true);
+    assert.equal((await gate.close({ branch: LOWER, kind: 'push' }, { home, use: 'push' })).ok, true);
+    const back = await state.transition(ISSUE, 'pr-open', { home, reason: `#983 updated from ${lowerTip.slice(0, 9)}` });
+    assert.equal(back.ok, true, back.error);
+    await gate.revokeAll({ home });
+  });
+
+  test('/pd:pr for slice #2, which the line named only as the next slice to open', async () => {
+    assert.match(await nextLine(ISSUE), underWay(ISSUE, 2, UPPER));
+  });
+
+  test('before a round on #983, whose branch no longer stands where its pull request does', async () => {
+    await git(['checkout', '-q', LOWER], repo);
+    await writeFiles(repo, { [EXEC]: EXEC_FIX });
+    await commitAll(repo, 'fix(main): trim the theme');
+    try {
+      assert.match(await nextLine(ISSUE), underWay(ISSUE, 2, UPPER));
+    } finally {
+      await git(['reset', '-q', '--hard', lowerTip], repo);
+    }
+  });
+
+  test('once its pull request is open: the dashboard, as before', async () => {
+    await pr.register({ issue: ISSUE, number: 984, slice: 2, branch: UPPER, base: 'main', home });
+    await pr.recordPush({ issue: ISSUE, number: 984, head: await git(['rev-parse', UPPER], repo), home });
+    assert.equal(await nextLine(ISSUE), '/pd:pr-status');
   });
 });
 

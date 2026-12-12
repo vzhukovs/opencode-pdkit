@@ -206,10 +206,10 @@ its R-IDs there, one per requirement the plan lists.
 | `/pd:audit <n>` | validation is done, on the tree the branch stands on | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec`, then `/pd:validate` → `audited` once nothing blocks and the validation ran on this tree | `opus#high` |
 | `/pd:slice <n>` | the audit is clean | `audited` | a verified slice graph → `sliced` → **you approve** → `slices-approved` | `opus#high` |
 | `/pd:preflight <n>` | on the quickfix route, after `/pd:quickfix`; otherwise when you want the checks run yourself — `/pd:pr` and `/pd:pr-sync` run them before their push | a branch to check: under a graph, the slice branch cut | twenty-seven checks, in two passes, kept in `preflight.json`. It moves no state: `/pd:pr`'s publish earns `preflight-green` from the run | `flash#low` |
-| `/pd:pr <n> [slice]` | the graph is approved — on the quickfix route, once a full preflight found nothing that blocks | `slices-approved`, `quickfix`, or `pr-open` for the next slice, once it opens — `pdkit next` names it | the branch, preflight, the body, upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then `pdkit publish`: push and pull request → `preflight-green` → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
+| `/pd:pr <n> [slice]` | the graph is approved — on the quickfix route, once a full preflight found nothing that blocks; first of all, to finish a publish that stopped after its push | `slices-approved`, `quickfix`, or `pr-open` for the next slice, once it opens — `pdkit next` names it | the branch, preflight, the body, upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then `pdkit publish`: push and pull request → `preflight-green` → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
 | `/pd:pr-sync <pr>` | a reviewer answered, a maintainer's run of upstream's review requested changes, or a branch `/pd:resume` rebased waits for its push | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions` → `review-in-progress`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered; the push → `pr-open`, or, with nothing pushed, `pdkit state <n> --to pr-open` | `opus#high` |
-| `/pd:resume <n>` | back after a break, or a slice still on the end of one that merged — `pdkit next` names it | — | drift, rebase; each conflict by whether the plan still holds: resolved, made again by its task, or stopped for an amendment. Nothing pushed: `pdkit next` names `/pd:pr-sync <k>` for a branch that no longer stands where its pull request does, and `/pd:pr <n>` for a slice moved past a merge with no pull request yet | `opus#high` |
+| `/pd:resume <n>` | back after a break, or a slice still on the end of one that merged — `pdkit next` names it; not while a publish is under way | — | drift, rebase; each conflict by whether the plan still holds: resolved, made again by its task, or stopped for an amendment. Nothing pushed: `pdkit next` names `/pd:pr-sync <k>` for a branch that no longer stands where its pull request does, and `/pd:pr <n>` for a slice moved past a merge with no pull request yet | `opus#high` |
 | `/pd:close <n>` | every PR of the issue merged | all of them merged | the facts, `/pd:retro` suggested, worktree cleanup → `merged` | `flash#low` |
 | `/pd:retro <n>` | an issue went sideways, finished, or is about to be reset | any state with a record | `pdkit retro facts`; the artefacts behind the strongest signals; candidate changes to the plugin, each classified and with its evidence, **you decide** in one round; `retro.md`. No state moves; nothing in podman-desktop changes | `opus#medium` |
 | `/pd:quickfix <n>` | you chose that route at triage | `triaged`, route `quickfix` | the fix, without a plan, and upstream's review of it until nothing blocks → `quickfix` | `sonnet#high` |
@@ -429,6 +429,14 @@ from a fork on one still open is not named: the reviewer of the one below is
 waited on. From `slices-approved` — after a re-cut, which keeps the pull
 requests — and from `preflight-green`, it names `/pd:resume <n>` and
 `/pd:slice <n>` the same way, before the state's own `/pd:pr <n>`.
+
+A publish that stopped after its push comes before all of it, from those three
+states: `pdkit next <n>` names `/pd:pr <n>` with
+`slice #<i>'s publish is under way`, read from the journal — the token itself
+is revoked at the next session's start — while no pull request is on record
+for the slice. Until it is open, nothing moves that branch: `publish` pushes it
+without a lease, and a rebased branch would be refused as not a fast-forward.
+`/pd:resume` stops over it.
 
 ---
 

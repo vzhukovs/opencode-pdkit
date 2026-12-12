@@ -420,7 +420,8 @@ branch, on record, leaves something open, `validated` and `quickfix` name that
 phase again rather than the audit or the preflight. From `pr-open` and
 `review-in-progress`, a maintainer's posted run of upstream's review that
 requested changes on the commit the pull request stands on names `/pd:pr-sync`
-for it. Otherwise `pr-open` names `/pd:pr-status`, since the pull request waits
+for it — from `pr-open` after a publish that stopped after its push (below).
+Otherwise `pr-open` names `/pd:pr-status`, since the pull request waits
 on its reviewer — unless a branch waits for `/pd:pr-sync`, a slice still stands
 on the end of one whose pull request merged or closed, the codified e2e has not
 run on the code a slice ships, or a slice with no pull request yet opens now
@@ -537,12 +538,13 @@ nothing: every pull request opens from the fork, so unless `repo.fork` is
 upstream itself the slice below's branch is the fork's, and a slice stacked on
 one still open is not named — its reviewer is waited on, as before.
 
-The order, where several compete. A maintainer's rejection on the head, the
-round under way and a push waiting come first: each is a round on a pull
-request already open, and its push carries the branch as it stands, as a round
-above a merged slice does. Then `/pd:resume` before `/pd:slice`: it moves the
-one and stops on the other for the person, and a new cut is read from
-branches that stand on today's upstream. Then the series of the e2e, which
+The order, where several compete. After a publish under way (below), a
+maintainer's rejection on the head, the round under way and a push waiting
+come first: each is a round on a pull request already open, and its push
+carries the branch as it stands, as a round above a merged slice does. Then
+`/pd:resume` before `/pd:slice`: it moves the one and stops on the other for
+the person, and a new cut is read from branches that stand on today's
+upstream. Then the series of the e2e, which
 the move past a merge and a new cut would make due again; then the next
 slice's `/pd:pr`; then the dashboard. Where a slice's standing could not be
 told, `repo.fork` is not set, or a pull request is open on no slice of the
@@ -569,9 +571,36 @@ waiting is named once the next publish has brought the issue back to
 line, so an approved graph with nothing settled reads as before. Where a
 slice's standing could not be told, `/pd:pr`'s line says so.
 
+And a publish can stop between its push and its pull request: `pdkit publish`
+when GitHub refuses the pull request, or a person who typed its commands one
+at a time. The branch is on the fork as pushed, and the issue is
+`preflight-green`, or `pr-open` once another publish has ended; no state says
+it, and the token stops saying it at the next session's start, which revokes
+it. The journal keeps it. The gate journals each use of a push token as it
+spends it, so a token whose push was let through, and whose pull request was
+not — on that token or a later one — reads half spent there, in any session
+(`halfSpent` in `lib/gate.js`). A slice with no pull request on record whose
+branch's token is half spent, and which `pr create` would open, names
+`/pd:pr` with the slice, its branch, when the push was let through and what it
+opens against. Whether the push reached the fork is not read, since the spend
+comes before git runs; the publish is the step to finish either way. In
+`slices-approved`, `preflight-green` and `pr-open` it comes before everything
+but a proposed amendment, which moves no branch. Where it opens a pull
+request, `pdkit publish` pushes without a lease, so a branch that moved after
+its push is one no command of pdkit can push: `/pd:resume`'s rebase moves
+every slice's branch, a new cut moves them too, and from `pr-open` a round's
+cascade restacks a slice stacked on the one it fixes; before this,
+`preflight-green` named `/pd:resume` first, and `pr-open` a round. Once its
+pull request is open, the slice takes those steps as any open slice does,
+through `/pd:pr-sync`'s leased push. A slice whose slice below settled after its push
+is refused by `pr create` where it stands, and is named among the slices on a
+settled end, as the refusal names it. `review-in-progress` reads none of it:
+the round under way comes first by its state.
+
 These facts live outside the record; `lib/next-context.js` gathers them —
-where a branch stands, from git; nothing from the network — and `nextStep()`
-stays a function of what it is handed. Every place that prints the step reads
+where a branch stands, from git; what a push token spent, from the journal;
+nothing from the network — and `nextStep()` stays a function of what it is
+handed. Every place that prints the step reads
 them through it alone, so they name one step: `pdkit next` and `pdkit state`
 from the directory they run in, the `session-start` summary from the
 session's, with a task running as between phases. The summary used to gather

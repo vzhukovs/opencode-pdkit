@@ -298,7 +298,11 @@ code and report, and what they find goes back to the phase that writes it.
   slice on a merged or closed slice's end; a slice stacked from a fork on one
   still open waits for that one to merge, and one stacked on a slice closed
   without merging never opens as it is cut, which `/pd:slice` cuts again;
-  `quickfix`, once a full preflight found nothing that blocks.
+  `quickfix`, once a full preflight found nothing that blocks. A publish that
+  stopped after its push comes before all of those, from any of the three
+  states under a graph — `pdkit next` names the slice,
+  `slice #<i>'s publish is under way` — since nothing may move its branch
+  until its pull request is open.
 - **Steps**
   - the branch, `pdkit branch create`, or under a graph
     `pdkit slice materialize`; after a round of fixes, which landed on the
@@ -324,7 +328,10 @@ code and report, and what they find goes back to the phase that writes it.
   - an explicit yes, in the same turn;
   - publish, `pdkit publish`: `preflight-green` earned, the token, the push,
     the pull request. A publish that stopped partway is finished from
-    `preflight-green`. Then the next slice.
+    `preflight-green`, or from `pr-open` once another publish has ended: in
+    the session it stopped in, with the command it printed; in a later one,
+    the person shown the body again and asked again, then the same `publish`,
+    its branch where it was pushed. Then the next slice.
 - **Dispatches** `pd-upstream-review`, for each round of the review of the pull
   request.
 - **The person decides** the push, per branch, in the same turn; the words of
@@ -433,7 +440,10 @@ code and report, and what they find goes back to the phase that writes it.
   `slices-approved` or `preflight-green`, for a slice still on the end of one
   whose pull request merged, opened or not, which `pdkit next` names; `new`,
   for work that predates the plugin, which `pdkit issue adopt` takes in first —
-  a record written, no edge taken.
+  a record written, no edge taken. Not over a publish under way: while
+  `pdkit next` names `/pd:pr` for one, it stops before anything is fetched or
+  rebased, since a branch rebased after its push is one `pdkit publish`
+  cannot push.
 - **Steps**
   - a checkpoint;
   - what it was waiting on, `pdkit issue blocks --check`; a blocker that has

@@ -27,6 +27,16 @@ rather than treating the absent artefacts as gaps to fill — there is nothing t
 recover, and inventing a plan after the fact describes the code that exists
 instead of the requirement that was.
 
+## Not over a publish under way
+
+If `pdkit next <issue>` names `/pd:pr <issue>` for a slice whose publish is
+under way, stop here, before the checkpoint, and say why. That slice's branch
+was pushed to the fork and its pull request never opened; `pdkit publish`
+pushes it without a lease, so rebased here it is a branch no command of pdkit
+can push. The next command is that line, and this one after it, once the pull
+request is open: its branch is then rebased as any open slice's is, and
+`/pd:pr-sync` pushes it.
+
 ## Steps
 
 0. **Checkpoint.** `pdkit checkpoint <issue> --phase resume`, before anything

@@ -32,9 +32,9 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEFAULT_TTL_MS, close, open, parseDuration, revokeAll, verify } from '../lib/gate.js';
+import { DEFAULT_TTL_MS, close, halfSpent, open, parseDuration, revokeAll, verify } from '../lib/gate.js';
 import { paths } from '../lib/config.js';
-import { read as readJournal } from '../lib/journal.js';
+import { RESET_EVENT, append as appendJournal, read as readJournal } from '../lib/journal.js';
 import { transition } from '../lib/state.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
 import { auditReviewed } from './helpers/audit-review.js';
@@ -328,6 +328,56 @@ describe('the journal', () => {
     const events = (await readJournal({ issue: 1040 }, { home })).map((entry) => entry.event);
     assert.ok(events.includes('gate-open'), 'gate-open was not journaled');
     assert.ok(events.includes('gate-spent'), 'gate-spent was not journaled');
+  });
+
+  // A publish that stopped after its push is finished in a later session, and
+  // its token does not live that long: every session start revokes it. The
+  // journal keeps the spend, and `pdkit next` reads it from there.
+  test('a token half spent, its push used and its pull request not, is read back from the journal once the token is gone', async () => {
+    await readyIssue(1041);
+    const branch = 'DESKTOP-1041/2-two';
+    await open({ issue: 1041, branch, home });
+    await close(branch, { home, use: 'push' });
+    await revokeAll({ home });
+
+    const half = await halfSpent(1041, { home });
+    assert.deepEqual([...half.keys()], [branch]);
+    const spent = (await readJournal({ issue: 1041, event: 'gate-spent' }, { home })).at(-1);
+    assert.equal(half.get(branch), spent?.at, 'when the push was let through');
+  });
+
+  test('not once its pull request went through the gate, on that token or a later one; nor a token never spent', async () => {
+    await readyIssue(1042);
+    await open({ issue: 1042, branch: 'DESKTOP-1042/1-one', home });
+    await close('DESKTOP-1042/1-one', { home, use: 'push' });
+    await close('DESKTOP-1042/1-one', { home, use: 'pr' });
+
+    await open({ issue: 1042, branch: 'DESKTOP-1042/2-two', home });
+
+    // Stopped after its push, and finished in a later session, on a token of
+    // its own: `pdkit gate open`, then `pdkit pr create`.
+    await open({ issue: 1042, branch: 'DESKTOP-1042/3-three', home });
+    await close('DESKTOP-1042/3-three', { home, use: 'push' });
+    await revokeAll({ home });
+    await open({ issue: 1042, branch: 'DESKTOP-1042/3-three', home });
+    await close('DESKTOP-1042/3-three', { home, use: 'pr' });
+
+    assert.deepEqual([...(await halfSpent(1042, { home })).keys()], []);
+  });
+
+  // The count of a cycle restarts at a reset, as every reader of the journal
+  // that counts within one does; and an issue reads its own entries.
+  test('the cycle under way only, and the issue\'s own', async () => {
+    await readyIssue(1043);
+    await open({ issue: 1043, branch: 'DESKTOP-1043/1-one', home });
+    await close('DESKTOP-1043/1-one', { home, use: 'push' });
+    await appendJournal({ issue: 1043, event: RESET_EVENT, detail: 'a fixture' }, { home });
+    assert.deepEqual([...(await halfSpent(1043, { home })).keys()], []);
+
+    await open({ issue: 1043, branch: 'DESKTOP-1043/2-two', home });
+    await close('DESKTOP-1043/2-two', { home, use: 'push' });
+    assert.deepEqual([...(await halfSpent(1043, { home })).keys()], ['DESKTOP-1043/2-two']);
+    assert.deepEqual([...(await halfSpent(1044, { home })).keys()], []);
   });
 });
 

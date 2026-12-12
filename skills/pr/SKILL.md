@@ -44,6 +44,10 @@ follow it.
 **A slice that `supersedes` pull requests** (made by `pdkit slice join`): read
 `${CLAUDE_PLUGIN_ROOT}/skills/pr/supersedes.md` and follow it.
 
+**A publish that stopped after its push**, in an earlier session —
+`pdkit next <n>` says `slice #<i>'s publish is under way`: that slice comes
+first. Read `${CLAUDE_PLUGIN_ROOT}/skills/pr/stopped.md` and follow it.
+
 **Without one**, it runs once, as below.
 
 ## Steps
@@ -337,9 +341,11 @@ follow it.
 
    If it stops after the push — `IS PUSHED … NOT opened` — the branch is public
    and the token is half spent. Do not push again; run the `pdkit pr create` it
-   prints. If the push itself failed, nothing was published: show the person
-   why, and after they confirm again run the same `publish`, which re-reads the
-   preflight record for the commit now checked out.
+   prints. Until it has run, nothing moves the branch. If the push itself
+   failed, nothing was published: show the person why, and after they confirm
+   again run the same `publish`, which re-reads the preflight record for the
+   commit now checked out. Left for a later session, either is what
+   `pdkit next <n>` then names first, under a graph.
 
    **One token covers those two writes**, once each: the push spends half, and
    the pull request the push exists for spends the rest. That is one reading —

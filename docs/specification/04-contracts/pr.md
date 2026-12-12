@@ -75,6 +75,17 @@ brings the issue back with its pull requests, and from `preflight-green`,
 where a publish stopped partway, it names `/pd:resume` and `/pd:slice` the
 same way, before this command, which is those states' own step.
 
+A publish that stopped after its push comes before all of them, from the three
+states: a slice with no pull request on record whose branch's push token is
+half spent — its push let through, its pull request not — as the journal has
+it, since the token itself is revoked at the next session's start.
+`pdkit next` names this command for it, and only a proposed amendment comes
+first.
+`publish` pushes without a lease where it opens a pull request, so until that
+pull request is open nothing moves the branch: `/pd:resume` stops over it, and
+this command finishes it with the person's yes again — the same `publish`,
+whose push is the same commit.
+
 The first multi-slice live run found this the expensive way. Slice #2 was
 verified, preflighted and shown to the user against slice #1's branch — two
 files, +130/−2 — and opened against `main` at four files, +435/−10, with a body

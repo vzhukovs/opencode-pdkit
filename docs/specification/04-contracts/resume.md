@@ -37,6 +37,13 @@ the merge. So it does from `slices-approved`, which a re-cut brings the issue
 back to with its pull requests kept, and from `preflight-green`, where a
 publish stopped partway: publish refuses such a slice from either.
 
+Not over a publish under way. While `pdkit next` names `/pd:pr` for a slice
+whose publish stopped after its push, this command stops before anything is
+fetched or rebased: that branch is on the fork with no pull request, and
+`pdkit publish` pushes it without a lease, so a rebase here would leave a
+branch no command of pdkit can push. Once its pull request is open, it is
+rebased as any open slice's branch is, and `/pd:pr-sync` pushes it.
+
 **Each slice has its own branch point.** It is the `merge-base` of the slice's
 branch with its base, and for a stacked slice the base is the predecessor's
 branch, not `main`. Measuring drift from `main` for a stacked slice shows
