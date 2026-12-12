@@ -230,16 +230,16 @@ const BELOW = `DESKTOP-${ISSUE}/1-below`;
 const ABOVE = `DESKTOP-${ISSUE}/2-above`;
 
 /**
- * A graph of two slices cut from `work`: `a.ts` on BELOW, opened as #4001,
- * and `b.ts` on ABOVE, opened as `above` or not at all, stacked on the first
- * when `stacked`.
+ * A graph of two slices cut from `work`: `a.ts` on BELOW, opened as `below`,
+ * #4001 unless told, and `b.ts` on ABOVE, opened as `above` or not at all,
+ * stacked on the first when `stacked`.
  */
-async function twoSlices(home, { stacked, above = null }) {
+async function twoSlices(home, { stacked, below = 4001, above = null }) {
   await mkdir(dir(home), { recursive: true });
   const entry = (index, slug, branch, files, baseSlice, pr) => ({
     index, slug, branch, title: slug, baseSlice, files, layers: ['other'], requirements: [], whySeparate: 'apart', selfJustifying: 'yes', verification: null, pr,
   });
-  const slices = [entry(1, 'below', BELOW, ['a.ts'], null, 4001), entry(2, 'above', ABOVE, ['b.ts'], stacked ? 1 : null, above)];
+  const slices = [entry(1, 'below', BELOW, ['a.ts'], null, below), entry(2, 'above', ABOVE, ['b.ts'], stacked ? 1 : null, above)];
   await writeFile(
     join(dir(home), 'slices.json'),
     JSON.stringify({ issue: ISSUE, strategy: 'prefer-independent', updatedAt: READ_AT, source: { base: 'main', ref: sha.ahead, refName: 'work', branch: 'work', repo: null }, hypothesis: null, slices }),
@@ -788,6 +788,77 @@ const CASES = [
       await git(['update-ref', '-d', `refs/heads/${ABOVE}`], repo).catch(() => '');
       await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1, state: 'closed', closedAt: READ_AT })]);
       return BELOW;
+    },
+  },
+  // A re-cut brings the issue back to `slices-approved` with its pull
+  // requests, and `preflight-green` is a publish that stopped partway: both
+  // name what the refusal to open the slice names, and otherwise /pd:pr as
+  // before.
+  {
+    name: 'slices-approved, two slices and none opened: /pd:pr, as before',
+    rule: new RegExp(`^/pd:pr ${ISSUE}$`),
+    seed: async (home) => {
+      await adopted(home, 'slices-approved');
+      await twoSlices(home, { stacked: true, below: null });
+      await place(BELOW, sha.head);
+      await place(ABOVE, sha.ahead);
+      return BELOW;
+    },
+  },
+  {
+    name: 'slices-approved after a re-cut, a second slice still on the end of the first, which merged: /pd:resume',
+    rule: new RegExp(
+      `^/pd:resume ${ISSUE} — ${literally(ABOVE)} stands on [0-9a-f]{8}, where slice #1 ended, and #4001 merged: ` +
+        'main does not have that commit, and the branch moves onto it past the merge$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'slices-approved');
+      await twoSlices(home, { stacked: true });
+      await place(BELOW, sha.head);
+      await place(ABOVE, sha.ahead);
+      await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1, state: 'merged', mergedAt: READ_AT })]);
+      return ABOVE;
+    },
+  },
+  {
+    name: 'slices-approved after a re-cut, a second slice not cut, stacked on the first, which closed: /pd:slice',
+    rule: new RegExp(
+      `^/pd:slice ${ISSUE} — slice #1's pull request #4001 closed without merging: its work will not land, and slice #2 is stacked on it, with no branch here: ` +
+        'what slice #2 carries is a new cut, approved again$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'slices-approved');
+      await twoSlices(home, { stacked: true });
+      await place(BELOW, sha.head);
+      await git(['update-ref', '-d', `refs/heads/${ABOVE}`], repo).catch(() => '');
+      await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1, state: 'closed', closedAt: READ_AT })]);
+      return BELOW;
+    },
+  },
+  {
+    name: 'preflight-green, two slices and none opened: /pd:pr, as before',
+    rule: new RegExp(`^/pd:pr ${ISSUE}$`),
+    seed: async (home) => {
+      await adopted(home, 'preflight-green');
+      await twoSlices(home, { stacked: true, below: null });
+      await place(BELOW, sha.head);
+      await place(ABOVE, sha.ahead);
+      return BELOW;
+    },
+  },
+  {
+    name: 'preflight-green, a second slice still on the end of the first, which merged: /pd:resume',
+    rule: new RegExp(
+      `^/pd:resume ${ISSUE} — ${literally(ABOVE)} stands on [0-9a-f]{8}, where slice #1 ended, and #4001 merged: ` +
+        'main does not have that commit, and the branch moves onto it past the merge$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'preflight-green');
+      await twoSlices(home, { stacked: true });
+      await place(BELOW, sha.head);
+      await place(ABOVE, sha.ahead);
+      await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1, state: 'merged', mergedAt: READ_AT })]);
+      return ABOVE;
     },
   },
   {

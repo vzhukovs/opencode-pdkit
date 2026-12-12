@@ -251,10 +251,10 @@ code and report, and what they find goes back to the phase that writes it.
 
 - **Runs from** `audited`. A re-cut — joining slices, or splitting a pull
   request already open — runs from `slices-approved`, `preflight-green`,
-  `pr-open` or `review-in-progress`; from `pr-open`, a new cut of a slice
-  stacked on one closed without merging — on its end, on main without its
-  work, or not cut yet, which `pdkit slice materialize` refuses to cut — which
-  `pdkit next` names.
+  `pr-open` or `review-in-progress`; from the first three, a new cut of a
+  slice stacked on one closed without merging — on its end, on main without
+  its work, or not cut yet, which `pdkit slice materialize` refuses to cut —
+  which `pdkit next` names.
 - **Steps**
   - a checkpoint;
   - the facts, `pdkit slice suggest`: each changed file's package, layer, task
@@ -289,7 +289,10 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:pr`
 
-- **Runs from** `slices-approved`, a session per slice in merge order;
+- **Runs from** `slices-approved`, a session per slice in merge order, and
+  `preflight-green`, where a publish stopped partway — in either, once no slice
+  stands on a merged or closed slice's end, as a re-cut that kept the pull
+  requests can leave one: `pdkit next` names that slice's step first;
   `pr-open`, for the next slice with no pull request yet, once it opens now —
   `pdkit next` names it, after a round on a pull request already open and a
   slice on a merged or closed slice's end; a slice stacked from a fork on one
@@ -426,10 +429,11 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:resume`
 
-- **Runs from** any state with work out, after a break; `pr-open`, for a slice
-  still on the end of one whose pull request merged, opened or not, which
-  `pdkit next` names; `new`, for work that predates the plugin, which
-  `pdkit issue adopt` takes in first — a record written, no edge taken.
+- **Runs from** any state with work out, after a break; `pr-open`,
+  `slices-approved` or `preflight-green`, for a slice still on the end of one
+  whose pull request merged, opened or not, which `pdkit next` names; `new`,
+  for work that predates the plugin, which `pdkit issue adopt` takes in first —
+  a record written, no edge taken.
 - **Steps**
   - a checkpoint;
   - what it was waiting on, `pdkit issue blocks --check`; a blocker that has

@@ -33,7 +33,9 @@ From `pr-open`, `pdkit next` names this command for a slice still on the end of
 one whose pull request merged, its own pull request open or not: `pr create`
 refuses to open it there, naming this command, and a pull request already open
 stands on commits the base branch does not have until the branch moves past
-the merge.
+the merge. So it does from `slices-approved`, which a re-cut brings the issue
+back to with its pull requests kept, and from `preflight-green`, where a
+publish stopped partway: publish refuses such a slice from either.
 
 **Each slice has its own branch point.** It is the `merge-base` of the slice's
 branch with its base, and for a stacked slice the base is the predecessor's

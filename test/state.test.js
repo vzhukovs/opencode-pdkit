@@ -2181,7 +2181,9 @@ describe('after the cut, the codified e2e is held to the slice that ships it', (
 // pullRequestBase would answer for each slice, short of upstream: the slices
 // on a settled slice's end, the first that opens now, and what it could not
 // tell. Each case below is one line the machine writes from them, and each
-// pair that competes is held in its order.
+// pair that competes is held in its order. `slices-approved` and
+// `preflight-green` read the slices on a settled end too, and what could not
+// be told: /pd:pr there met the refusal pdkit next could have named.
 describe('from pr-open, the slices of a graph: the next one, and one on a settled slice\'s end', () => {
   const record = (state) => ({ issue: 77, state, route: 'standard', history: [] });
   const SECOND = 'DESKTOP-77/2-second';
@@ -2344,16 +2346,65 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
 
   test('a proposed amendment still comes first', () => {
     const amendment = { id: 'A1', tasks: true };
-    for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
-      assert.equal(step('pr-open', { amendment, stack: stack(facts) }), '/pd:plan 77 — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it');
+    for (const state of ['pr-open', 'slices-approved', 'preflight-green']) {
+      for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
+        assert.equal(step(state, { amendment, stack: stack(facts) }), '/pd:plan 77 — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it');
+      }
+    }
+  });
+
+  // A re-cut brings an issue back to `slices-approved` with its pull requests
+  // kept, and after a slice merged or closed one stacked on it can still stand
+  // on its end; `preflight-green` is a publish that stopped partway, and
+  // publish refuses such a slice from it as from anywhere. So both name what
+  // the refusal names, before the series and before the state's own /pd:pr,
+  // in the order pr-open names them. What does not apply is left out: a round
+  // on an open pull request — /pd:pr-sync runs from `pr-open` and
+  // `review-in-progress` only — and the next slice, since /pd:pr is these
+  // states' own step.
+  test('slices-approved and preflight-green name a slice on a settled end, in pr-open\'s order', () => {
+    for (const state of ['slices-approved', 'preflight-green']) {
+      assert.equal(step(state, { stack: stack({ ends: [MERGED] }) }), RESUME, state);
+      assert.equal(step(state, { stack: stack({ ends: [CLOSED] }) }), RECUT, state);
+      assert.equal(step(state, { stack: stack({ ends: [{ ...CLOSED, pr: null, base: null, cut: false, onBase: true }] }) }), `${CLOSED_BELOW}, with no branch here: what slice #3 carries is a new cut, approved again`);
+      assert.equal(step(state, { stack: stack({ ends: [{ ...CLOSED, index: 2 }, { ...MERGED, index: 3 }] }) }), RESUME, '/pd:resume before /pd:slice');
+      assert.equal(step(state, { e2e: due, stack: stack({ ends: [CLOSED] }) }), RECUT, 'before the series');
+      assert.equal(step(state, { stack: stack({ ends: [MERGED], next: NEXT }) }), RESUME, 'before /pd:pr');
+    }
+  });
+
+  test('there a round on an open pull request is not read, nor the next slice: /pd:pr stays the state\'s own line', () => {
+    for (const state of ['slices-approved', 'preflight-green']) {
+      assert.equal(step(state, { agentReview: AGENT, stack: stack({ ends: [MERGED] }) }), RESUME, state);
+      assert.equal(step(state, { branches: [moved], stack: stack({ ends: [CLOSED] }) }), RECUT, state);
+      assert.equal(step(state, { stack: stack({ next: NEXT }) }), '/pd:pr 77', state);
+      assert.equal(step(state, { stack: stack() }), '/pd:pr 77', state);
+      assert.equal(step(state, {}), '/pd:pr 77', state);
+      assert.match(step(state, { e2e: due, stack: stack() }) ?? '', /^\/pd:validate 77 — slice #2 ships /, state);
+    }
+  });
+
+  // A skip is never a pass: a slice whose standing was not read may be one
+  // the refusal would name — on the series' line too, when /pd:pr says the
+  // series was not read either.
+  test('there what could not be told is said on /pd:pr', () => {
+    const standing = { kind: 'standing', index: 2, error: 'where slice #1 ended is not known here: nothing records it' };
+    for (const state of ['slices-approved', 'preflight-green']) {
+      assert.equal(step(state, { stack: stack({ unknown: [standing] }) }), '/pd:pr 77 — slice #2: where slice #1 ended is not known here: nothing records it', state);
+      assert.equal(
+        step(state, { e2e: { ...due, read: false }, stack: stack({ unknown: [standing] }) }),
+        `/pd:pr 77 — whether a series of ${SPEC} on record ran on slice #2's files as ${SECOND} has them was not read here; ` +
+          'slice #2: where slice #1 ended is not known here: nothing records it',
+        state,
+      );
     }
   });
 
   test('no other state reads them', () => {
     const facts = stack({ ends: [MERGED, CLOSED], next: NEXT, unknown: [{ kind: 'strays', prs: [2875] }] });
-    assert.equal(step('slices-approved', { stack: facts }), '/pd:pr 77');
-    assert.equal(step('preflight-green', { stack: facts }), '/pd:pr 77');
     assert.equal(step('audited', { stack: facts }), '/pd:slice 77');
+    assert.equal(step('validated', { stack: facts }), '/pd:audit 77');
+    assert.equal(nextSkill(/** @type {any} */ (record('sliced')), { stack: facts }), null);
     assert.equal(nextSkill(/** @type {any} */ (record('merged')), { stack: facts }), null);
   });
 

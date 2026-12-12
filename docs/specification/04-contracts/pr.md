@@ -70,7 +70,10 @@ stacked on a closed slice — on its end, or with no pull request yet wherever
 it stands — and this command for the first slice with no pull request yet
 that opens now. A slice stacked from a fork on one still open is not named:
 the record says its base is the fork's branch, which upstream refuses, and
-`pdkit next` asks upstream nothing.
+`pdkit next` asks upstream nothing. From `slices-approved`, where a re-cut
+brings the issue back with its pull requests, and from `preflight-green`,
+where a publish stopped partway, it names `/pd:resume` and `/pd:slice` the
+same way, before this command, which is those states' own step.
 
 The first multi-slice live run found this the expensive way. Slice #2 was
 verified, preflighted and shown to the user against slice #1's branch — two

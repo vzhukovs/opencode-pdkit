@@ -426,7 +426,9 @@ on a closed slice's end, and for a slice stacked on one with no pull request
 yet, cut or not; and `/pd:pr <n>` for the next slice with no pull request yet,
 once it opens — after a round on a pull request already open. A slice stacked
 from a fork on one still open is not named: the reviewer of the one below is
-waited on.
+waited on. From `slices-approved` — after a re-cut, which keeps the pull
+requests — and from `preflight-green`, it names `/pd:resume <n>` and
+`/pd:slice <n>` the same way, before the state's own `/pd:pr <n>`.
 
 ---
 

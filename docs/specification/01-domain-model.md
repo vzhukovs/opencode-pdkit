@@ -551,6 +551,24 @@ the next slice's say so rather than name a step on a guess. A graph of one
 slice reads none of it: once its pull request is open, nothing is left to
 open.
 
+And `slices-approved` and `preflight-green` read the same, where `/pd:pr` is
+the state's own step. A re-cut brings an issue from `pr-open` back through
+`sliced` to `slices-approved` and keeps its pull requests, so after a slice
+merged or closed, one stacked on it can still stand on its end there, or
+stand nowhere yet above a closed one; `preflight-green`
+is a publish that stopped partway, and publish from it opens whichever branch
+is checked out. Publish refuses such a slice from either as from `pr-open`,
+while the line, read from the state alone, named `/pd:pr`. So both name
+`/pd:resume` for a slice still on a merged slice's end and `/pd:slice` for one
+stacked on a closed slice, in `pr-open`'s order: `/pd:resume` before
+`/pd:slice`, both before the series of the e2e and before `/pd:pr`. What does
+not apply is left out. No round on an open pull request is read:
+`/pd:pr-sync` runs from `pr-open` and `review-in-progress` alone, and a round
+waiting is named once the next publish has brought the issue back to
+`pr-open`. Nor is the next slice looked for: `/pd:pr` stays the state's own
+line, so an approved graph with nothing settled reads as before. Where a
+slice's standing could not be told, `/pd:pr`'s line says so.
+
 These facts live outside the record; `lib/next-context.js` gathers them —
 where a branch stands, from git; nothing from the network — and `nextStep()`
 stays a function of what it is handed. Every place that prints the step reads
