@@ -149,9 +149,10 @@ rebase gives that commit another id, and a fix made on both branches is a
 commit the change set lacks with the content it has. What the cut put there
 is recorded on the slice when it is made, as `materialized`: the commit it
 ended on and each file's blob. A re-cut takes out of it a file it gave back,
-and records the cut of a branch cut before the record existed (below). Until
-then such a branch has the end of its cut read from its own history, the
-first commit over its base, or the last of its groups. On a branch rebased
+and records the cut of a branch cut before the record existed when the
+branch's reflog has it (below). Until then such a branch has the end of its
+cut read from its own history, the first commit over its base, or the last
+of its groups. On a branch rebased
 since its cut, a file upstream changed reads as the branch's own unless the
 change set has it too. The rebuild is refused, and a cut set again from the
 branch takes the file in: a refusal too many costs a command, and a rebuild
@@ -237,14 +238,29 @@ having had the files of such a rebuild. With neither record nor reflog, the
 cut is the branch's first commit over its base, as a rebuild reads it, and an
 amend or a squash may have folded a round into it or a give-back out of it.
 
-The first re-cut of such a branch records its cut where it read it: the
-slice's own files, each with its blob where the cut ended. The next re-cut and
-the next rebuild read the branch as one cut after the record existed. From the
-reflog, the record is the cut as made; from the branch, it is what a rebuild
-already reads there, and a fold made later no longer widens it. A re-cut takes
-a file it gave back out of the record, so a round that changes it again adds
-it. A file it takes in is not added: what a round added is no cut, and a
-rebuild from a stale change set would drop it unseen.
+A re-cut records the cut of such a branch when it read it from the reflog,
+which has the cut as made: the slice's own files, each with its blob where the
+cut ended. The next re-cut and the next rebuild read the branch as one cut
+after the record existed. A re-cut takes a file it gave back out of the
+record, so a round that changes it again adds it. A file it takes in is not
+added: what a round added is no cut, and a rebuild from a stale change set
+would drop it unseen.
+
+A cut read from the first commit is not recorded. An amend or a squash may
+have folded a round into that commit, and a record would make that claim
+permanent; unrecorded, it stays a reading of the branch, until a rebuild cuts
+the branch again and records the cut it makes. So with neither record nor
+reflog, a file the first commit wrote that a re-cut drops as given back still
+reads as one the cut wrote, and once a later round changes it again, the
+branch reads as cut for other files and is refused. The re-cut that records
+no cut says so in a line of its output, and in the journal. The line names
+the files it dropped that way, and the way that records the cut:
+`pdkit slice materialize --force`, the rebuild where the branch stands. Run
+after the re-cut, the rebuild keeps what the branch holds, since the change
+set holds it too; it makes the branch one commit again, or one per group,
+which the next push puts on the pull request. Once a later round has changed
+such a file, the rebuild is refused for that change, and the re-cut's refusal
+names the file put in the slice's files by hand first, then the same rebuild.
 
 The refusal names the branch, the file and where the cut was read, and the
 way on: `pdkit slice materialize --force` cuts the branch for the slice first.
@@ -256,8 +272,11 @@ round gave back where no commit shows it any more: one the slice took in
 after its cut, or any file, with the cut read from the first commit. Nothing
 tells that from a branch cut for other files, and there the rebuild would put
 the file back without a word, since it reads a file at its base as one
-nothing touched since the cut. A file it would take in can be a round's that
-an amend folded into the first commit, when the cut was read from it.
+nothing touched since the cut. A file it would take in, when the cut was read
+from the first commit, can be a round's that an amend folded into it, or one
+a round gave back, a re-cut dropped and a later round changed again. Beside
+putting it in the slice's files, the refusal names the rebuild after that,
+which records the cut.
 
 Not in `sliced` either, though a join runs there. The graph in `sliced` is a
 new cut waiting for its approval — a join's, a split's — and the branches that

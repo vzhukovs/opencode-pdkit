@@ -82,9 +82,14 @@ and their links go into the repository they were released from.
   write it. The cut is read from the slice's record of it. On a branch cut
   before the record, it comes from the branch's reflog, which keeps the
   commits the cut made through a squash or an amend since, or else from the
-  branch's first commit over its base. The first re-cut of such a branch
-  records its cut, so later re-cuts and rebuilds read it like a branch cut
-  after the record existed. A branch that fails either test was not cut for
+  branch's first commit over its base. A re-cut records a cut it read from
+  the reflog, so later re-cuts and rebuilds read the branch like one cut
+  after the record existed. A cut read from the first commit it does not
+  record, since an amend or a squash may have folded a round into that
+  commit, and it says so in a line: a file it dropped as given back is
+  refused if a later round changes it again, until a rebuild where the
+  branch stands, `slice materialize --force`, records the cut. A branch
+  that fails either test was not cut for
   the slice as the graph has it: an approved join or split leaves a slice on
   the branch of one before it until the slice is cut. Read as the slice, it
   would have dropped a file the new cut gave the slice, or taken back a file
@@ -93,7 +98,8 @@ and their links go into the repository they were released from.
   hand: for a file it would drop, which a round may have given back where a
   squash left no commit to show it, and which the rebuild would put back;
   and, with the cut read from the first commit, for a file an amend folded
-  in. It keeps the slices, their order,
+  in, or one given back, dropped and changed again, followed by the rebuild
+  that records the cut. It keeps the slices, their order,
   the pull request each carries, the deviation from the plan the person
   approved, and a joined slice's commits and the pull requests it replaces.
   It moves no state and rebuilds nothing. With several slices, a commit on

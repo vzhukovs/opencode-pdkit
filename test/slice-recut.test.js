@@ -1226,8 +1226,10 @@ describe('a slice cut again without a file its branch was cut with', () => {
   });
 
   // Without the reflog, its first commit over its base stands for the cut, as
-  // a rebuild reads it. That commit can hold a round an amend folded in, so
-  // the refusal names the cut by hand as well.
+  // a rebuild reads it, and no record is written from it. That commit can
+  // hold a round an amend folded in, and it still has a file a round gave
+  // back and a re-cut dropped. So the refusal names the cut by hand as well,
+  // and the rebuild that records the cut after it.
   test('and without its reflog, read from its first commit, the same, the cut by hand named too', async () => {
     await forgetTheReflog(BRANCH);
     const before = await untouched(ISSUE, [BRANCH, working(ISSUE)]);
@@ -1239,12 +1241,16 @@ describe('a slice cut again without a file its branch was cut with', () => {
     const { detail } = result.problems[0];
     assert.match(detail, new RegExp(`^${literal(BRANCH)} does not read as cut for slice #1 as the graph has it: it was cut with ${literal(THEME)}, which slice #1 does not hold\\.`));
     assert.match(detail, /With no record of the cut and none in its reflog, the cut is read as its first commit over its base/);
+    assert.match(detail, new RegExp(`Cut the branch for the slice first — pdkit slice materialize --issue ${ISSUE} --slice 1 --subject "<…>" --force — then cut again\\.`));
     assert.match(
       detail,
       new RegExp(
-        `If a round on it added ${literal(THEME)} and an amend or a squash folded it into that commit, ${literal(THEME)} joins slice #1 by hand: ` +
+        `If a round on it added ${literal(THEME)} and an amend or a squash folded it into that commit, or a round gave ${literal(THEME)} back, ` +
+          `a re-cut dropped it and a later round changed it again, ${literal(THEME)} joins slice #1 by hand: ` +
           `pdkit slice show --issue ${ISSUE} --json > <cut\\.json>, ${literal(THEME)} put in the slice's files, and ` +
-          `pdkit slice set --issue ${ISSUE} --from <cut\\.json> --ref ${literal(BRANCH)}$`,
+          `pdkit slice set --issue ${ISSUE} --from <cut\\.json> --ref ${literal(BRANCH)}\\. ` +
+          'Then a rebuild records the cut, so that a file a re-cut drops no longer reads as one the cut wrote: ' +
+          `${literal(`pdkit slice materialize --issue ${ISSUE} --slice 1 --subject "<…>" --force`)}$`,
       ),
     );
     assert.deepEqual(await untouched(ISSUE, [BRANCH, working(ISSUE)]), before);
@@ -1346,6 +1352,7 @@ describe('a branch cut before the record, its give-back folded into a squash mad
     assert.deepEqual(result.changes[0].lost, [THEME]);
     assert.deepEqual(result.graph.slices[0].files, [EXEC]);
     assert.deepEqual(result.recorded, [{ index: 1, commit: cut, read: 'reflog' }]);
+    assert.deepEqual(result.unrecorded, []);
     assert.deepEqual(result.graph.slices[0].materialized, { commit: cut, base: fork, files: { [EXEC]: await git(['rev-parse', `${cut}:${EXEC}`], repo) } });
     assert.deepEqual((await slice.read(ISSUE, { home })).slices[0].materialized, result.graph.slices[0].materialized);
   });
@@ -1395,7 +1402,7 @@ describe('a give-back folded into a squash on a branch cut before the record, it
 // A round gives a file back and the re-cut drops it; a later round changes it
 // again. With no record to take the file out of, the cut read from the branch
 // still wrote it, and the branch read as cut for another slice. The first
-// re-cut records the cut, without what it gave back.
+// re-cut records the cut it read from the reflog, without what it gave back.
 describe('a branch cut before the record: a file given back, dropped, and changed again', () => {
   const ISSUE = 4699;
   const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
@@ -1417,9 +1424,11 @@ describe('a branch cut before the record: a file given back, dropped, and change
     assert.equal(result.ok, true, JSON.stringify(result.problems));
     assert.deepEqual(result.changes[0].lost, [THEME]);
     assert.deepEqual(result.recorded, [{ index: 1, commit: cut, read: 'reflog' }]);
+    assert.deepEqual(result.unrecorded, []);
     assert.deepEqual(Object.keys(result.graph.slices[0].materialized.files), [EXEC]);
     const [entry] = await journal.read({ issue: ISSUE, event: 'slices-recut' }, { home });
     assert.match(entry.detail, new RegExp(`; #1 cut recorded from its reflog, ${cut.slice(0, 12)}`));
+    assert.doesNotMatch(entry.detail, /not recorded/);
   });
 
   test('changed again by a later round, it is taken back in, and the record stays', async () => {
@@ -1437,9 +1446,18 @@ describe('a branch cut before the record: a file given back, dropped, and change
   });
 });
 
+// Without the reflog, the cut is read from the branch's first commit over its
+// base, and no record is written from there: an amend or a squash may have
+// folded a round into that commit, and a record would make that claim
+// permanent. Until the cut is recorded, the first commit still says the cut
+// wrote a file the re-cut dropped, and a later round's change to it reads as
+// a branch cut for other files. The re-cut says so, and names the rebuild
+// that records the cut; the refusal, once a later round changed the file,
+// names the way on that ends with the same rebuild.
 describe('a file given back, dropped, and changed again on a branch cut before the record, its reflog gone', () => {
   const ISSUE = 4700;
   const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
+  const REBUILD = `pdkit slice materialize --issue ${ISSUE} --slice 1 --subject "<…>" --force`;
   let cut;
 
   before(async () => {
@@ -1450,30 +1468,140 @@ describe('a file given back, dropped, and changed again on a branch cut before t
     cut = await git(['rev-parse', BRANCH], repo);
   });
 
-  test('the first re-cut drops the file given back, and records the cut without it', async () => {
+  test('the first re-cut drops the file given back, records no cut, and says so in one line, naming the rebuild', async () => {
     await git(['checkout', 'main', '--', THEME], repo);
     await commitAll(repo, 'revert(ui): keep the light theme');
+
+    const { stdout } = await promisify(execFile)(process.execPath, [BIN, 'slice', 're-cut', '--issue', String(ISSUE)], {
+      cwd: repo,
+      env: { ...process.env, PDKIT_HOME: home },
+      encoding: 'utf8',
+    });
+
+    assert.match(stdout, new RegExp(`#1 read from ${literal(BRANCH)} at [0-9a-f]{12}: -${literal(THEME)}\n`));
+    const said = stdout.split('\n').filter((line) => line.includes('record'));
+    assert.deepEqual(said, [
+      `  #1 has no record of its cut, and its reflog does not have it: the cut read from its first commit over its base, ${cut.slice(0, 12)}, ` +
+        `is not recorded. ${THEME}, given back and dropped here, is refused if a later round changes it again, until a rebuild where the ` +
+        `branch stands records the cut: ${REBUILD}`,
+    ]);
+    const stored = await slice.read(ISSUE, { home });
+    assert.deepEqual(stored.slices[0].files, [EXEC]);
+    assert.equal(stored.slices[0].materialized, undefined);
+    const [entry] = await journal.read({ issue: ISSUE, event: 'slices-recut' }, { home });
+    assert.match(entry.detail, new RegExp(`; #1 cut not in its reflog, read from its first commit over its base, ${cut.slice(0, 12)}: not recorded`));
+    assert.doesNotMatch(entry.detail, /cut recorded/);
+  });
+
+  test('changed again by a later round, it is refused, naming it joined by hand and the rebuild that records the cut, with nothing moved', async () => {
+    await writeFiles(repo, { [THEME]: DARKER });
+    await commitAll(repo, 'feat(ui): a darker theme after all');
+    const before = await untouched(ISSUE, [BRANCH, working(ISSUE)]);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((problem) => problem.check), ['stale']);
+    const { detail } = result.problems[0];
+    assert.match(
+      detail,
+      new RegExp(
+        `^${literal(BRANCH)} does not read as cut for slice #1 as the graph has it: it was cut with ${literal(THEME)}, which slice #1 does not hold\\. ` +
+          'With no record of the cut and none in its reflog, the cut is read as its first commit over its base',
+      ),
+    );
+    assert.match(
+      detail,
+      new RegExp(
+        `, or a round gave ${literal(THEME)} back, a re-cut dropped it and a later round changed it again, ${literal(THEME)} joins slice #1 by hand: ` +
+          `pdkit slice show --issue ${ISSUE} --json > <cut\\.json>, ${literal(THEME)} put in the slice's files, and ` +
+          `pdkit slice set --issue ${ISSUE} --from <cut\\.json> --ref ${literal(BRANCH)}\\. ` +
+          `Then a rebuild records the cut, so that a file a re-cut drops no longer reads as one the cut wrote: ${literal(REBUILD)}$`,
+      ),
+    );
+    assert.deepEqual(await untouched(ISSUE, [BRANCH, working(ISSUE)]), before);
+  });
+
+  // The way on, as the refusal names it: the file joins the slice by hand,
+  // read from the branch, and the rebuild records the cut with it. The
+  // rebuild alone comes too late here: the branch holds the later round's
+  // change, which the change set lacks.
+  test('after that way, the file is the slice’s, the cut is recorded, and the re-cut reads the branch', async () => {
+    const early = await slice.materialize({ issue: ISSUE, index: 1, repoRoot: repo, subject: 'feat(main): exec takes a theme', force: true, home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(early.ok, false);
+    assert.match(early.error, new RegExp(`^${literal(BRANCH)} holds work the change set does not`));
+    assert.deepEqual(early.work.map((entry) => entry.path), [THEME]);
+
+    const proposal = { ...(await slice.read(ISSUE, { home })), problems: [] };
+    proposal.slices = [{ ...proposal.slices[0], files: [EXEC, THEME] }];
+    const set = await slice.set({
+      issue: ISSUE,
+      config: config(),
+      home,
+      facts: await slice.facts({ issue: ISSUE, repoRoot: repo, home, config: config(), packageMap: packageMap(repo), ref: BRANCH }),
+      proposal,
+    });
+    assert.equal(set.ok, true, JSON.stringify(set.problems));
+    const tip = await git(['rev-parse', BRANCH], repo);
+    const rebuilt = await slice.materialize({ issue: ISSUE, index: 1, repoRoot: repo, subject: 'feat(main): exec takes a theme', force: true, home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(rebuilt.ok, true, rebuilt.error);
+    assert.equal(await git(['diff', tip, BRANCH], repo), '');
+    assert.deepEqual(Object.keys((await slice.read(ISSUE, { home })).slices[0].materialized.files).sort(), [EXEC, THEME].sort());
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, true, JSON.stringify(result.problems));
+    assert.deepEqual(result.graph.slices[0].files, [EXEC, THEME].sort());
+    assert.deepEqual(result.recorded, []);
+    assert.deepEqual(result.unrecorded, []);
+  });
+});
+
+// The way the re-cut names when it records no cut, taken right after it: the
+// rebuild records the cut without the file the re-cut dropped, and a later
+// round that changes that file again adds it.
+describe('a file given back and dropped on a branch cut before the record, its reflog gone, the cut recorded by the rebuild the re-cut names', () => {
+  const ISSUE = 4706;
+  const BRANCH = `DESKTOP-${ISSUE}/1-theme-everywhere`;
+
+  before(async () => {
+    await approvedIssue(ISSUE, { slices: [{ slug: 'theme-everywhere', title: 'a theme for exec', files: [EXEC, THEME] }] });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 1061 }]);
+    await forgetTheCut(ISSUE);
+    await forgetTheReflog(BRANCH);
+    await git(['checkout', 'main', '--', THEME], repo);
+    await commitAll(repo, 'revert(ui): keep the light theme');
+  });
+
+  test('the re-cut drops the file and records no cut', async () => {
+    const cut = await git(['rev-parse', `${BRANCH}~1`], repo);
 
     const result = await recut(ISSUE);
 
     assert.equal(result.ok, true, JSON.stringify(result.problems));
     assert.deepEqual(result.changes[0].lost, [THEME]);
-    assert.deepEqual(result.recorded, [{ index: 1, commit: cut, read: 'branch' }]);
-    assert.deepEqual(result.graph.slices[0].materialized, {
-      commit: cut,
-      base: await git(['merge-base', 'main', BRANCH], repo),
-      files: { [EXEC]: await git(['rev-parse', `${cut}:${EXEC}`], repo) },
-    });
+    assert.deepEqual(result.recorded, []);
+    assert.deepEqual(
+      result.unrecorded.map((entry) => ({ index: entry.index, commit: entry.commit, dropped: entry.dropped })),
+      [{ index: 1, commit: cut, dropped: [THEME] }],
+    );
+    assert.equal(result.graph.slices[0].materialized, undefined);
   });
 
-  test('changed again by a later round, it is taken back in', async () => {
+  test('the rebuild records the cut without it, and a later round that changes it again adds it', async () => {
+    const tip = await git(['rev-parse', BRANCH], repo);
+    const rebuilt = await slice.materialize({ issue: ISSUE, index: 1, repoRoot: repo, subject: 'feat(main): exec takes a theme', force: true, home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(rebuilt.ok, true, rebuilt.error);
+    assert.equal(await git(['diff', tip, BRANCH], repo), '');
+    assert.deepEqual(Object.keys((await slice.read(ISSUE, { home })).slices[0].materialized.files), [EXEC]);
+
     await writeFiles(repo, { [THEME]: DARKER });
     await commitAll(repo, 'feat(ui): a darker theme after all');
-
     const result = await recut(ISSUE);
 
     assert.equal(result.ok, true, JSON.stringify(result.problems));
     assert.deepEqual(result.changes[0].gained, [THEME]);
+    assert.deepEqual(result.graph.slices[0].files, [EXEC, THEME].sort());
   });
 });
 
@@ -1608,7 +1736,10 @@ describe('a file a round added amended into the cut’s commit on a branch cut b
     assert.deepEqual(result.problems.map((problem) => problem.check), ['stale']);
     assert.match(
       result.problems[0].detail,
-      new RegExp(`If a round on it added ${literal(UI_SPEC)} and an amend or a squash folded it into that commit, ${literal(UI_SPEC)} joins slice #1 by hand: `),
+      new RegExp(
+        `If a round on it added ${literal(UI_SPEC)} and an amend or a squash folded it into that commit, or a round gave ${literal(UI_SPEC)} back, ` +
+          `a re-cut dropped it and a later round changed it again, ${literal(UI_SPEC)} joins slice #1 by hand: `,
+      ),
     );
     assert.deepEqual(await untouched(ISSUE, [BRANCH, working(ISSUE)]), before);
   });
@@ -1718,12 +1849,26 @@ describe('a branch cut before the record, checked out from a ref that held the w
     await commitAll(repo, 'test(ui): the theme, as the reviewer asked');
   });
 
-  test('the round after the checkout is no cut: its file is taken in, and the cut recorded from the branch', async () => {
+  // The cut is read from the branch's first commit, which is the cut here, and
+  // no record is written from there; the re-cut says so.
+  test('the round after the checkout is no cut: its file is taken in, and no cut is recorded from the branch', async () => {
     const result = await recut(ISSUE);
 
     assert.equal(result.ok, true, JSON.stringify(result.problems));
     assert.deepEqual(result.changes[0].gained, [UI_SPEC]);
-    assert.deepEqual(result.recorded, [{ index: 1, commit: cut, read: 'branch' }]);
-    assert.deepEqual(Object.keys(result.graph.slices[0].materialized.files).sort(), [EXEC, THEME].sort());
+    assert.deepEqual(result.recorded, []);
+    assert.deepEqual(
+      result.unrecorded.map((entry) => ({ index: entry.index, commit: entry.commit, dropped: entry.dropped })),
+      [{ index: 1, commit: cut, dropped: [] }],
+    );
+    assert.match(
+      result.unrecorded[0].detail,
+      new RegExp(
+        `^#1 has no record of its cut, and its reflog does not have it: the cut read from its first commit over its base, ${cut.slice(0, 12)}, ` +
+          'is not recorded\\. A file that commit wrote, given back and dropped by a re-cut, is refused if a later round changes it again, ' +
+          `until a rebuild where the branch stands records the cut: ${literal(`pdkit slice materialize --issue ${ISSUE} --slice 1 --subject "<…>" --force`)}$`,
+      ),
+    );
+    assert.equal(result.graph.slices[0].materialized, undefined);
   });
 });
