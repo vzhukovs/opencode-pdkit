@@ -87,10 +87,11 @@ something:
   round on a pull request, `/pd:resume <n>` for a slice still on a merged
   slice's end, `/pd:slice <n>` for one on a closed slice's end or stacked on
   it with no pull request yet, and `/pd:pr <n>` for the next slice once it
-  opens, or first of all for a slice whose publish is under way, its branch
-  pushed and its pull request never opened; a command picked here instead may
-  be the one `pdkit pr create` or `pdkit slice materialize` then refuses, or a
-  rebase of a branch `pdkit publish` can then no longer push.
+  opens, or first of all for a publish under way — a slice's, or an issue's
+  one branch — its branch pushed and its pull request never opened; a command
+  picked here instead may be the one `pdkit pr create` or
+  `pdkit slice materialize` then refuses, or a rebase of a branch
+  `pdkit publish` can then no longer push.
 
 Do not summarize the healthy ones beyond their line. A dashboard that says
 something about everything is a dashboard nobody reads to the end.

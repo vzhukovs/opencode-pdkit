@@ -434,8 +434,11 @@ A publish that stopped after its push comes before all of it, from those three
 states: `pdkit next <n>` names `/pd:pr <n>` with
 `slice #<i>'s publish is under way`, read from the journal — the token itself
 is revoked at the next session's start — while no pull request is on record
-for the slice. Until it is open, nothing moves that branch: `publish` pushes it
-without a lease, and a rebased branch would be refused as not a fast-forward.
+for the slice. So it does on every issue: with a graph of one slice
+`slice #1's`, and with none, as on the quickfix route, `its publish is under
+way`, from `preflight-green`, where the stop leaves it. Until it is open,
+nothing moves that branch — no squash, no rebase: `publish` pushes it without
+a lease, and a moved branch would be refused as not a fast-forward.
 `/pd:resume` stops over it.
 
 ---

@@ -2371,7 +2371,7 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
   test('a proposed amendment still comes first', () => {
     const amendment = { id: 'A1', tasks: true };
     for (const state of ['pr-open', 'slices-approved', 'preflight-green']) {
-      for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }, { pushed: PUSHED, ends: [MERGED] }]) {
+      for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }, { pushed: PUSHED, ends: [MERGED] }, { pushed: { ...PUSHED, index: null } }]) {
         assert.equal(step(state, { amendment, stack: stack(facts) }), '/pd:plan 77 — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it');
       }
     }
@@ -2471,6 +2471,30 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
       step('pr-open', { branches: [{ ...moved, tip: null, moved: false }], stack: stack({ pushed: PUSHED }) }),
       `${PUBLISHING}; whether a branch waits for /pd:pr-sync is not known: DESKTOP-77/1-first was not read here`,
     );
+  });
+
+  // An issue with one branch to open — a graph of one slice, or none, as on
+  // the quickfix route — had no publish under way read at all: the next /pd:pr
+  // started over, and the squash of its step 2 moved the branch the stopped
+  // push had left on the fork, so publish's plain push was refused.
+  // lib/next-context.js reads it for those too, and a graph of one slice
+  // names its slice, #1, in PUBLISHING's words. With no graph there is no
+  // slice to name: the publish is the issue's own, and the rest of the line
+  // is the same.
+  test('with no graph the publish under way is the issue\'s own, in the same words', () => {
+    const own = { index: null, branch: 'DESKTOP-77/fix', at: '2026-12-12T09:30:00Z', base: 'main' };
+    const ITS =
+      '/pd:pr 77 — its publish is under way: the gate let a push of DESKTOP-77/fix through 2026-12-12 09:30, ' +
+      'and no pull request on record opens from it; it opens against main';
+    for (const state of ['slices-approved', 'preflight-green', 'pr-open']) {
+      assert.equal(step(state, { stack: stack({ pushed: own }) }), ITS, state);
+    }
+    assert.equal(
+      step('pr-open', { branches: [{ ...moved, tip: null, moved: false }], stack: stack({ pushed: own }) }),
+      `${ITS}; whether a branch waits for /pd:pr-sync is not known: DESKTOP-77/1-first was not read here`,
+      'what could not be told, said on it as on a slice\'s',
+    );
+    assert.equal(step('pr-open', { agentReview: AGENT, stack: stack({ pushed: own }) }), ITS, "before a maintainer's rejection, as a slice's");
   });
 
   test('no other state reads them', () => {

@@ -21,6 +21,11 @@ fixed here.
 
 `pdkit slice show --issue <n>` says which this is.
 
+**A publish that stopped after its push**, in an earlier session —
+`pdkit next <n>` says `publish is under way`: `slice #<i>'s` under a graph,
+`its` on an issue with no graph, the quickfix route's among them. That publish
+comes first. Read `${CLAUDE_PLUGIN_ROOT}/skills/pr/stopped.md` and follow it.
+
 **With a graph**, the whole of what follows runs once per slice, in merge
 order, and finishes each slice before starting the next — including the human
 confirmation. Collecting three bodies and asking once turns the gate into the
@@ -43,10 +48,6 @@ follow it.
 
 **A slice that `supersedes` pull requests** (made by `pdkit slice join`): read
 `${CLAUDE_PLUGIN_ROOT}/skills/pr/supersedes.md` and follow it.
-
-**A publish that stopped after its push**, in an earlier session —
-`pdkit next <n>` says `slice #<i>'s publish is under way`: that slice comes
-first. Read `${CLAUDE_PLUGIN_ROOT}/skills/pr/stopped.md` and follow it.
 
 **Without one**, it runs once, as below.
 
@@ -345,7 +346,7 @@ first. Read `${CLAUDE_PLUGIN_ROOT}/skills/pr/stopped.md` and follow it.
    failed, nothing was published: show the person why, and after they confirm
    again run the same `publish`, which re-reads the preflight record for the
    commit now checked out. Left for a later session, either is what
-   `pdkit next <n>` then names first, under a graph.
+   `pdkit next <n>` then names first.
 
    **One token covers those two writes**, once each: the push spends half, and
    the pull request the push exists for spends the rest. That is one reading —

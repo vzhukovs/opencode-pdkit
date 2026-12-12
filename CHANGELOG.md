@@ -710,11 +710,16 @@ and their links go into the repository they were released from.
   it: a slice with no pull request on record whose branch's push token is
   half spent — its push let through, its pull request not — names
   `/pd:pr <n>`, `slice #<i>'s publish is under way`, read from the journal,
-  since every session start revokes the token. `pdkit publish` pushes without
+  since every session start revokes the token. So does every issue: one whose
+  graph has one slice, `slice #1's`, and one with no graph, as on the quickfix
+  route, `its publish is under way`, from `preflight-green`, where `publish`
+  leaves such a stop. There the line was the bare `/pd:pr <n>`, and `/pd:pr`
+  started over, the squash of its step 2 moving the branch the fork held as
+  pushed. `pdkit publish` pushes without
   a lease where it opens a pull request, so a branch that `/pd:resume`'s
-  rebase, a new cut or a round's cascade moved after its push is one no
-  command of pdkit pushes: `/pd:resume` stops over it, and `/pd:pr` finishes
-  the publish with the person's yes again. `pdkit next` still asks the
+  rebase, a new cut, a round's cascade or that squash moved after its push is
+  one no command of pdkit pushes: `/pd:resume` stops over it, and `/pd:pr`
+  finishes the publish with the person's yes again. `pdkit next` still asks the
   network nothing: where `pr create` asks upstream whether it has the branch a
   stacked slice opens against, the record answers, and from a fork the slice
   below's branch is the fork's — a slice stacked on one still open is not
@@ -725,7 +730,8 @@ and their links go into the repository they were released from.
   `/pd:pr` gets when the next slice ships the spec and its series was not
   read said that, and dropped the rest. The session-start summary names the
   same line, and `/pd:pr-status` names the one `pdkit next` prints for each
-  issue. An issue whose graph has one slice reads none of this.
+  issue. An issue whose graph has one slice reads none of this but a publish
+  under way.
 - **A slice stacked on one whose pull request merged or closed was measured
   from the branch below.** Upstream merges slices one at a time. A merged
   slice's branch stands where it was cut, or is gone, and its work is

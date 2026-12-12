@@ -804,6 +804,7 @@ describe('a step cited by its number is the step meant', () => {
   /** Each cited step, by the start of its title in the skill. */
   const CITED = {
     pr: {
+      2: 'Squash',
       5: "Upstream's review of the pull request",
       7: 'Show the user, and stop',
       8: 'Wait for explicit confirmation',

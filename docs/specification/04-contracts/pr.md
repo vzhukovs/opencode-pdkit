@@ -78,13 +78,18 @@ same way, before this command, which is those states' own step.
 A publish that stopped after its push comes before all of them, from the three
 states: a slice with no pull request on record whose branch's push token is
 half spent — its push let through, its pull request not — as the journal has
-it, since the token itself is revoked at the next session's start.
+it, since the token itself is revoked at the next session's start. On every
+issue: one with a graph of one slice, or none, as on the quickfix route, has
+its one branch read the same way, `slice #1's publish is under way` or `its
+publish is under way`, where nothing was read before and this command started
+over, its squash moving the branch the fork holds as pushed. A stop leaves
+such an issue `preflight-green`, which `publish` earns before its token.
 `pdkit next` names this command for it, and only a proposed amendment comes
 first.
 `publish` pushes without a lease where it opens a pull request, so until that
-pull request is open nothing moves the branch: `/pd:resume` stops over it, and
-this command finishes it with the person's yes again — the same `publish`,
-whose push is the same commit.
+pull request is open nothing moves the branch: no squash, no rebuild, no
+rebase. `/pd:resume` stops over it, and this command finishes it with the
+person's yes again — the same `publish`, whose push is the same commit.
 
 The first multi-slice live run found this the expensive way. Slice #2 was
 verified, preflighted and shown to the user against slice #1's branch — two

@@ -916,6 +916,85 @@ const CASES = [
       return ABOVE;
     },
   },
+  // The same stop on an issue with one branch to open — a graph of one slice,
+  // or none, as on the quickfix route — where no publish under way was read:
+  // the line was the state's bare /pd:pr, the next /pd:pr started over, and
+  // the squash of its step 2 moved the branch the fork holds as pushed.
+  // `publish` earns preflight-green before its token, so that is the state
+  // such a stop leaves the issue in, on the quickfix route too.
+  {
+    name: "preflight-green, one slice, its publish stopped after its push: /pd:pr for it, as for a slice of several",
+    rule: new RegExp(
+      `^/pd:pr ${ISSUE} — slice #1's publish is under way: the gate let a push of ${literally(SLICE)} through \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}, ` +
+        'and no pull request on record opens from it; it opens against main$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'preflight-green');
+      await cut(home);
+      await place(SLICE, sha.shipped);
+      assert.equal((await openGate({ issue: ISSUE, branch: SLICE, home })).ok, true);
+      assert.equal((await closeGate({ branch: SLICE, kind: 'push' }, { home, use: 'push' })).ok, true);
+      return SLICE;
+    },
+  },
+  {
+    name: "preflight-green, the quickfix route, its publish stopped after its push: /pd:pr for it, the issue's own",
+    rule: new RegExp(
+      `^/pd:pr ${ISSUE} — its publish is under way: the gate let a push of ${literally(FIX)} through \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}, ` +
+        'and no pull request on record opens from it; it opens against main$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'preflight-green', 'quickfix');
+      await place(FIX, sha.head);
+      assert.equal((await openGate({ issue: ISSUE, branch: FIX, home })).ok, true);
+      assert.equal((await closeGate({ branch: FIX, kind: 'push' }, { home, use: 'push' })).ok, true);
+      return FIX;
+    },
+  },
+  // What stays: a push to an open pull request — publish --pr — half spends
+  // its token as well, and the branch has its pull request on record. So do
+  // the live issues that hold one. A pull request on record with no branch
+  // could be the one a branch seems to lack, and nothing is named over it.
+  {
+    name: 'pr-open, the quickfix route, a push to its open pull request: the dashboard, as before',
+    rule: /^\/pd:pr-status$/,
+    seed: async (home) => {
+      await adopted(home, 'preflight-green', 'quickfix');
+      await place(FIX, sha.head);
+      await pullRequests(home, [open(4001, FIX, sha.head)]);
+      assert.equal((await openGate({ issue: ISSUE, branch: FIX, home })).ok, true);
+      assert.equal((await closeGate({ branch: FIX, kind: 'push' }, { home, use: 'push' })).ok, true);
+      assert.equal((await transition(ISSUE, 'pr-open', { home, reason: '#4001 updated' })).ok, true);
+      return FIX;
+    },
+  },
+  {
+    name: 'pr-open, one slice, a push to its open pull request: the dashboard, as before',
+    rule: /^\/pd:pr-status$/,
+    seed: async (home) => {
+      await adopted(home, 'preflight-green');
+      await cut(home, 4001);
+      await place(SLICE, sha.shipped);
+      await pullRequests(home, [open(4001, SLICE, sha.shipped, { slice: 1 })]);
+      assert.equal((await openGate({ issue: ISSUE, branch: SLICE, home })).ok, true);
+      assert.equal((await closeGate({ branch: SLICE, kind: 'push' }, { home, use: 'push' })).ok, true);
+      assert.equal((await transition(ISSUE, 'pr-open', { home, reason: '#4001 updated' })).ok, true);
+      return SLICE;
+    },
+  },
+  {
+    name: 'pr-open, no graph, a pull request on record with no branch and a push half spent: the dashboard, as before',
+    rule: /^\/pd:pr-status$/,
+    seed: async (home) => {
+      await adopted(home, 'preflight-green', 'quickfix');
+      await place(FIX, sha.head);
+      await pullRequests(home, [open(4001, null, sha.head)]);
+      assert.equal((await openGate({ issue: ISSUE, branch: FIX, home })).ok, true);
+      assert.equal((await closeGate({ branch: FIX, kind: 'push' }, { home, use: 'push' })).ok, true);
+      assert.equal((await transition(ISSUE, 'pr-open', { home, reason: '#4001 updated' })).ok, true);
+      return FIX;
+    },
+  },
   {
     name: "pr-open, a maintainer's rejection and a series due: the rejection first",
     rule: /^\/pd:pr-sync 4001 — upstream's review skill, run by maintainer1, requested changes on [0-9a-f]{8}: 1 blocker\(s\)/,

@@ -300,9 +300,11 @@ code and report, and what they find goes back to the phase that writes it.
   without merging never opens as it is cut, which `/pd:slice` cuts again;
   `quickfix`, once a full preflight found nothing that blocks. A publish that
   stopped after its push comes before all of those, from any of the three
-  states under a graph — `pdkit next` names the slice,
-  `slice #<i>'s publish is under way` — since nothing may move its branch
-  until its pull request is open.
+  states, on every issue — `pdkit next` names
+  `slice #<i>'s publish is under way`, or on an issue with no graph, the
+  quickfix route's among them, `its publish is under way`, from
+  `preflight-green`, where `publish` leaves a stop — since nothing may move
+  its branch until its pull request is open: no squash, then.
 - **Steps**
   - the branch, `pdkit branch create`, or under a graph
     `pdkit slice materialize`; after a round of fixes, which landed on the

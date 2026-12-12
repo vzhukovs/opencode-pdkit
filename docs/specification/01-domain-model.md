@@ -551,8 +551,9 @@ told, `repo.fork` is not set, or a pull request is open on no slice of the
 graph and so may be the one a slice seems to lack, the dashboard's line says
 so rather than name a step on a guess, and so does every line `/pd:pr` gets —
 the next slice's, and the series' when it is not read and the next slice
-ships the spec — from one list. A graph of one slice reads none of it: once
-its pull request is open, nothing is left to open.
+ships the spec — from one list. A graph of one slice reads none of it but a
+publish under way (below): once its pull request is open, nothing is left to
+open.
 
 And `slices-approved` and `preflight-green` read the same, where `/pd:pr` is
 the state's own step. A re-cut brings an issue from `pr-open` back through
@@ -583,15 +584,25 @@ not — on that token or a later one — reads half spent there, in any session
 (`halfSpent` in `lib/gate.js`). A slice with no pull request on record whose
 branch's token is half spent, and which `pr create` would open, names
 `/pd:pr` with the slice, its branch, when the push was let through and what it
-opens against. Whether the push reached the fork is not read, since the spend
+opens against. So does every issue with one branch to open — a graph of one
+slice, `slice #1's publish is under way`, or none, as on the quickfix route,
+`its publish is under way` — whose branch has no pull request on record; with
+no graph, a pull request on record whose branch is not keeps the line from
+naming one. Nothing was read there before: the line was the state's bare
+`/pd:pr`, and `/pd:pr` started over, the squash of its step 2 moving the
+branch the fork holds as pushed. `publish` earns `preflight-green` before its
+token, so that is the state a stop leaves such an issue in — on the quickfix
+route as well, which stays `quickfix` until then and has pushed nothing while
+it is. Whether the push reached the fork is not read, since the spend
 comes before git runs; the publish is the step to finish either way. In
 `slices-approved`, `preflight-green` and `pr-open` it comes before everything
 but a proposed amendment, which moves no branch. Where it opens a pull
 request, `pdkit publish` pushes without a lease, so a branch that moved after
 its push is one no command of pdkit can push: `/pd:resume`'s rebase moves
-every slice's branch, a new cut moves them too, and from `pr-open` a round's
-cascade restacks a slice stacked on the one it fixes; before this,
-`preflight-green` named `/pd:resume` first, and `pr-open` a round. Once its
+every slice's branch, a new cut moves them too, from `pr-open` a round's
+cascade restacks a slice stacked on the one it fixes, and on a single branch
+`/pd:pr`'s squash moves it; before this, `preflight-green` named `/pd:resume`
+first, and `pr-open` a round. Once its
 pull request is open, the slice takes those steps as any open slice does,
 through `/pd:pr-sync`'s leased push. A slice whose slice below settled after its push
 is refused by `pr create` where it stands, and is named among the slices on a
