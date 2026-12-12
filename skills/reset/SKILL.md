@@ -74,6 +74,15 @@ Each tree goes by the path git lists it at, and only in the worktrees root, as
 an earlier `worktrees.root` — is kept: the dry run says so instead of offering
 to remove it, and so does the line after `--confirm`. Leave it to the person.
 
+After the run, one line per tree, told apart as `/pd:close` tells them:
+
+- `removed` — gone; `— git left files behind; deleted` when git needed help.
+- `not removed` — no tree was registered at that path any more: it went after
+  the reset listed it. Nothing to do.
+- `kept` — still registered, nothing touched, and the reason follows the dash.
+- `unregistered` — git took the registration and the directory could not be
+  deleted. **This one needs a person**: nothing here will offer it again.
+
 ## What this is not
 
 **It is not a state transition, and there is no route back to `new`.** The

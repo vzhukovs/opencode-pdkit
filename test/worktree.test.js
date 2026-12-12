@@ -329,6 +329,23 @@ describe('remove', () => {
     assert.ok((await list(repo)).some((tree) => tree.path.endsWith('wt-refused')));
   });
 
+  // A refusal git gave no words to: it exited non-zero with nothing on either
+  // stream. The answer still says why the tree was kept, so no caller prints
+  // an empty reason after its dash, nor `undefined`.
+  test('a refusal git said nothing about still carries a reason', async () => {
+    await create({ repoRoot: repo, name: 'wt-silent', branch: 'DESKTOP-6/silent', config: config(), home });
+    const path = join(trees, 'wt-silent');
+
+    const exec = async () => {
+      throw Object.assign(new Error('git exited 1'), { stdout: '', stderr: '' });
+    };
+
+    const result = await remove({ repoRoot: repo, path, landed: true, issue: 6, config: config(), home, exec });
+
+    assert.deepEqual(result, { ok: false, path, error: 'git worktree remove failed, and said nothing about why' });
+    await access(path);
+  });
+
   // Not an error, and not a removal either: the answer names the path, so a
   // caller that listed the tree can say what happened to it.
   test('removing what is not there is not an error', async () => {

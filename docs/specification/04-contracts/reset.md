@@ -45,7 +45,11 @@ holding a branch which has not landed. A command called "start over" must not be
 the thing that silently drops commits. The trees go as [`/pd:close`](close.md)
 removes them, each by its path and only in the worktrees root: a tree of the
 issue outside the root is kept, and the dry run says so rather than offering
-to remove it.
+to remove it. After the run each tree's line says what happened to it, in
+`close`'s words: removed; not removed, where nothing was registered at its path
+any more; kept, with its reason; or unregistered and still on disk. The outcome
+keeps what the removal answered whole: cut down to removed-or-not and an error,
+a tree already gone was printed as kept, with no reason to give.
 
 **One consumer had to change.** Attempt counts are derived from the journal, and
 task numbering restarts with the record — so the T1 of the new cycle would

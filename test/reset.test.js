@@ -25,9 +25,12 @@
 
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 import * as active from '../lib/active.js';
@@ -305,6 +308,98 @@ describe('reset --worktrees: each tree by its path, and only in the worktrees ro
     }
     assert.ok(!lines.some((line) => line.startsWith('  would remove:') && line.includes(elsewhere)), lines.join('\n'));
     assert.ok(!lines.some((line) => line.includes('DESKTOP-4671')), 'another issue\'s tree is not this reset\'s');
+  });
+});
+
+// What --worktrees says of each tree once it has run. `apply` kept two words of
+// what `remove` answered, removed or not, and the error when there was one,
+// and the command printed whatever was not removed as `kept` with that error.
+// A tree no longer registered when the removal reached it has no error, and
+// was printed `kept … — undefined`. The answer is kept whole now, in the shape
+// `close --finish` reads, and each is said in words of its own.
+describe('reset --worktrees: what it says of each tree', () => {
+  const ISSUE = 4672;
+  const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+  let repo;
+  let trees;
+  let elsewhere;
+
+  beforeEach(async () => {
+    repo = await initRepo('pdkit-reset-said-');
+    trees = join(dirname(repo), `${basename(repo)}-trees`);
+    elsewhere = join(dirname(repo), `${basename(repo)}-elsewhere`);
+    await writeFiles(repo, { 'README.md': 'a fixture\n', '.gitignore': '.pdkit.yaml\n' });
+    await commitAll(repo, 'chore: seed');
+    // Read by the command from the repository --repo names.
+    await writeFile(join(repo, '.pdkit.yaml'), `worktrees:\n  root: ${trees}\n`);
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/fix`, join(trees, `DESKTOP-${ISSUE}`), 'main'], repo);
+    await git(['worktree', 'add', '-q', '-b', `DESKTOP-${ISSUE}/by-hand`, join(elsewhere, `DESKTOP-${ISSUE}-by-hand`), 'main'], repo);
+  });
+
+  afterEach(async () => {
+    await cleanup(repo, trees, elsewhere);
+  });
+
+  const config = () => ({ worktrees: { root: trees } });
+
+  // Through the command, as a person reads it after the run: the tree in the
+  // root went, the one outside it stayed, and each line says which, and why.
+  test('--confirm --worktrees says removed, or kept with its reason, and never "undefined"', async () => {
+    const { stdout } = await promisify(execFile)(process.execPath, [BIN, 'reset', String(ISSUE), '--confirm', '--worktrees', '--repo', repo], {
+      cwd: home,
+      env: { ...process.env, PDKIT_HOME: home },
+      encoding: 'utf8',
+    });
+
+    const said = stdout.split('\n').filter((line) => /^ {2}(removed|not removed|kept|unregistered)\b/.test(line)).sort();
+    assert.deepEqual(
+      said,
+      [
+        `  kept        : ${join(elsewhere, `DESKTOP-${ISSUE}-by-hand`)} — DESKTOP-${ISSUE}-by-hand stands outside the worktrees root, ${trees}, the only place a removal reaches`,
+        `  removed     : ${join(trees, `DESKTOP-${ISSUE}`)}`,
+      ].sort(),
+    );
+    assert.doesNotMatch(stdout, /undefined/);
+  });
+
+  // The answer the line was wrong for: nothing registered at the path when the
+  // removal reached it, a tree that went after the reset listed it.
+  test('a tree already gone when the removal reaches it is said not to be there, not kept with "undefined"', async () => {
+    const gone = join(trees, `DESKTOP-${ISSUE}`);
+    const facts = await collect({ issue: ISSUE, repoRoot: repo, config: config(), home });
+    await git(['worktree', 'remove', gone], repo);
+
+    const outcome = await apply({ issue: ISSUE, facts, repoRoot: repo, config: config(), home, worktrees: true });
+    const tree = outcome.worktrees.find((entry) => entry.path === gone);
+
+    assert.deepEqual(tree, { ok: true, removed: false, path: gone });
+    const { formatRemoval } = await import('../lib/reset.js');
+    assert.equal(formatRemoval(tree), `  not removed : ${gone} — no tree is registered there\n`);
+  });
+
+  // Every answer `remove` gives, each with a line of its own, as `close --finish`
+  // tells them apart: `kept` only of a tree git still has registered.
+  test('each answer of a removal has its line, and none says "undefined"', async () => {
+    const { formatRemoval } = await import('../lib/reset.js');
+    const path = join(trees, 'x');
+
+    assert.deepEqual(
+      [
+        { ok: true, removed: true, path },
+        { ok: true, removed: true, leftover: true, path },
+        { ok: true, removed: false, path },
+        { ok: false, removed: false, path, error: 'x holds DESKTOP-1/x, which is not an ancestor of main' },
+        { ok: false, removed: false, unregistered: true, path, error: 'fatal: failed to delete — EBUSY' },
+      ].map((answer) => formatRemoval(answer)),
+      [
+        `  removed     : ${path}\n`,
+        `  removed     : ${path} — git left files behind; deleted\n`,
+        `  not removed : ${path} — no tree is registered there\n`,
+        `  kept        : ${path} — x holds DESKTOP-1/x, which is not an ancestor of main\n`,
+        `  unregistered: ${path} — still on disk: fatal: failed to delete — EBUSY\n` +
+          '                git no longer tracks it, so nothing here will offer it again: delete it once you have looked\n',
+      ],
+    );
   });
 });
 

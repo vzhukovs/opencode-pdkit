@@ -1373,6 +1373,19 @@ and their links go into the repository they were released from.
   having no merged pull request recorded. `pdkit worktree remove` removes the
   tree at the name's place in the root as before, and now refuses a name that
   leads out of the root.
+- **`pdkit reset --worktrees` printed `kept … — undefined`.** It cut what a
+  removal answered down to removed-or-not and an error, and printed anything
+  not removed as `kept`, with that error. A tree with nothing registered at its
+  path when the removal reached it has no error, so its line ended in
+  `— undefined`: in 0.18.0, every tree of the issue outside the worktrees root
+  with no namesake inside it. A tree git had unregistered and left on disk was
+  printed as `kept` too, though git no longer tracks it. Each line now says
+  what happened, as `close --finish` does: `removed`, `not removed` where no
+  tree is registered at the path any more, `kept` with its reason, or
+  `unregistered` with what is still on disk, which needs a person. `--json`
+  carries the removal's answer whole. And a removal git refuses without a word
+  now says so: `close` and `pdkit worktree remove` printed an empty reason for
+  it, and `reset` printed `undefined`.
 
 ## [0.18.0] - 2026-11-30
 
