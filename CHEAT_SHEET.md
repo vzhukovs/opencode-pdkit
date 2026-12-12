@@ -61,9 +61,8 @@ gates nothing at all: that is the `plugin` line of `doctor`.
                        the branch stands on — again after a fix
 /pd:audit <n>        → what moved since, read again; reports only
 /pd:slice <n>        → graph of pull requests          [you approve the graph]
-/pd:preflight <n>    → the deterministic gates
-/pd:pr <n>           → branch, body, upstream's review, pull request
-                                                       [you confirm the push]
+/pd:pr <n>           → branch, preflight, body, upstream's review,
+                       pull request                    [you confirm the push]
 /pd:pr-sync <pr>     → review threads, when they arrive: a decision per item
                        [you decide each item, then the push and the replies]
 /pd:retro <n>        → a look back over the record, any state, before the close
@@ -206,7 +205,7 @@ its R-IDs there, one per requirement the plan lists.
 | `/pd:validate <n>` | the code is written — or it moved since the validation | `implemented`; `validated`, once the branch is on another tree; after the cut, once the slice that ships the codified spec has files no series ran on — `pdkit next` names it | evidence from the running app, kept with the tree it ran on → `validated`; from `validated`, the run recorded on the new tree: the e2e and its stability again, and the steps the change touched; after the cut, the build, the e2e and its stability on the slice's branch, the issue staying where it is. `finish` refuses while nothing ran on its tree: the e2e and its series, or with no spec a step | `terra#medium` |
 | `/pd:audit <n>` | validation is done, on the tree the branch stands on | `validated` | the diff against the plan and upstream's review of the whole branch, in fresh context — each read again only if the branch moved since `/pd:exec`. It changes nothing: a finding goes back to `/pd:exec`, then `/pd:validate` → `audited` once nothing blocks and the validation ran on this tree | `opus#high` |
 | `/pd:slice <n>` | the audit is clean | `audited` | a verified slice graph → `sliced` → **you approve** → `slices-approved` | `opus#high` |
-| `/pd:preflight <n>` | before every push | the slice branch cut | twenty-seven checks, in two passes, kept in `preflight.json`. It moves no state: `/pd:pr`'s publish earns `preflight-green` from the run | `flash#low` |
+| `/pd:preflight <n>` | on the quickfix route, after `/pd:quickfix`; otherwise when you want the checks run yourself — `/pd:pr` and `/pd:pr-sync` run them before their push | a branch to check: under a graph, the slice branch cut | twenty-seven checks, in two passes, kept in `preflight.json`. It moves no state: `/pd:pr`'s publish earns `preflight-green` from the run | `flash#low` |
 | `/pd:pr <n> [slice]` | the graph is approved — on the quickfix route, once a full preflight found nothing that blocks | `slices-approved`, `quickfix`, or `pr-open` for the next slice | the branch, preflight, the body, upstream's review of the pull request — title, body and commit messages fixed here, code sent back to `/pd:exec` — then `pdkit publish`: push and pull request → `preflight-green` → `pr-open`. **You confirm, per branch** | `sonnet#medium` |
 | `/pd:pr-status` | any time | — | CI, threads and idleness across open PRs. Read-only | `flash#low` |
 | `/pd:pr-sync <pr>` | a reviewer answered, a maintainer's run of upstream's review requested changes, or a branch `/pd:resume` rebased waits for its push | an open pull request | the table, a decision per item that **you** take, kept with `pr decisions` → `review-in-progress`; the fixes by `pd-implementer`; draft replies; every CodeRabbit finding answered; the push → `pr-open`, or, with nothing pushed, `pdkit state <n> --to pr-open` | `opus#high` |

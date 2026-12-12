@@ -67,13 +67,13 @@ cd <fork> && opencode          ──► the model you chose, until the first co
 /pd:exec                                   sonnet#high
 /pd:validate                               terra#medium
 /pd:audit, /pd:slice                       opus#high
-/pd:preflight                              flash#low
-/pd:pr                                     sonnet#medium
+/pd:pr                                     sonnet#medium; preflight is its step
 /pd:pr-sync                                opus#high, every review round
 ```
 
-`/pd:review-pr` runs on `opus#high`, and `/pd:retro` and `/pd:knowledge` on
-`opus#medium`. Those
+On the quickfix route, `/pd:quickfix` runs on `sonnet#high` and
+`/pd:preflight` on `flash#low`. `/pd:review-pr` runs on `opus#high`, and
+`/pd:retro` and `/pd:knowledge` on `opus#medium`. Those
 are the defaults, in short: `opus` and `sonnet` are `claude-agent/opus` and
 `claude-agent/sonnet`; `astra`, `sol` and `terra`, `openai/gpt-6-astra`,
 `openai/gpt-6.1-sol` and `openai/gpt-6.1-terra`; `flash`,

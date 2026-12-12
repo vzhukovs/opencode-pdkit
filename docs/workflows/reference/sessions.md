@@ -77,12 +77,13 @@ cd <fork> && opencode          ──► the model you chose, until the first co
 /pd:exec                                   sonnet#high
 /pd:validate                               terra#medium
 /pd:audit, /pd:slice                       opus#high
-/pd:preflight                              flash#low
-/pd:pr                                     sonnet#medium
+/pd:pr                                     sonnet#medium; preflight is its step
 /pd:pr-sync                                opus#high, every review round
 ```
 
-with `/pd:review-pr` on `opus#high` and `/pd:knowledge` on `opus#medium`. Here
+with `/pd:quickfix` on `sonnet#high` and `/pd:preflight` on `flash#low` on the
+quickfix route, `/pd:review-pr` on `opus#high` and `/pd:knowledge` on
+`opus#medium`. Here
 and in every table of these pages the defaults the commands and agents name in
 their frontmatter are written short: `opus` and `sonnet` are
 `claude-agent/opus` and `claude-agent/sonnet`; `astra`, `sol` and `terra`,

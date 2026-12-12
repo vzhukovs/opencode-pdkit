@@ -624,6 +624,60 @@ describe('section 13 and the README count the same commands not run on a real mo
   });
 });
 
+// The cheat sheet, the bug-fix workflow and the two lists of models each draw
+// the standard cycle, and three of them came to draw /pd:preflight between
+// /pd:slice and /pd:pr, a step the machine never names there: after the
+// graph's approval `pdkit next` names /pd:pr, whose own step is preflight,
+// and /pd:preflight is a step of the quickfix route alone. So in each drawing
+// what follows /pd:slice is what nextSkill names from `slices-approved`, and
+// /pd:preflight is not drawn. A drawing is the first fenced block after the
+// line its marker is in.
+describe('every drawing of the standard cycle goes on from /pd:slice where pdkit next does', () => {
+  const DRAWINGS = [
+    ['CHEAT_SHEET.md', '## The cycle'],
+    ['docs/workflows/01-bug-fix.md', '# 1. A bug fix'],
+    ['docs/workflows/01-bug-fix.md', 'What you type, session by session'],
+    ['docs/workflows/reference/sessions.md', 'one cycle runs like this:'],
+    ['docs/workflows/README.md', 'and in one cycle the model changes here'],
+  ];
+
+  /**
+   * The commands a drawing names, in order: each line that starts with one or
+   * more `/pd:<name>`, comma-separated.
+   *
+   * @param {string} file
+   * @param {string} marker
+   * @returns {Promise<string[]>}
+   */
+  async function drawn(file, marker) {
+    const lines = (await readFile(join(ROOT, file), 'utf8')).split('\n');
+    const at = lines.findIndex((line) => line.includes(marker));
+    assert.ok(at !== -1, `${file} has no line with "${marker}"`);
+    const open = lines.findIndex((line, index) => index > at && line.startsWith('```'));
+    const close = lines.findIndex((line, index) => index > open && line.startsWith('```'));
+    assert.ok(open !== -1 && close !== -1, `${file} has no drawing after "${marker}"`);
+    return lines.slice(open + 1, close).flatMap((line) => {
+      const head = /^\s*(\/pd:[a-z][a-z0-9-]*(?:,\s*\/pd:[a-z][a-z0-9-]*)*)/.exec(line);
+      return head ? head[1].split(/,\s*/).map((command) => command.slice('/pd:'.length)) : [];
+    });
+  }
+
+  test('what follows /pd:slice is the skill named after the approval, and /pd:preflight is not drawn', async () => {
+    const { nextSkill } = await import('../lib/state.js');
+    const after = nextSkill(/** @type {any} */ ({ issue: 1, state: 'slices-approved', route: 'standard', history: [] }));
+
+    const problems = [];
+    for (const [file, marker] of DRAWINGS) {
+      const commands = await drawn(file, marker);
+      const slice = commands.indexOf('slice');
+      if (slice === -1) problems.push(`${file} (${marker}): /pd:slice is not drawn`);
+      else if (commands[slice + 1] !== after) problems.push(`${file} (${marker}): /pd:slice is followed by /pd:${commands[slice + 1]}, and pdkit next names /pd:${after}`);
+      if (commands.includes('preflight')) problems.push(`${file} (${marker}): /pd:preflight is drawn in the standard cycle`);
+    }
+    assert.deepEqual(problems, []);
+  });
+});
+
 // The phases page says, for each phase, which subagents it dispatches: a
 // heading `/pd:<name>` and under it a bullet that opens with **Dispatches**.
 // Held one way: every agent that bullet names is one of the plugin's agents,

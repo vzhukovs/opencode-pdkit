@@ -310,7 +310,7 @@ All orchestrating skills are manual only — nothing starts on its own.
 | `/pd:validate <issue>` | drive the built app, collect evidence, propose an e2e test |
 | `/pd:audit <issue>` | diff against plan, and upstream's review of the whole branch, fresh context — each read again only if the branch moved since `/pd:exec`; it reports, and what it finds goes back to `/pd:exec` |
 | `/pd:slice <issue>` | turn the change set into a verified graph of atomic PRs |
-| `/pd:preflight <issue\|slice>` | deterministic gates (tests, lint, SPDX, commits, schemas, …) |
+| `/pd:preflight <issue\|slice>` | deterministic gates (tests, lint, SPDX, commits, schemas, …): the quickfix route's step before `/pd:pr`, or a run of your own — `/pd:pr` and `/pd:pr-sync` run them before their push |
 | `/pd:pr <issue> [slice]` | branches, PR bodies, upstream's review of each pull request before it goes out, and the only place that writes to GitHub; it changes no code |
 | `/pd:pr-status` | dashboard across open PRs |
 | `/pd:pr-sync <pr>` | a review round: each item decided with you and kept, fixed by `pd-implementer`, replied to, resolved |

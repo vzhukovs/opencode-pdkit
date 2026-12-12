@@ -16,8 +16,8 @@
 /pd:validate 12345    → evidence from the running application
 /pd:audit 12345       → what moved since, read again; reports only
 /pd:slice 12345       → usually one slice                        [you approve]
-/pd:preflight 12345   → deterministic gates
-/pd:pr 12345          → branch, PR body, upstream's review, PR   [you confirm push]
+/pd:pr 12345          → branch, preflight, PR body, upstream's
+                        review, PR                               [you confirm push]
 ```
 
 **Each line is its own session.** Close the session when a phase ends and open a
@@ -139,10 +139,7 @@ pdkit state 12345 --to plan-approved
 pdkit state 12345 --to slices-approved   your approval
 
 /clear
-/pd:preflight 12345
-
-/clear
-/pd:pr 12345                        one session per slice
+/pd:pr 12345                        one session per slice; preflight is its step
 ```
 
 | Step | Session | Default model | Subagents |
@@ -156,8 +153,7 @@ pdkit state 12345 --to slices-approved   your approval
 | `/pd:audit 12345` | **new** · issue tree | `opus#high` | `pd-auditor` · `sol#high` and `pd-upstream-review` · `opus#high`, each when the branch moved since `/pd:exec` read it |
 | `/pd:slice 12345` | **new** · issue tree | `opus#high` | `pd-slicer` · `opus#high` |
 | approve: `pdkit state --to slices-approved` | the slice session, or **terminal** | — | — |
-| `/pd:preflight 12345` | **new** · issue tree | `flash#low` | — |
-| `/pd:pr 12345` | **new** · issue tree, one per slice | `sonnet#medium` | `pd-upstream-review` · `opus#high`, for the review of the pull request |
+| `/pd:pr 12345` | **new** · issue tree, one per slice; it runs preflight on the slice's branch it cuts | `sonnet#medium` | `pd-upstream-review` · `opus#high`, for the review of the pull request |
 
 No model to type on this path. Each command switches the session to its own —
 `astra#xhigh` for the plan, `sonnet#high` for `/pd:exec`, and so on down the

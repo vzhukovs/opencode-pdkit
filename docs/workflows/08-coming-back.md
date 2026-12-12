@@ -5,9 +5,7 @@
 ```
 /pd:sync
 /pd:resume 12345      → main updated, upstream drift, rebase, conflicts
-/pd:pr-sync <pr#>     → what accumulated in review, and the push
-/pd:preflight 12345
-/pd:pr 12345
+/pd:pr-sync <pr#>     → what accumulated in review, preflight, and the push
 ```
 
 `/pd:resume` pushes nothing. The rebased branch reaches its pull request in
@@ -16,14 +14,17 @@ moves, and from `pr-open` `pdkit next 12345` names `/pd:pr-sync` with the pull
 request while its branch no longer stands where the pull request does — the
 branch's commit and the pull request's, as `pdkit publish` pushed it or
 `pdkit pr refresh` last read it. Of a stack, the first in merge order, then
-the next once that one is pushed.
+the next once that one is pushed. Once no branch waits for a push,
+`pdkit next 12345` goes back to `/pd:pr-status`, as for any pull request
+waiting on its reviewer.
 
 `pdkit drift 12345` measures each slice from **its own** branch point, and says
 separately which upstream commits touched lines the plan cites. A commit in the
 file is a candidate for a mechanical conflict; a commit in those lines is a
 candidate for a semantic one, and semantic means stop.
 
-A previous green preflight means nothing after a rebase.
+A previous green preflight means nothing after a rebase: `/pd:pr-sync` runs
+preflight again on the rebased branch before its push.
 
 `pd-conflict-analyst` asks one question of every conflict: does what the plan
 decided still hold on upstream's code? A mechanical conflict in form — imports,
@@ -53,13 +54,7 @@ What you type, session by session — `/clear` starts the next one:
 /pd:resume 12345                    pd-conflict-analyst is opus#high on its own
 
 /clear
-/pd:pr-sync <pr#>
-
-/clear
-/pd:preflight 12345
-
-/clear
-/pd:pr 12345
+/pd:pr-sync <pr#>                   one per pull request, as pdkit next names them
 ```
 
 | Step | Session | Default model | Subagents |
@@ -67,8 +62,6 @@ What you type, session by session — `/clear` starts the next one:
 | `/pd:sync` | **new** · main checkout | `flash#low` | — |
 | `/pd:resume 12345` | **new** · issue tree | `opus#high` | `pd-conflict-analyst` · `opus#high`; `pd-implementer` · `sonnet#high`; `pd-auditor` · `sol#high` when the rebase touched what the plan stands on |
 | `/pd:pr-sync <pr#>` | **new** · issue tree | `opus#high` | `pd-implementer` · `sonnet#high` for every fix; `pd-thread-resolver` · `sonnet#high` for the replies; `pd-upstream-review` · `opus#high` before the push |
-| `/pd:preflight 12345` | **new** · issue tree | `flash#low` | — |
-| `/pd:pr 12345` | **new** · issue tree | `sonnet#medium` | — |
 
 ---
 
