@@ -33,6 +33,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import * as stateModule from '../lib/state.js';
 import {
   TRANSITIONS,
   GATE_ELIGIBLE,
@@ -2169,6 +2170,178 @@ describe('after the cut, the codified e2e is held to the slice that ships it', (
     assert.equal(step('review-in-progress', { e2e: series() }), '/pd:pr-sync <pr>');
     assert.equal(nextStep(/** @type {any} */ (record('sliced')), { e2e: series() }), 'pdkit state 77 --to slices-approved — approval is yours; branches are cut from it');
     assert.equal(nextSkill(/** @type {any} */ (record('merged')), { e2e: series() }), null);
+  });
+});
+
+// From `pr-open` the line named the dashboard whatever the graph held: never
+// /pd:pr for a slice with no pull request yet, though /pd:pr runs from there
+// for the next slice, and never /pd:resume for a slice still standing on the
+// end of one that squash-merged, though `pr create` refuses it naming
+// /pd:resume. lib/next-context.js hands in, for `pr-open`, what
+// pullRequestBase would answer for each slice, short of upstream: the slices
+// on a settled slice's end, the first that opens now, and what it could not
+// tell. Each case below is one line the machine writes from them, and each
+// pair that competes is held in its order.
+describe('from pr-open, the slices of a graph: the next one, and one on a settled slice\'s end', () => {
+  const record = (state) => ({ issue: 77, state, route: 'standard', history: [] });
+  const SECOND = 'DESKTOP-77/2-second';
+  const THIRD = 'DESKTOP-77/3-third';
+  const END = 'e'.repeat(40);
+  /** The slices' facts, nothing in them unless told. */
+  const stack = (over = {}) => ({ ends: [], next: null, unknown: [], ...over });
+  const NEXT = { index: 2, branch: SECOND, base: 'main', cut: false, below: null, on: null };
+  const MERGED = { index: 2, branch: SECOND, pr: null, below: { index: 1, pr: 2870, state: 'merged' }, base: END, baseBranch: 'upstream/main' };
+  const CLOSED = { index: 3, branch: THIRD, pr: 2873, below: { index: 1, pr: 2870, state: 'closed' }, base: END, baseBranch: 'upstream/main' };
+  const OPENS = `/pd:pr 77 — slice #2 has no pull request yet, and opens against main`;
+  const RESUME = `/pd:resume 77 — ${SECOND} stands on eeeeeeee, where slice #1 ended, and #2870 merged: upstream/main does not have that commit, and the branch moves onto it past the merge`;
+  const RECUT = `/pd:slice 77 — slice #1's pull request #2870 closed without merging: its work will not land, and ${THIRD} stands on it: what slice #3 carries is a new cut, approved again`;
+  const AGENT = { number: 2872, verdictText: '❌ Rejected — 1 blocker(s)', blockers: 1, commit: 'c'.repeat(40), author: 'maintainer1' };
+  const REJECTED = /^\/pd:pr-sync 2872 — upstream's review skill, run by maintainer1, requested changes on cccccccc/;
+  const moved = { number: 2871, branch: 'DESKTOP-77/1-first', head: 'a'.repeat(40), at: '2026-12-01T10:00:00.000Z', source: 'read', tip: 'b'.repeat(40), moved: true };
+  const MOVED = /^\/pd:pr-sync 2871 — DESKTOP-77\/1-first no longer stands where #2871 does/;
+  const SPEC = 'tests/playwright/src/specs/theme.spec.ts';
+  const due = { slice: 2, branch: SECOND, ref: SECOND, spec: SPEC, wanted: 3, standing: null, trees: [{ tree: 'f'.repeat(40), consecutive: 3, differs: ['a.ts'] }], untreed: 0, read: true };
+
+  /** The line, held to name the skill nextSkill names, as a caller prepares the phase from either. */
+  const step = (state, context) => {
+    const line = nextStep(/** @type {any} */ (record(state)), context);
+    assert.equal(line?.match(/^\/pd:([a-z-]+)/)?.[1], nextSkill(/** @type {any} */ (record(state)), context), `nextStep says ${line}`);
+    return line;
+  };
+
+  test('a slice with no pull request that opens now: /pd:pr, naming it and what it opens against', () => {
+    assert.equal(step('pr-open', { stack: stack({ next: NEXT }) }), OPENS);
+    assert.equal(step('pr-open', { stack: stack({ next: { ...NEXT, base: 'DESKTOP-77/1-first' } }) }), '/pd:pr 77 — slice #2 has no pull request yet, and opens against DESKTOP-77/1-first');
+  });
+
+  // No more than was measured: where the branch stands, or, not cut yet,
+  // where /pd:pr's first cut stands, which standingOf says.
+  test('above a slice whose pull request merged or closed, the line says where it stands', () => {
+    const merged = { index: 1, pr: 2870, state: 'merged' };
+    assert.equal(
+      step('pr-open', { stack: stack({ next: { ...NEXT, below: merged, cut: true, on: 'upstream/main' } }) }),
+      `${OPENS}: #1 below it merged (#2870), and ${SECOND} stands on a commit upstream/main has`,
+    );
+    assert.equal(
+      step('pr-open', { stack: stack({ next: { ...NEXT, below: { ...merged, state: 'closed' }, cut: false, on: 'upstream/main' } }) }),
+      `${OPENS}: #1 below it closed without merging (#2870), and it is cut on upstream/main`,
+    );
+  });
+
+  test('a slice still on the end of one that merged: /pd:resume, as the refusal to open it names', () => {
+    assert.equal(step('pr-open', { stack: stack({ ends: [MERGED] }) }), RESUME);
+    assert.equal(step('pr-open', { stack: stack({ ends: [{ ...MERGED, pr: 2874 }] }) }), RESUME, 'its pull request open or not');
+  });
+
+  test('a slice on the end of one closed without merging: /pd:slice, a new cut, as the refusal to open it names', () => {
+    assert.equal(step('pr-open', { stack: stack({ ends: [CLOSED] }) }), RECUT);
+  });
+
+  test('nothing to open and nothing on a settled end: the dashboard, as before', () => {
+    assert.equal(step('pr-open', { stack: stack() }), '/pd:pr-status');
+    assert.equal(step('pr-open', { stack: null }), '/pd:pr-status');
+    assert.equal(step('pr-open', {}), '/pd:pr-status');
+  });
+
+  // A skip is never a pass: a slice whose standing was not read may be one
+  // /pd:resume or /pd:pr was for, and the bare line would claim none is.
+  test('what could not be told is said, on the dashboard and on /pd:pr', () => {
+    const standing = { kind: 'standing', index: 2, error: 'where slice #1 ended is not known here: nothing records it' };
+    const fork = { kind: 'fork', index: 2, base: 'DESKTOP-77/1-first' };
+    const strays = { kind: 'strays', prs: [2875] };
+    assert.equal(step('pr-open', { stack: stack({ unknown: [standing] }) }), '/pd:pr-status — slice #2: where slice #1 ended is not known here: nothing records it');
+    assert.equal(
+      step('pr-open', { stack: stack({ unknown: [fork] }) }),
+      '/pd:pr-status — whether slice #2 opens now is not known: repo.fork is not set, so whether upstream has DESKTOP-77/1-first is not on record',
+    );
+    assert.equal(step('pr-open', { stack: stack({ unknown: [strays] }) }), '/pd:pr-status — which slice has no pull request yet is not known: #2875 is open on no slice of the graph');
+    assert.equal(
+      step('pr-open', { stack: stack({ next: { ...NEXT, index: 3, branch: THIRD }, unknown: [standing] }) }),
+      '/pd:pr 77 — slice #3 has no pull request yet, and opens against main; slice #2: where slice #1 ended is not known here: nothing records it',
+    );
+    assert.equal(
+      step('pr-open', { branches: [{ ...moved, tip: null, moved: false }], stack: stack({ unknown: [standing] }) }),
+      '/pd:pr-status — whether a branch waits for /pd:pr-sync is not known: DESKTOP-77/1-first was not read here; slice #2: where slice #1 ended is not known here: nothing records it',
+    );
+    assert.equal(
+      step('pr-open', { branches: [{ ...moved, tip: null, moved: false }], stack: stack({ next: NEXT }) }),
+      `${OPENS}; whether a branch waits for /pd:pr-sync is not known: DESKTOP-77/1-first was not read here`,
+    );
+  });
+
+  // The order. A round on an open pull request comes first: a maintainer's
+  // run that requested changes, a round under way, a push waiting — each is
+  // /pd:pr-sync's, and its push carries the branch as it stands, as a round
+  // above a merged slice does (skills/pr-sync/cascade.md). Then a slice on a
+  // settled slice's end, /pd:resume before /pd:slice: /pd:resume moves the
+  // first and stops on the second for the person, and a re-cut is read from
+  // branches that stand on today's upstream. Then the series of the e2e, which
+  // /pd:resume and a re-cut would make due again. Then the next slice; then
+  // the dashboard.
+  test("a maintainer's posted rejection comes before every one of them", () => {
+    for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
+      assert.match(step('pr-open', { agentReview: AGENT, stack: stack(facts) }) ?? '', REJECTED);
+    }
+  });
+
+  test('a round under way comes first: review-in-progress reads none of them', () => {
+    const reviewRound = { number: 2871, at: '2026-12-10T14:02:11.000Z' };
+    for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
+      assert.equal(step('review-in-progress', { reviewRound, stack: stack(facts) }), '/pd:pr-sync 2871 — the round on #2871 is under way: its decisions were last kept 2026-12-10 14:02');
+      assert.equal(step('review-in-progress', { stack: stack(facts) }), '/pd:pr-sync <pr>');
+    }
+  });
+
+  test('a branch that no longer stands where its pull request does comes before every one of them', () => {
+    for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
+      assert.match(step('pr-open', { branches: [moved], stack: stack(facts) }) ?? '', MOVED);
+    }
+  });
+
+  test('/pd:resume before /pd:slice, whichever merges first', () => {
+    assert.equal(step('pr-open', { stack: stack({ ends: [{ ...CLOSED, index: 2 }, { ...MERGED, index: 3 }] }) }), RESUME);
+    assert.match(step('pr-open', { stack: stack({ ends: [{ ...CLOSED, index: 2 }, { ...MERGED, index: 3, branch: THIRD }] }) }) ?? '', /^\/pd:resume 77 — DESKTOP-77\/3-third stands on/);
+  });
+
+  test('a slice on a settled end comes before the next slice, /pd:pr for it included', () => {
+    assert.equal(step('pr-open', { stack: stack({ ends: [MERGED], next: { ...NEXT, index: 3, branch: THIRD } }) }), RESUME);
+    assert.equal(step('pr-open', { stack: stack({ ends: [CLOSED], next: NEXT }) }), RECUT);
+  });
+
+  test('a slice on a settled end comes before the series of the e2e; the series before the next slice', () => {
+    assert.equal(step('pr-open', { e2e: due, stack: stack({ ends: [MERGED] }) }), RESUME);
+    assert.equal(step('pr-open', { e2e: due, stack: stack({ ends: [CLOSED] }) }), RECUT);
+    assert.match(step('pr-open', { e2e: due, stack: stack({ next: NEXT }) }) ?? '', /^\/pd:validate 77 — slice #2 ships /);
+  });
+
+  // The series line for /pd:pr is about the slice that ships the spec: on the
+  // next slice it is said; on one already open it is not, as before.
+  test('a series not read is said on /pd:pr when the next slice ships the spec', () => {
+    assert.equal(
+      step('pr-open', { e2e: { ...due, read: false }, stack: stack({ next: NEXT }) }),
+      `/pd:pr 77 — whether a series of ${SPEC} on record ran on slice #2's files as ${SECOND} has them was not read here`,
+    );
+    assert.equal(step('pr-open', { e2e: { ...due, slice: 1, read: false }, stack: stack({ next: NEXT }) }), OPENS);
+  });
+
+  test('a proposed amendment still comes first', () => {
+    const amendment = { id: 'A1', tasks: true };
+    for (const facts of [{ next: NEXT }, { ends: [MERGED] }, { ends: [CLOSED] }]) {
+      assert.equal(step('pr-open', { amendment, stack: stack(facts) }), '/pd:plan 77 — amendment A1 adds or replaces tasks: it is reviewed as a plan before you approve it');
+    }
+  });
+
+  test('no other state reads them', () => {
+    const facts = stack({ ends: [MERGED, CLOSED], next: NEXT, unknown: [{ kind: 'strays', prs: [2875] }] });
+    assert.equal(step('slices-approved', { stack: facts }), '/pd:pr 77');
+    assert.equal(step('preflight-green', { stack: facts }), '/pd:pr 77');
+    assert.equal(step('audited', { stack: facts }), '/pd:slice 77');
+    assert.equal(nextSkill(/** @type {any} */ (record('merged')), { stack: facts }), null);
+  });
+
+  test('the skill that moves a slice on from a settled slice\'s end is one table, which the refusals name too', () => {
+    assert.deepEqual(stateModule.ABOVE_SETTLED, { merged: 'resume', closed: 'slice' });
+    assert.ok(Object.isFrozen(stateModule.ABOVE_SETTLED));
   });
 });
 

@@ -650,6 +650,35 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
+- **From `pr-open`, `pdkit next` never named `/pd:pr` for the next slice, nor
+  the step a slice on a merged or closed slice's end waited for.** `/pd:pr`
+  runs from `pr-open` for the next slice, a session each, as the cheat sheet
+  and the phases page say, and moves no state until its publish: the line read
+  the state and named `/pd:pr-status`. A slice still on the end of one that
+  squash-merged, its pull request open or not, waited for `/pd:resume`, which
+  `pdkit pr create` named when it refused it, and one on the end of a slice
+  closed without merging for a new cut, `/pd:slice`; the line named the
+  dashboard for both. Now `pr-open` reads each slice of the graph as
+  `pr create` would answer for it, from the same functions: `standingOf`, what
+  `prs.json` says merged or closed, and `plannedBase`, the part of
+  `pullRequestBase` that asks no one, which `pr create` and `publish` go
+  through too. It names `/pd:resume <n>` for a slice still on a merged slice's
+  end, `/pd:slice <n>` for one on a closed slice's end, and `/pd:pr <n>` for the
+  first slice in merge order with no pull request yet that opens now, with
+  what it opens against; a slice moved past the merge with its pull request
+  open is `/pd:pr-sync <k>`, as before. The skill for a settled slice's end is
+  one table, which the refusals name too. The order: a maintainer's
+  rejection, the round under way and a push waiting first — rounds on a pull
+  request already open; then `/pd:resume`, then `/pd:slice`; then the series
+  of the e2e; then `/pd:pr`; then the dashboard. `pdkit next` still asks the
+  network nothing: where `pr create` asks upstream whether it has the branch a
+  stacked slice opens against, the record answers, and from a fork the slice
+  below's branch is the fork's — a slice stacked on one still open is not
+  named, as before. What could not be told — where a slice stands, a
+  `repo.fork` not set, a pull request open on no slice of the graph — is said
+  on the line rather than guessed. The session-start summary names the same
+  line, and `/pd:pr-status` names the one `pdkit next` prints for each issue.
+  An issue whose graph has one slice reads none of this.
 - **A slice stacked on one whose pull request merged or closed was measured
   from the branch below.** Upstream merges slices one at a time. A merged
   slice's branch stands where it was cut, or is gone, and its work is

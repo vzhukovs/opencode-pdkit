@@ -35,6 +35,7 @@ import { join } from 'node:path';
 import { issueDir } from '../lib/config.js';
 import * as gate from '../lib/gate.js';
 import * as pr from '../lib/pr.js';
+import * as publishing from '../lib/publishing.js';
 import { openPullRequest, pullRequestBase } from '../lib/publishing.js';
 import { read as readState, transition } from '../lib/state.js';
 import { approvablePlan } from './helpers/approvable-plan.js';
@@ -184,6 +185,77 @@ describe('the base a pull request opens against', () => {
     });
 
     assert.deepEqual(await calls(), []);
+  });
+});
+
+// pullRequestBase short of git and of upstream: `pdkit next` asks it too, with
+// the standing it measured, so the step it names and the refusal cannot
+// disagree. What it leaves to upstream — a base that is not the base branch —
+// `pdkit next` reads from the record instead, and asks the network nothing.
+describe('the base, short of upstream, which pdkit next reads too', () => {
+  const GRAPH = {
+    issue: ISSUE,
+    source: { base: 'main' },
+    slices: [
+      { index: 1, slug: 'api', branch: FIRST, baseSlice: null, files: [] },
+      { index: 2, slug: 'plumbing', branch: SECOND, baseSlice: 1, files: [] },
+    ],
+  };
+  const [first, second] = GRAPH.slices;
+  const MERGED = { index: 1, pr: 6201, state: 'merged', head: null };
+  const END = 'e'.repeat(40);
+  /** What standingOf answers above slice #1, settled as `below`. */
+  const settledAt = (below, onBase) => ({ ok: true, base: END, kind: 'settled', below, onBase, baseBranch: 'upstream/main' });
+  const plan = (entry, over = {}) => publishing.plannedBase({ issue: ISSUE, branch: entry.branch, graph: GRAPH, entry, standing: null, named: null, defaultBase: 'main', ...over });
+  const upstreamOnRecord = (input) => publishing.upstreamOnRecord(input);
+
+  test('the base branch for a slice on it, and nothing left to ask', () => {
+    assert.deepEqual(plan(first), { ok: true, base: 'main', index: 1 });
+  });
+
+  test('a stacked slice, or a base named by hand, is left to upstream: ok is null', () => {
+    assert.deepEqual(plan(second), { ok: null, base: FIRST, index: 2, stackedOn: FIRST, lower: first });
+    assert.deepEqual(plan(second, { named: 'release-1.0' }), { ok: null, base: 'release-1.0', index: 2, stackedOn: FIRST, lower: first });
+  });
+
+  test('above a settled slice, from where it stands: the base branch once it stands there', () => {
+    assert.deepEqual(plan(second, { standing: settledAt(MERGED, true) }), { ok: true, base: 'main', index: 2 });
+    assert.deepEqual(plan(second, { standing: settledAt({ ...MERGED, state: 'closed' }, true) }), { ok: true, base: 'main', index: 2 });
+  });
+
+  test('on a merged slice\'s end, refused naming /pd:resume; on a closed one\'s, naming /pd:slice — and `below` says which', () => {
+    const merged = plan(second, { standing: settledAt(MERGED, false) });
+    assert.equal(merged.ok, false);
+    assert.deepEqual(merged.below, MERGED);
+    assert.match(merged.error, new RegExp(`^${SECOND} stands on eeeeeeeeeeee, where slice #1 ended, and #6201 merged: upstream/main does not have that commit`));
+    assert.match(merged.error, /\/pd:resume 6101 moves the branch onto main past the merge/);
+
+    const closed = plan(second, { standing: settledAt({ ...MERGED, state: 'closed' }, false) });
+    assert.equal(closed.ok, false);
+    assert.equal(closed.below?.state, 'closed');
+    assert.match(closed.error, /a new cut — \/pd:slice 6101, approved again —/);
+
+    assert.deepEqual(plan(second, { standing: settledAt({ ...MERGED, state: 'closed' }, false), named: 'main' }), { ok: true, base: 'main', index: 2 }, '--base main by hand is the person\'s');
+  });
+
+  test('where it stands is not known: refused with standingOf\'s reason, and no `below`', () => {
+    const refused = plan(second, { standing: { ok: false, kind: 'settled', below: MERGED, error: 'where slice #1 ended is not known here: nothing records it' } });
+    assert.deepEqual(refused, { ok: false, error: 'where slice #1 ended is not known here: nothing records it\n' });
+  });
+
+  // Every pull request opens from the fork, and publish pushes there: a branch
+  // of the fork is upstream's only when the fork is upstream itself.
+  test('whether upstream has a branch, as the record says', () => {
+    const fork = { repo: { upstream: 'podman-desktop/podman-desktop', fork: 'contributor1/podman-desktop' } };
+    const same = { repo: { upstream: 'podman-desktop/podman-desktop', fork: 'Podman-Desktop/podman-desktop' } };
+    const unset = { repo: { upstream: 'podman-desktop/podman-desktop', fork: '' } };
+    const book = (state) => ({ issue: ISSUE, updatedAt: null, prs: [{ number: 6201, slice: 1, branch: FIRST, state }] });
+
+    assert.equal(upstreamOnRecord({ config: fork, branch: FIRST, book: book('open') }), false, 'from a fork: the branch is the fork\'s');
+    assert.equal(upstreamOnRecord({ config: same, branch: FIRST, book: book('open') }), true, 'the fork is upstream, and the pull request on it is open');
+    assert.equal(upstreamOnRecord({ config: same, branch: FIRST, book: book('merged') }), false);
+    assert.equal(upstreamOnRecord({ config: same, branch: FIRST, book: null }), false, 'nothing pushed it there');
+    assert.equal(upstreamOnRecord({ config: unset, branch: FIRST, book: book('open') }), null, 'where branches are pushed is not on record');
   });
 });
 

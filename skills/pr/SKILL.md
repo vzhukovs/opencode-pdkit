@@ -408,7 +408,9 @@ When this phase has gone past `budget.turns.pr`, its ceiling in turns, read
 ## Next
 
 `/pd:pr-status` — CI, review and idleness across every open pull request. When a
-reviewer answers, `/pd:pr-sync <pr>`.
+reviewer answers, `/pd:pr-sync <pr>`. With a slice left to open, this command
+again once it can — from a fork, a slice stacked on one still open waits for
+that one's merge.
 
 **Each in a new session**, and this is the boundary that matters most. On the
 issues measured, `pr` and `pr-sync` were a third to over half of what a whole

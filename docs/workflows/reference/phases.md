@@ -251,7 +251,8 @@ code and report, and what they find goes back to the phase that writes it.
 
 - **Runs from** `audited`. A re-cut — joining slices, or splitting a pull
   request already open — runs from `slices-approved`, `preflight-green`,
-  `pr-open` or `review-in-progress`.
+  `pr-open` or `review-in-progress`; from `pr-open`, a new cut of a slice on
+  the end of one closed without merging, which `pdkit next` names.
 - **Steps**
   - a checkpoint;
   - the facts, `pdkit slice suggest`: each changed file's package, layer, task
@@ -287,8 +288,11 @@ code and report, and what they find goes back to the phase that writes it.
 ### `/pd:pr`
 
 - **Runs from** `slices-approved`, a session per slice in merge order;
-  `pr-open`, for the next slice; `quickfix`, once a full preflight found
-  nothing that blocks.
+  `pr-open`, for the next slice with no pull request yet, once it opens now —
+  `pdkit next` names it, after a round on a pull request already open and a
+  slice on a merged or closed slice's end; a slice stacked from a fork on one
+  still open waits for that one to merge; `quickfix`, once a full preflight
+  found nothing that blocks.
 - **Steps**
   - the branch, `pdkit branch create`, or under a graph
     `pdkit slice materialize`; after a round of fixes, which landed on the
@@ -323,8 +327,9 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:pr-status`
 
-- **Runs from** `pr-open`, where the pull request waits on its reviewer; it
-  reads every registered pull request, whatever its issue's state.
+- **Runs from** `pr-open`, where the pull request waits on its reviewer and
+  nothing else is named; it reads every registered pull request, whatever its
+  issue's state.
 - **Steps**
   - `pdkit pr list`: CI, review, idleness, a posted verdict of upstream's
     review skill, the answers owed;
@@ -418,9 +423,10 @@ code and report, and what they find goes back to the phase that writes it.
 
 ### `/pd:resume`
 
-- **Runs from** any state with work out, after a break; `new`, for work that
-  predates the plugin, which `pdkit issue adopt` takes in first — a record
-  written, no edge taken.
+- **Runs from** any state with work out, after a break; `pr-open`, for a slice
+  still on the end of one whose pull request merged, opened or not, which
+  `pdkit next` names; `new`, for work that predates the plugin, which
+  `pdkit issue adopt` takes in first — a record written, no edge taken.
 - **Steps**
   - a checkpoint;
   - what it was waiting on, `pdkit issue blocks --check`; a blocker that has
@@ -438,7 +444,8 @@ code and report, and what they find goes back to the phase that writes it.
     the pull request, while a branch no longer stands where its pull request
     does — of several, the first in merge order. Where the rebase changed the
     files of the slice that ships the codified spec, `/pd:pr-sync` runs the
-    e2e on it before the push.
+    e2e on it before the push. A slice moved past a merge with no pull
+    request yet goes to `/pd:pr`, which `pdkit next` names after them.
 - **Dispatches** `pd-conflict-analyst`, for every conflict of the rebase;
   `pd-implementer`, for each change a conflict in code left on upstream's side
   and for what is red after the rebase; `pd-auditor`, when the rebase touched

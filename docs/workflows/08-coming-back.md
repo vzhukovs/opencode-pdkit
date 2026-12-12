@@ -16,7 +16,8 @@ branch's commit and the pull request's, as `pdkit publish` pushed it or
 `pdkit pr refresh` last read it. Of a stack, the first in merge order, then
 the next once that one is pushed. Once no branch waits for a push,
 `pdkit next 12345` goes back to `/pd:pr-status`, as for any pull request
-waiting on its reviewer.
+waiting on its reviewer — or names `/pd:pr 12345` for a slice the rebase moved
+past a merge that has no pull request yet.
 
 `pdkit drift 12345` measures each slice from **its own** branch point, and says
 separately which upstream commits touched lines the plan cites. A commit in the

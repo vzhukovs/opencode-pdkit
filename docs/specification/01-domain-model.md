@@ -421,8 +421,10 @@ phase again rather than the audit or the preflight. From `pr-open` and
 `review-in-progress`, a maintainer's posted run of upstream's review that
 requested changes on the commit the pull request stands on names `/pd:pr-sync`
 for it. Otherwise `pr-open` names `/pd:pr-status`, since the pull request waits
-on its reviewer — unless a branch waits for `/pd:pr-sync`, or the codified e2e
-has not run on the code a slice ships (both below) — and
+on its reviewer — unless a branch waits for `/pd:pr-sync`, a slice still stands
+on the end of one whose pull request merged or closed, the codified e2e has not
+run on the code a slice ships, or a slice with no pull request yet opens now
+(all below) — and
 `review-in-progress` names `/pd:pr-sync` with the pull request whose decisions
 were kept last in the round under way — those kept since the move before the
 round's own; with none kept in it, the line names a pull request whose branch
@@ -479,8 +481,8 @@ Of several, the first in the slice graph's merge order is named, and the
 others after it. A maintainer's rejection on the head and a round under way
 still come first: each is a round already, and its push carries the branch
 with it. Where git cannot say where a branch stands, or no head of the pull
-request is on record, the line still names `/pd:pr-status` and says which,
-rather than send the issue to a round on a guess. A push made without
+request is on record, the line names no round on a guess: it says which, on
+`/pd:pr-status` or on the next slice's `/pd:pr` (below). A push made without
 `pdkit publish` is on record once a refresh has read it.
 
 And after the cut, code changes where neither the state nor the branch the
@@ -506,12 +508,51 @@ for nothing, nor does a slice whose pull request merged or closed. Where git
 could compare no tree on record, nobody is sent to a phase on it, and the
 line for `/pd:pr` says the series was not read.
 
+And from `pr-open` the next step can be a slice's own, which no state says.
+`/pd:pr` runs from there for the next slice, a session each, and moves no
+state until its publish: the line named the dashboard while a slice waited to
+be opened. Upstream merges slices one at a time, and a slice still standing
+on the end of one that squash-merged waited for `/pd:resume`, one on the end
+of a slice closed without merging for a new cut — `pr create` refused each,
+naming that step, while the line named the dashboard. So `pr-open` reads each
+slice of the graph as `pr create` would answer for it: `plannedBase` in
+`lib/publishing.js`, the part of `pullRequestBase` that asks no one, on where
+the slice stands as every consumer reads it (`standingOf`,
+[`/pd:slice`](04-contracts/slice.md)), with what `prs.json` says merged or
+closed. A slice still on the end of a merged slice, its pull request open or
+not, names `/pd:resume`; one on the end of a closed slice, `/pd:slice`, a new
+cut; and the first slice in merge order with no pull request yet that opens
+now names `/pd:pr`, with what it opens against. The skill for a slice on a
+settled slice's end is one table, `ABOVE_SETTLED`, which the refusals name
+too, so the step named is the one the refusal asks for, and `/pd:pr` is named
+only where `pr create` would open. Where `pr create` asks upstream whether it
+has the branch a stacked slice opens against, `pdkit next` reads the record
+instead and asks the network nothing: every pull request opens from the fork,
+so unless `repo.fork` is upstream itself the slice below's branch is the
+fork's, and a slice stacked on one still open is not named — its reviewer is
+waited on, as before.
+
+The order, where several compete. A maintainer's rejection on the head, the
+round under way and a push waiting come first: each is a round on a pull
+request already open, and its push carries the branch as it stands, as a round
+above a merged slice does. Then `/pd:resume` before `/pd:slice`: it moves the
+one and stops on the other for the person, and a new cut is read from
+branches that stand on today's upstream. Then the series of the e2e, which
+the move past a merge and a new cut would make due again; then the next
+slice's `/pd:pr`; then the dashboard. Where a slice's standing could not be
+told, `repo.fork` is not set, or a pull request is open on no slice of the
+graph and so may be the one a slice seems to lack, the dashboard's line and
+the next slice's say so rather than name a step on a guess. A graph of one
+slice reads none of it: once its pull request is open, nothing is left to
+open.
+
 These facts live outside the record; `lib/next-context.js` gathers them —
-where a branch stands, from git — and `nextStep()` stays a function of what it
-is handed. Every place that prints the step reads them through it alone, so
-they name one step: `pdkit next` and `pdkit state` from the directory they run
-in, the `session-start` summary from the session's, with a task running as
-between phases. The summary used to gather some of them itself, and named the
+where a branch stands, from git; nothing from the network — and `nextStep()`
+stays a function of what it is handed. Every place that prints the step reads
+them through it alone, so they name one step: `pdkit next` and `pdkit state`
+from the directory they run in, the `session-start` summary from the
+session's, with a task running as between phases. The summary used to gather
+some of them itself, and named the
 dashboard where `pdkit next` named a review round, or a phase where it named
 an amendment's review. A fact that will not read — a `prs.json` that is not
 JSON — fails `pdkit next`; the summary, which a session must not lose, names

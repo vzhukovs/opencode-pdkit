@@ -40,6 +40,10 @@
 // branch below deleted; with nothing to say where the slice below ended,
 // refused rather than guessed, and with the branch's reflog to say it. A stack
 // whose slice below is open is the last, and nothing in it changed.
+//
+// And what `pdkit next` names from `pr-open` for each of them — beside the
+// next slice of a graph none of whose slices settled — held to what `pr
+// create` answers: the step its refusal names, or /pd:pr where it would open.
 
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -123,6 +127,10 @@ before(async () => {
       'repo:',
       '  base_branch: main',
       '  package_manager: npm',
+      // Where `pdkit next` reads whether upstream has a slice's branch: in
+      // the fork, as GH_CONFIG says.
+      '  upstream: podman-desktop/podman-desktop',
+      '  fork: contributor1/podman-desktop',
       'branches:',
       "  sliced: 'DESKTOP-{issue}/{index}-{slug}'",
       'slicing:',
@@ -332,6 +340,17 @@ async function recut(issue) {
 /** @param {number} issue */
 function measuredDrift(issue) {
   return drift.collect({ issue, repoRoot: repo, upstream: 'main', home, config: config() });
+}
+
+/**
+ * What `pdkit next` names: the facts lib/next-context.js gathers, read from
+ * the fixture as a checkout of the fork, and the line the machine writes.
+ *
+ * @param {number} issue
+ */
+async function nextLine(issue) {
+  const record = await state.read(issue, { home });
+  return state.nextStep(/** @type {any} */ (record), await nextContext(record, { home, cwd: repo }));
 }
 
 /**
@@ -714,6 +733,16 @@ describe('a slice stacked on one whose pull request closed without merging', () 
     assert.equal(second.branchPoint, lowerTip);
   });
 
+  // Its own pull request is open, and the work it stands on will not land:
+  // the way on the cascade names, and the refusal would.
+  test('pdkit next names a new cut, /pd:slice', async () => {
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:slice ${ISSUE} — slice #1's pull request #937 closed without merging: its work will not land, and ${UPPER} stands on it: ` +
+        'what slice #2 carries is a new cut, approved again',
+    );
+  });
+
   test('its pull request is refused, naming a new cut; --base main by hand is the person’s, and opens', POSIX, async () => {
     await stubGh({ stdout: LOWER });
 
@@ -998,6 +1027,25 @@ describe('a slice with no branch yet, stacked on one that merged', () => {
     await resetMain(seed);
   });
 
+  // /pd:pr cuts it where standingOf says a first cut stands, and pr create
+  // then opens it against main: that is the step named.
+  test('pdkit next names /pd:pr for it, cut on main', async () => {
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:pr ${ISSUE} — slice #2 has no pull request yet, and opens against main: #1 below it merged (#951), and it is cut on main`,
+    );
+  });
+
+  // Outside a checkout git answers for no branch: a slice not read is not
+  // taken for one not cut, and named on that guess.
+  test('outside a checkout of the fork, it is said not to be read, and not named', async () => {
+    const record = await state.read(ISSUE, { home });
+    assert.equal(
+      state.nextStep(/** @type {any} */ (record), await nextContext(record, { home, cwd: stubs })),
+      `/pd:pr-status — slice #2: DESKTOP-${ISSUE}/2-main-long was not read here`,
+    );
+  });
+
   test('is cut on main, which has the merge, and not on the merged branch', async () => {
     const made = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config(), settled: await settledOf(ISSUE) });
 
@@ -1009,14 +1057,17 @@ describe('a slice with no branch yet, stacked on one that merged', () => {
 });
 
 // What `pdkit next` names for such a stack, and that the step it names runs:
-// before /pd:resume the dashboard, which moves nothing; after it, the push
-// /pd:pr-sync makes, whose preflight measures the branch from where it stands.
+// before the move /pd:resume, which moves the branch past the merge — named
+// the dashboard, which moves nothing, it left the pull request carrying the
+// merged slice's commits; after it, the push /pd:pr-sync makes, whose
+// preflight measures the branch from where it stands.
 describe('pdkit next for a stack whose slice below merged', () => {
   const ISSUE = 4730;
   const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
   const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
   let seed;
   let upstream;
+  let lowerTip;
 
   before(async () => {
     seed = await git(['rev-parse', 'main'], repo);
@@ -1025,7 +1076,8 @@ describe('pdkit next for a stack whose slice below merged', () => {
       { index: 1, subject: 'feat(main): exec takes a theme', pr: 947 },
       { index: 2, subject: 'feat(main): line two', pr: 948 },
     ]);
-    await pr.recordPush({ issue: ISSUE, number: 947, head: await git(['rev-parse', LOWER], repo), home });
+    lowerTip = await git(['rev-parse', LOWER], repo);
+    await pr.recordPush({ issue: ISSUE, number: 947, head: lowerTip, home });
     await pr.recordPush({ issue: ISSUE, number: 948, head: await git(['rev-parse', UPPER], repo), home });
     upstream = await squashMerged(ISSUE, 947);
     await git(['checkout', '-q', UPPER], repo);
@@ -1035,14 +1087,14 @@ describe('pdkit next for a stack whose slice below merged', () => {
     await resetMain(seed);
   });
 
-  /** What `pdkit next` gathers and prints. */
-  async function next() {
-    const record = await state.read(ISSUE, { home });
-    return state.nextStep(/** @type {any} */ (record), await nextContext(record, { home, cwd: repo }));
-  }
+  const next = () => nextLine(ISSUE);
 
-  test('before the move: the dashboard, which moves nothing', async () => {
-    assert.equal(await next(), '/pd:pr-status');
+  test('before the move: /pd:resume, which moves it past the merge', async () => {
+    assert.equal(
+      await next(),
+      `/pd:resume ${ISSUE} — ${UPPER} stands on ${lowerTip.slice(0, 8)}, where slice #1 ended, and #947 merged: ` +
+        'main does not have that commit, and the branch moves onto it past the merge',
+    );
   });
 
   test('after /pd:resume moved it: /pd:pr-sync for its pull request, whose preflight measures it from where it stands', async () => {
@@ -1054,6 +1106,167 @@ describe('pdkit next for a stack whose slice below merged', () => {
     assert.equal(context.problem, null, String(context.problem));
     assert.equal(context.base, upstream);
     assert.deepEqual(context.changedFiles, [LONG]);
+  });
+});
+
+// /pd:pr publishes a slice at a time, a session each, and the slice above can
+// be cut — its branch on the slice below — and not opened yet when the slice
+// below merges. `pdkit next` named the dashboard on both sides of the move,
+// while `pr create` refused it on the end of the merged slice naming
+// /pd:resume, and opened it once it stood past the merge.
+describe('pdkit next for a slice with no pull request, stacked on one that merged', () => {
+  const ISSUE = 4732;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+  let seed;
+  let lowerTip;
+
+  before(async () => {
+    seed = await git(['rev-parse', 'main'], repo);
+    await approvedIssue(ISSUE);
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 961 }]);
+    const cut = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config() });
+    assert.equal(cut.ok, true, cut.error);
+    lowerTip = await git(['rev-parse', LOWER], repo);
+    await squashMerged(ISSUE, 961);
+  });
+
+  after(async () => {
+    await resetMain(seed);
+  });
+
+  test('on its end: /pd:resume, the step the refusal to open it names', POSIX, async () => {
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:resume ${ISSUE} — ${UPPER} stands on ${lowerTip.slice(0, 8)}, where slice #1 ended, and #961 merged: ` +
+        'main does not have that commit, and the branch moves onto it past the merge',
+    );
+
+    await stubGh({ stdout: LOWER });
+    const refused = await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, new RegExp(`\\n {2}/pd:resume ${ISSUE} moves the branch onto main past the merge`));
+  });
+
+  test('moved past the merge: /pd:pr, and its pull request opens against main', POSIX, async () => {
+    await git(['rebase', '--quiet', '--onto', 'main', lowerTip, UPPER], repo);
+
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:pr ${ISSUE} — slice #2 has no pull request yet, and opens against main: #1 below it merged (#961), and ${UPPER} stands on a commit main has`,
+    );
+
+    await stubGh({ stdout: LOWER });
+    assert.deepEqual(await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo }), { ok: true, base: 'main', index: 2 });
+    assert.deepEqual(await calls(), []);
+  });
+});
+
+// The same, below it closed without merging: what `pr create` refuses naming
+// a new cut, `pdkit next` names.
+describe('pdkit next for a slice with no pull request, stacked on one closed without merging', () => {
+  const ISSUE = 4733;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+
+  before(async () => {
+    await approvedIssue(ISSUE);
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 963 }]);
+    const cut = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config() });
+    assert.equal(cut.ok, true, cut.error);
+    await pr.markClosed({ issue: ISSUE, number: 963, reason: 'the maintainer took exec another way', home });
+  });
+
+  test('/pd:slice, the step the refusal to open it names', POSIX, async () => {
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:slice ${ISSUE} — slice #1's pull request #963 closed without merging: its work will not land, and ${UPPER} stands on it: ` +
+        'what slice #2 carries is a new cut, approved again',
+    );
+
+    await stubGh({ stdout: UPPER });
+    const refused = await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, new RegExp(`a new cut — /pd:slice ${ISSUE}, approved again —`));
+  });
+});
+
+// From a fork a stack is not expressible: the slice below's branch is the
+// fork's, and upstream refuses a base it does not have. `pdkit next` reads
+// that from the record — repo.fork is not upstream — and asks nothing of the
+// network: the slice is not named, and the reviewer of the slice below is
+// waited on, as before.
+describe('pdkit next for a slice with no pull request, stacked from a fork on one still open', () => {
+  const ISSUE = 4734;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+
+  before(async () => {
+    await approvedIssue(ISSUE);
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 965 }]);
+    await pr.recordPush({ issue: ISSUE, number: 965, head: await git(['rev-parse', LOWER], repo), home });
+  });
+
+  test('not named, cut or not: the dashboard, as before, and the refusal agrees', POSIX, async () => {
+    await stubGh({ stdout: 'unused' });
+    assert.equal(await nextLine(ISSUE), '/pd:pr-status');
+
+    const cut = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config() });
+    assert.equal(cut.ok, true, cut.error);
+    assert.equal(await nextLine(ISSUE), '/pd:pr-status');
+    assert.deepEqual(await calls(), [], 'pdkit next asked upstream nothing');
+
+    await stubGh({ stderr: 'gh: Not Found (HTTP 404)', code: 1 });
+    const refused = await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /Slice #2 is stacked on it/);
+  });
+});
+
+// The general case: /pd:pr runs from `pr-open` for the next slice, and
+// `pdkit next` never named it there.
+describe('pdkit next for two independent slices, the first one open', () => {
+  const ISSUE = 4735;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+  let lowerTip;
+
+  before(async () => {
+    await approvedIssue(ISSUE, { slices: [STACK[0], { slug: 'main-long', title: 'line two', files: [LONG] }] });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 967 }]);
+    lowerTip = await git(['rev-parse', LOWER], repo);
+    await pr.recordPush({ issue: ISSUE, number: 967, head: lowerTip, home });
+  });
+
+  test('/pd:pr for the second, cut or not, and its pull request opens against main', POSIX, async () => {
+    const line = `/pd:pr ${ISSUE} — slice #2 has no pull request yet, and opens against main`;
+    assert.equal(await nextLine(ISSUE), line);
+
+    const cut = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config() });
+    assert.equal(cut.ok, true, cut.error);
+    assert.equal(await nextLine(ISSUE), line);
+
+    await stubGh({ stdout: 'unused' });
+    assert.deepEqual(await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo }), { ok: true, base: 'main', index: 2 });
+    assert.deepEqual(await calls(), []);
+  });
+
+  // A push waiting on the open one is a round already: it comes first.
+  test('a branch that no longer stands where its pull request does comes before it', async () => {
+    await git(['checkout', '-q', LOWER], repo);
+    await writeFiles(repo, { [EXEC]: EXEC_FIX });
+    await commitAll(repo, 'fix(main): trim the theme');
+    try {
+      assert.match(await nextLine(ISSUE), new RegExp(`^/pd:pr-sync 967 — ${LOWER.replaceAll('/', '\\/')} no longer stands where #967 does`));
+    } finally {
+      await git(['reset', '-q', '--hard', lowerTip], repo);
+    }
+    assert.equal(await nextLine(ISSUE), `/pd:pr ${ISSUE} — slice #2 has no pull request yet, and opens against main`);
+  });
+
+  test('once it is open too, the dashboard', async () => {
+    await pr.register({ issue: ISSUE, number: 968, slice: 2, branch: UPPER, base: 'main', home });
+    await pr.recordPush({ issue: ISSUE, number: 968, head: await git(['rev-parse', UPPER], repo), home });
+    assert.equal(await nextLine(ISSUE), '/pd:pr-status');
   });
 });
 

@@ -26,7 +26,13 @@
    `main`. A line that says where the slice below ended is not known names the
    command that records it: run that, then `pdkit drift <n>` again.
 
+   This is the step `pdkit next <n>` names while such a slice stands on the
+   merged slice's end, its pull request open or not. Once it is moved,
+   `pdkit next` names `/pd:pr-sync <k>` for one whose pull request is open,
+   since its branch no longer stands where the pull request does, and
+   `/pd:pr <n>` for one with no pull request yet: it opens against `main`.
+
    A slice stacked on one that **closed** without merging stands on work that
    will not land. Do not move it: moving it drops what it was cut on. Stop, and
    put it to the person: what it carries is a new cut, `/pd:slice <n>`,
-   approved again.
+   approved again — the step `pdkit next <n>` names for it.

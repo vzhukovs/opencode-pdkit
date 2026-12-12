@@ -225,6 +225,27 @@ async function cut(home, pr = null) {
   );
 }
 
+/** The branches of a graph of two slices, `a.ts` and `b.ts`, apart from SLICE. */
+const BELOW = `DESKTOP-${ISSUE}/1-below`;
+const ABOVE = `DESKTOP-${ISSUE}/2-above`;
+
+/**
+ * A graph of two slices cut from `work`: `a.ts` on BELOW, opened as #4001,
+ * and `b.ts` on ABOVE, opened as `above` or not at all, stacked on the first
+ * when `stacked`.
+ */
+async function twoSlices(home, { stacked, above = null }) {
+  await mkdir(dir(home), { recursive: true });
+  const entry = (index, slug, branch, files, baseSlice, pr) => ({
+    index, slug, branch, title: slug, baseSlice, files, layers: ['other'], requirements: [], whySeparate: 'apart', selfJustifying: 'yes', verification: null, pr,
+  });
+  const slices = [entry(1, 'below', BELOW, ['a.ts'], null, 4001), entry(2, 'above', ABOVE, ['b.ts'], stacked ? 1 : null, above)];
+  await writeFile(
+    join(dir(home), 'slices.json'),
+    JSON.stringify({ issue: ISSUE, strategy: 'prefer-independent', updatedAt: READ_AT, source: { base: 'main', ref: sha.ahead, refName: 'work', branch: 'work', repo: null }, hypothesis: null, slices }),
+  );
+}
+
 /** The line that names the validation for SLICE, ending on why its series does not stand. */
 const seriesDue = (why) =>
   new RegExp(`^/pd:validate ${ISSUE} — slice #1 ships ${literally(SPEC)}, and no series of 3 green runs on record ran on its files as ${literally(SLICE)} has them: ${why}$`);
@@ -692,6 +713,64 @@ const CASES = [
       await pullRequests(home, [open(4001, SLICE, sha.fixed, { slice: 1, state: 'merged', mergedAt: READ_AT })]);
       await seriesRecorded(ISSUE, { home, spec: SPEC, tree: shippedTree });
       return SLICE;
+    },
+  },
+  // The slices of a graph from `pr-open`: the next one to open, and one on
+  // the end of a slice whose pull request merged or closed, as `pr create`
+  // would answer for it. One slice, open, is the dashboard as before.
+  {
+    name: 'pr-open, one slice, its pull request open: the dashboard, as before',
+    rule: /^\/pd:pr-status$/,
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await cut(home, 4001);
+      await place(SLICE, sha.shipped);
+      await pullRequests(home, [open(4001, SLICE, sha.shipped, { slice: 1 })]);
+      return SLICE;
+    },
+  },
+  {
+    name: 'pr-open, a second slice with no pull request: /pd:pr for it, which opens against main',
+    rule: new RegExp(`^/pd:pr ${ISSUE} — slice #2 has no pull request yet, and opens against main$`),
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await twoSlices(home, { stacked: false });
+      await place(BELOW, sha.head);
+      await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1 })]);
+      return BELOW;
+    },
+  },
+  {
+    name: 'pr-open, a second slice still on the end of the first, which merged: /pd:resume',
+    rule: new RegExp(
+      `^/pd:resume ${ISSUE} — ${literally(ABOVE)} stands on [0-9a-f]{8}, where slice #1 ended, and #4001 merged: ` +
+        'main does not have that commit, and the branch moves onto it past the merge$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await twoSlices(home, { stacked: true });
+      await place(BELOW, sha.head);
+      await place(ABOVE, sha.ahead);
+      await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1, state: 'merged', mergedAt: READ_AT })]);
+      return ABOVE;
+    },
+  },
+  {
+    name: 'pr-open, a second slice on the end of the first, which closed without merging: /pd:slice, a new cut',
+    rule: new RegExp(
+      `^/pd:slice ${ISSUE} — slice #1's pull request #4001 closed without merging: its work will not land, and ${literally(ABOVE)} stands on it: ` +
+        'what slice #2 carries is a new cut, approved again$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await twoSlices(home, { stacked: true, above: 4002 });
+      await place(BELOW, sha.head);
+      await place(ABOVE, sha.ahead);
+      await pullRequests(home, [
+        open(4001, BELOW, sha.head, { slice: 1, state: 'closed', closedAt: READ_AT }),
+        open(4002, ABOVE, sha.ahead, { slice: 2 }),
+      ]);
+      return ABOVE;
     },
   },
   {

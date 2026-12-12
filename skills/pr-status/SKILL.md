@@ -82,7 +82,12 @@ something:
   request that asks for a human review with one left. `agent:rejected(older
   head)` means the push after it is the answer, and the next run is the
   maintainer's;
-- the next command: `/pd:pr-sync <k>`, `/pd:resume <n>`.
+- the next command: the line `pdkit next <n>` prints for its issue, read
+  after the refreshes above, and no other. It names `/pd:pr-sync <k>` for a
+  round on a pull request, `/pd:resume <n>` for a slice still on a merged
+  slice's end, `/pd:slice <n>` for one on a closed slice's end, and
+  `/pd:pr <n>` for the next slice once it opens; a command picked here
+  instead may be the one `pdkit pr create` then refuses.
 
 Do not summarize the healthy ones beyond their line. A dashboard that says
 something about everything is a dashboard nobody reads to the end.

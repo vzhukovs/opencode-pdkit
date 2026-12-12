@@ -26,6 +26,14 @@
 5. Hand off to `/pd:pr-sync` for accumulated threads and the push. `pdkit next`
    names it with the pull request while a branch no longer stands where its
    pull request does — of several, the first in the slice graph's merge order.
+   A slice moved past a merge with no pull request yet goes to `/pd:pr`, which
+   `pdkit next` names once nothing comes before it.
+
+From `pr-open`, `pdkit next` names this command for a slice still on the end of
+one whose pull request merged, its own pull request open or not: `pr create`
+refuses to open it there, naming this command, and a pull request already open
+stands on commits the base branch does not have until the branch moves past
+the merge.
 
 **Each slice has its own branch point.** It is the `merge-base` of the slice's
 branch with its base, and for a stacked slice the base is the predecessor's

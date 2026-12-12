@@ -65,6 +65,13 @@ same command, same preparation — is taken from that run, and verify says so; a
 one is built again. Preflight takes that run too when the slice's branch has the
 same tree, so a slice's first preflight does not run its scripts again.
 
+Between the slices the issue is `pr-open`, and `pdkit next 12345` names
+`/pd:pr 12345` for the next slice once it can open, after any round on a pull
+request already open. From a fork a slice stacked on one still open waits for
+that one to merge; once it has, `pdkit next` names `/pd:resume 12345` while the
+slice above still stands on the merged one's end, and `/pd:pr 12345` once it
+stands past the merge.
+
 If a review fix lands in a slice that others are stacked on:
 
 ```
