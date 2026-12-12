@@ -677,11 +677,14 @@ and their links go into the repository they were released from.
   checkout stands, since no checkout stands on a branch not cut; `slice
   verify` does not build it as stacked from the change set, and
   `--standalone` builds it alone; preflight names the new cut where it named
-  `materialize`. The skill for a settled slice's end is one table, which the
-  refusals name too. The order: a publish that stopped after its push (below);
-  a maintainer's rejection, the round under way and a push waiting — rounds on
-  a pull request already open; then `/pd:resume`, then `/pd:slice`; then the
-  series of the e2e; then `/pd:pr`; then the dashboard. From
+  `materialize`, and so does `slice re-cut` in each refusal that sends a slice
+  with no branch to be cut — its refusal of a base, which named `--all` and
+  `materialize` both for such a slice, names the one that works. The skill for
+  a settled slice's end is one table, which the refusals name too. The order:
+  a publish that stopped after its push (below); a maintainer's rejection, the
+  round under way and a push waiting — rounds on a pull request already open;
+  then `/pd:resume`, then `/pd:slice`; then the series of the e2e; then
+  `/pd:pr`; then the dashboard. From
   `slices-approved`, which a re-cut brings an issue back to with its pull
   requests kept, and from `preflight-green`, where a publish stopped partway,
   the line named `/pd:pr` while publish refused such a slice; both name

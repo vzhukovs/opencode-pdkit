@@ -335,7 +335,13 @@ answer for every consumer: materialize refuses the first cut, naming a new cut,
 the change set, where it would go on the base branch without that work —
 `--standalone` builds it alone, the question a new cut asks of it — and
 `--commits` is refused the same way; preflight names the new cut where it named
-materialize; and `pr create`, `publish` and `pdkit next` name it too (below). A
+materialize, and so does `slice re-cut`, in each refusal that sends a slice
+with no branch to be cut first — asked for, none read, or one whose file
+decides the base the change set is laid on; and `pr create`, `publish` and
+`pdkit next` name it too (below). The re-cut's base refusal, which named both
+`--all` and materialize for such a slice whatever was true of it, names the
+one that works: `--all` for a branch here that was not asked for, materialize
+for a slice it cuts, the new cut for one it refuses. A
 branch already cut — on the closed slice's end, or on the base branch by an
 older materialize or by hand — is taken or rebuilt where it stands, as any
 branch is. There is no flag to cut it anyway: shipping a closed slice's work

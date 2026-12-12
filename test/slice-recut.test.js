@@ -1001,6 +1001,145 @@ describe('a slice whose pull request closed without merging', () => {
   });
 });
 
+// A slice with no branch, stacked on one whose pull request closed without
+// merging: materialize refuses its first cut, naming a new cut (909d382). The
+// re-cut's refusals that send a slice with no branch to be cut named
+// `pdkit slice materialize` for it all the same. Each now asks what
+// materialize asks, and names the new cut where materialize refuses.
+describe('a slice not cut, stacked on one closed without merging, with no branch to read', () => {
+  const ISSUE = 4707;
+
+  before(async () => {
+    await approvedIssue(ISSUE, {
+      hypothesis: 2,
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'ui-theme', title: 'dark theme', files: [THEME], baseSlice: 1 },
+      ],
+    });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 931 }]);
+    await pr.markClosed({ issue: ISSUE, number: 931, reason: 'the maintainer took exec another way', home });
+  });
+
+  test('no slice has a branch to cut again from: the new cut, which materialize names, and not materialize', async () => {
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.match(result.problems[0].detail, /^no slice has a branch here, so there is nothing to cut the graph again from; /);
+    assert.match(
+      result.problems[0].detail,
+      new RegExp(`#2 is stacked on #1, whose pull request #931 closed without merging, and materialize does not cut it: what it carries is a new cut, /pd:slice ${ISSUE}, approved again$`),
+    );
+    assert.doesNotMatch(result.problems[0].detail, /pdkit slice materialize/);
+
+    const made = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(ui): dark theme', home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(made.ok, false);
+    assert.match(made.error, new RegExp(`/pd:slice ${ISSUE}, approved again$`));
+  });
+
+  test('asked for: the same', async () => {
+    const result = await recut(ISSUE, { index: 2 });
+
+    assert.equal(result.ok, false);
+    assert.match(result.problems[0].detail, new RegExp(`^slice #2 has no branch DESKTOP-${ISSUE}/2-ui-theme here, so there is nothing to cut it again from; `));
+    assert.match(result.problems[0].detail, new RegExp(`what it carries is a new cut, /pd:slice ${ISSUE}, approved again$`));
+    assert.doesNotMatch(result.problems[0].detail, /pdkit slice materialize/);
+  });
+});
+
+// The re-cut lays each branch's files over the working branch, and refuses a
+// base where upstream changed, between where the working branch forks and
+// where the slices' branches stand, a file it would read from the working
+// branch: that of a slice whose branch it did not read. The refusal named both
+// ways that slice could be read, `--all` and materialize, whatever was true of
+// it. It names the one that works: materialize for a slice with no branch, and
+// the new cut once the slice below it closed without merging.
+describe('the base refused on a file of a slice with no branch read', () => {
+  const ISSUE = 4708;
+  const LOWER = `DESKTOP-${ISSUE}/1-main-exec`;
+  let seed;
+
+  before(async () => {
+    seed = await git(['rev-parse', 'main'], repo);
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { [LONG]: lines(), [THEME]: lines() });
+    await commitAll(repo, 'feat: two long files upstream');
+
+    await approvedIssue(ISSUE, {
+      hypothesis: 3,
+      files: { [EXEC]: CUT[EXEC], [LONG]: lines({ 2: 'export const line2 = "two";' }), [THEME]: lines({ 2: 'export const line2 = "dark";' }) },
+      slices: [
+        { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+        { slug: 'main-long', title: 'line two', files: [LONG], baseSlice: 1 },
+        { slug: 'ui-theme', title: 'a dark theme', files: [THEME] },
+      ],
+    });
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 941 }]);
+
+    // Upstream changed both long files far from the slices' lines, after the
+    // working branch forked; slice #3 is cut on that, and #2 not at all.
+    await git(['checkout', 'main'], repo);
+    await writeFiles(repo, { [LONG]: lines({ 19: 'export const line19 = "upstream";' }), [THEME]: lines({ 19: 'export const line19 = "upstream";' }) });
+    await commitAll(repo, 'refactor: upstream changed line 19 of both');
+    const made = await slice.materialize({ issue: ISSUE, index: 3, repoRoot: repo, subject: 'feat(ui): a dark theme', home, config: config() });
+    assert.equal(made.ok, true, made.error);
+    await pr.register({ issue: ISSUE, number: 943, slice: 3, branch: made.branch, base: 'main', home });
+    await git(['checkout', LOWER], repo);
+  });
+
+  after(async () => {
+    await git(['branch', '-f', 'main', seed], repo);
+  });
+
+  // Its branch here, and another slice asked for: --all reads it.
+  test('its branch here, not asked for: --all, and not materialize', async () => {
+    const upper = `DESKTOP-${ISSUE}/2-main-long`;
+    await git(['branch', upper, LOWER], repo);
+    try {
+      const result = await recut(ISSUE, { index: 3 });
+
+      assert.equal(result.ok, false);
+      assert.equal(result.problems[0].check, 'base');
+      assert.match(result.problems[0].detail, /as #2's: cut #2 again from its branch too, with --all$/);
+    } finally {
+      await git(['branch', '-D', upper], repo);
+    }
+  });
+
+  test('stacked on a slice still open: materialize, which cuts it there, and not --all, which has no branch to read', async () => {
+    const before = await untouched(ISSUE, [LOWER, working(ISSUE)]);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.equal(result.problems[0].check, 'base');
+    assert.match(result.problems[0].detail, new RegExp(`^upstream changed ${LONG.replaceAll('/', '\\/')} between [0-9a-f]{12}, where ${working(ISSUE).replaceAll('/', '\\/')} forks, `));
+    assert.match(result.problems[0].detail, new RegExp(`as #2's: materialize it first, pdkit slice materialize --issue ${ISSUE} --slice 2, and cut again$`));
+    assert.doesNotMatch(result.problems[0].detail, /--all/);
+    assert.deepEqual(await untouched(ISSUE, [LOWER, working(ISSUE)]), before);
+  });
+
+  test('once the slice below closed without merging: the new cut, which materialize names, and not materialize', async () => {
+    await pr.markClosed({ issue: ISSUE, number: 941, reason: 'the maintainer took exec another way', home });
+    const before = await untouched(ISSUE, [LOWER, working(ISSUE)]);
+
+    const result = await recut(ISSUE);
+
+    assert.equal(result.ok, false);
+    assert.equal(result.problems[0].check, 'base');
+    assert.match(
+      result.problems[0].detail,
+      new RegExp(`as #2's: #2 is stacked on #1, whose pull request #941 closed without merging, and materialize does not cut it: what it carries is a new cut, /pd:slice ${ISSUE}, approved again$`),
+    );
+    assert.doesNotMatch(result.problems[0].detail, /materialize it first|pdkit slice materialize/);
+    assert.deepEqual(await untouched(ISSUE, [LOWER, working(ISSUE)]), before);
+
+    const made = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config(), settled: await settledOf(ISSUE) });
+    assert.equal(made.ok, false);
+    assert.match(made.error, new RegExp(`/pd:slice ${ISSUE}, approved again$`));
+  });
+});
+
 // After a join or a split is approved, a slice of the new cut can stand, until
 // it is cut, on a branch cut for other files: one that keeps its pull request,
 // or the name a slice before it had. Read as the slice, a file the new cut
