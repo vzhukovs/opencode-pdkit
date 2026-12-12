@@ -57,6 +57,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import plugin from '../opencode/server.js';
 import { PLUGIN_ROOT } from '../lib/commands/support.js';
 import { cutDecision } from '../lib/hooks/cut.js';
+import { failed, ran, readDirectory, readDirectory230, readMedia, readMedia230, readPage, readPage230, readWhole, readWhole230, results, toolCall } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -147,28 +148,17 @@ async function loaded(t, directory) {
 /** A text part, as a result carries it. */
 const text = (value) => ({ type: 'text', text: value });
 
-/** How many lines a page holds: none when it is empty. */
-const count = (content) => (content === '' ? 0 : content.split('\n').length);
+/** A page of a text file, as the read tool of Open Code 2.4.1 reports one (readPage, F358). */
+const page = readPage;
 
-/**
- * A page of a text file, as the read tool of Open Code 2.4 reports one
- * (F358): where it starts, how many lines it holds, and, when lines follow
- * it, the line to go on from.
- */
-const page = (content, offset, next) => ({ type: 'text', offset, lineCount: count(content), ...(next === undefined ? {} : { next }), content });
+/** A whole file, as Open Code 2.4.1 reports one read with neither offset nor limit while it has at most 2000 lines and 50 KB (readWhole, F358). */
+const whole = readWhole;
 
-/**
- * A whole file, as 2.4 reports one read with neither offset nor limit while
- * it has at most 2000 lines and 50 KB (F358): a page from its first line
- * with none after it, which keeps the file's last line feed.
- */
-const whole = (content) => ({ type: 'text', offset: 1, lineCount: count(content.replace(/\n$/, '')), content });
+/** A page of a text file, as Open Code 2.3.0 reported one (readPage230, F48): whether lines follow it is a flag. */
+const page230 = readPage230;
 
-/** A page of a text file, as Open Code 2.3.0 reported one (F48): whether lines follow it is a flag. */
-const page230 = (content, offset, truncated, next) => ({ type: 'text-page', content, mime: 'video/mp2t', offset, truncated, ...(next === undefined ? {} : { next }) });
-
-/** A whole file, as 2.3.0 reported one under 50 KB read with neither offset nor limit, however many lines it had (F48). */
-const whole230 = (path, content) => ({ type: 'file', uri: `file:///${path}`, name: path, content, encoding: 'utf8', mime: 'video/mp2t' });
+/** A whole file, as 2.3.0 reported one under 50 KB read with neither offset nor limit, however many lines it had (readWhole230, F48). */
+const whole230 = readWhole230;
 
 /**
  * The lines of a read's output the model is shown, and whether the tool
@@ -186,45 +176,28 @@ function shown(output) {
 }
 
 /**
- * execute.after's event for a read that ran, as Open Code reports it (F358,
- * F48, F50): the output, and the text the model reads — a header, the lines
- * with their numbers, and the tool's note when lines follow.
+ * execute.after's event for a read that ran, as Open Code delivers it (ran;
+ * the call as 2.4.1 delivers it, the output of the version given — F358, F48,
+ * F50): the output, and the text the model reads — a header, the lines with
+ * their numbers, and the tool's note when lines follow.
  */
 function read(input, output) {
   const { lines, start, next } = shown(output);
   const body = [`Read file ${input.path}, lines ${start}-${start + lines.length - 1}`, ...lines.map((line, i) => `${start + i}: ${line}`)];
   if (next !== undefined) body.push(`[Output truncated. Continue reading with offset: ${next}]`);
-  return {
-    tool: 'read',
-    sessionID: 'ses_read',
-    agent: 'build',
-    messageID: 'msg_read',
-    id: 'call_read',
-    input,
-    status: 'completed',
-    result: { output, content: [text(body.join('\n'))], metadata: { truncated: next !== undefined } },
-  };
+  return ran(toolCall('read', input, { sessionID: 'ses_read', messageID: 'msg_read', id: 'call_read' }), { output, content: [text(body.join('\n'))], metadata: { truncated: next !== undefined } });
 }
 
 /**
- * execute.after's event for a grep that ran (F52): the matches, each line
- * with its line feed, the text the model reads, and whether the limit cut
- * them.
+ * execute.after's event for a grep that ran, as Open Code 2.4.1 delivers it
+ * (ran, results.grep, F52): the matches, each line with its line feed, the
+ * text the model reads, and whether the limit cut them.
  */
 function grep(input, lines, truncated) {
-  const matches = lines.map((line, i) => ({ entry: { path: 'api.d.ts', type: 'file' }, line: i + 1, offset: 0, text: `${line}\n`, submatches: [] }));
-  const body = [`Found ${matches.length} matches`, `${join(session, 'api.d.ts')}:`, ...matches.map((match) => `  Line ${match.line}: ${match.text}`)];
-  if (truncated) body.push('', `(Results are truncated: showing first ${matches.length} results. Consider using a more specific path or pattern.)`);
-  return {
-    tool: 'grep',
-    sessionID: 'ses_grep',
-    agent: 'build',
-    messageID: 'msg_grep',
-    id: 'call_grep',
-    input,
-    status: 'completed',
-    result: { output: matches, content: [text(body.join('\n'))], metadata: { matches: matches.length, truncated } },
-  };
+  const { output, metadata } = results.grep(lines.map((line) => `${line}\n`), truncated);
+  const body = [`Found ${output.length} matches`, `${join(session, 'api.d.ts')}:`, ...output.map((match) => `  Line ${match.line}: ${match.text}`)];
+  if (truncated) body.push('', `(Results are truncated: showing first ${output.length} results. Consider using a more specific path or pattern.)`);
+  return ran(toolCall('grep', input, { sessionID: 'ses_grep', messageID: 'msg_grep', id: 'call_grep' }), { output, content: [text(body.join('\n'))], metadata });
 }
 
 /** The lines a search matched, as the grep tool keeps them: each with its line feed. */
@@ -307,7 +280,8 @@ describe('the rule of 06-hooks.md for post-read, on the read and grep tools', ()
     const { ran: hooks, log } = await loaded(t);
 
     for (const tool of ['glob', 'webfetch', 'todowrite', 'Read']) {
-      const event = { ...read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), tool };
+      // A read's result under another tool's name: what no post hook should take for a read.
+      const event = { ...read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), tool, info: { name: tool } };
       const { before, now } = await hooked(hooks, event);
       assert.deepEqual(now, before, tool);
     }
@@ -363,7 +337,7 @@ describe('every window the read tool reports, and none it does not, through the 
     ['a whole file with a line cut at 2000 characters', { path: 'long.ts' }, whole(`${'x'.repeat(2000)}... (line truncated to 2000 chars)\n{`)],
     ['a page of all of a file', { path: 'small.ts', offset: 1, limit: 2000 }, page(open(120), 1)],
     ['an empty page', { path: 'empty.txt', offset: 5 }, page('', 1)],
-    ['a directory', { path: 'packages', limit: 1 }, { type: 'directory', entries: ['main/'], next: 2 }],
+    ['a directory', { path: 'packages', limit: 1 }, readDirectory(['main/'], 2)],
   ];
   for (const [label, input, output] of QUIET) {
     test(`${label} → nothing`, async (t) => {
@@ -378,7 +352,7 @@ describe('every window the read tool reports, and none it does not, through the 
 
   test('an image → nothing', async (t) => {
     const { ran: hooks, log } = await loaded(t);
-    const event = read({ path: 'a.png' }, { type: 'media', uri: 'file:///a.png', mime: 'image/png', name: 'a.png' });
+    const event = read({ path: 'a.png' }, readMedia('a.png'));
     event.result.content = [text('Image read successfully'), { type: 'file', uri: 'data:image/png;base64,e3t7', mime: 'image/png', name: 'a.png' }];
 
     const { before, now } = await hooked(hooks, event);
@@ -412,8 +386,8 @@ describe('a read as Open Code 2.3.0 reported it, through the bridge', () => {
   for (const [label, input, output] of [
     ['a whole file of 3000 lines', { path: 'api.d.ts' }, whole230('api.d.ts', open(3000))],
     ['a page of all of a file', { path: 'small.ts', offset: 1, limit: 2000 }, page230(open(120), 1, false)],
-    ['a directory', { path: 'packages', limit: 1 }, { type: 'list-page', entries: [{ path: 'main/', type: 'directory' }], truncated: true, next: 2 }],
-    ['an image', { path: 'a.png' }, { type: 'file', uri: 'file:///a.png', name: 'a.png', content: 'e3t7', encoding: 'base64', mime: 'image/png' }],
+    ['a directory', { path: 'packages', limit: 1 }, readDirectory230(['main/'], 2)],
+    ['an image', { path: 'a.png' }, readMedia230('a.png')],
   ]) {
     test(`${label} → nothing`, async (t) => {
       const { ran: hooks, log } = await loaded(t);
@@ -511,7 +485,7 @@ describe('what only Open Code has', () => {
       ['read', { path: 'bin.dat' }, 'Cannot read binary file: bin.dat'],
       ['grep', { pattern: '(' }, 'Invalid regex pattern: rg: regex parse error'],
     ]) {
-      const event = { tool, sessionID: 'ses_x', agent: 'build', messageID: 'msg_x', id: 'call_x', input, status: 'error', error: new Error(message) };
+      const event = failed(toolCall(tool, input, { sessionID: 'ses_x', messageID: 'msg_x', id: 'call_x' }), message);
       await hooks(event);
       assert.equal('result' in event, false, message);
     }

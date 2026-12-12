@@ -45,6 +45,7 @@ import { recordDecisions, register } from '../lib/pr.js';
 import { adopt, allocateRequirement, movesFrom, setOwns, transition } from '../lib/state.js';
 import { WIRING } from '../opencode/bridge/hooks.js';
 import { subagentStop as subagentStopPayloads } from '../opencode/bridge/payload.js';
+import { childRecord, idleEvent } from './helpers/opencode-events.js';
 import { database } from './helpers/opencode-db.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 
@@ -151,8 +152,9 @@ describe('the hook is registered where subagents finish', () => {
   // if every agent is in it.
   test('for every agent', () => {
     for (const agent of ['pd-implementer', 'pd-scout', 'general', 'explore', 'another-plugins-agent']) {
-      const session = { parentID: 'ses_parent', agent, location: { directory: WORKTREE } };
-      const payloads = subagentStopPayloads({ sessionID: 'ses_child' }, { session, root: 'ses_parent', held: false });
+      // The event and the record, as Open Code 2.3.0 and 2.4.1 deliver them (test/helpers/opencode-events.js).
+      const session = childRecord('ses_child', WORKTREE, 'ses_parent', agent);
+      const payloads = subagentStopPayloads(idleEvent('ses_child'), { session, root: 'ses_parent', held: false });
 
       assert.equal(payloads.length, 1, `the stop of ${agent} is not looked at`);
       assert.equal(payloads[0].agent_type, agent);

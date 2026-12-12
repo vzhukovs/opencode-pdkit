@@ -46,6 +46,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import plugin from '../opencode/server.js';
 import { PLUGIN_ROOT } from '../lib/commands/support.js';
 import { cutDecision } from '../lib/hooks/cut.js';
+import { ran, readWhole, results, toolCall } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -128,24 +129,13 @@ const text = (value) => ({ type: 'text', text: value });
 
 /**
  * execute.after's event for a command the shell tool ran in the foreground,
- * as Open Code reports it (F264): the command's stdout and stderr as one
- * output, its exit code beside it, and the same output as the result's text,
- * with a part of its own for an exit code other than 0.
+ * as Open Code 2.4.1 delivers it (ran, results.shell, F264): the command's
+ * stdout and stderr as one output, its exit code beside it, and the same
+ * output as the result's text, with a part of its own for an exit code other
+ * than 0.
  */
-const shell = (command, output, { exitCode = 0, workdir } = {}) => ({
-  tool: 'shell',
-  sessionID: 'ses_bash',
-  agent: 'build',
-  messageID: 'msg_bash',
-  id: 'call_bash',
-  input: workdir === undefined ? { command } : { command, workdir },
-  status: 'completed',
-  result: {
-    output: { output, exitCode, wallTimeSeconds: 0.02 },
-    content: [text(output), ...(exitCode === 0 ? [] : [text(`Exit code: ${exitCode}`)])],
-    metadata: { status: 'completed', truncated: false, exit: exitCode },
-  },
-});
+const shell = (command, output, { exitCode = 0, workdir } = {}) =>
+  ran(toolCall('shell', workdir === undefined ? { command } : { command, workdir }, { sessionID: 'ses_bash', messageID: 'msg_bash', id: 'call_bash' }), results.shell(output, exitCode));
 
 /** The result a call has after the hooks, given the one it had before. */
 async function hooked(hooks, event) {
@@ -344,14 +334,16 @@ describe('what only Open Code has', () => {
 describe('beside the other tools', () => {
   test('the result of a call of another tool is left alone, whatever it shows', async (t) => {
     const { ran: hooks, log } = await loaded(t);
-    const shown = (tool, input) => ({ ...shell('head -40 api.d.ts', CUT), tool, input, result: { output: {}, content: [text(CUT)] } });
+    /** A call of another tool that shows the cut block, as Open Code 2.4.1 delivers it — through no window, so post-read has nothing to say either. */
+    const shown = (tool, input, result) => ran(toolCall(tool, input, { sessionID: 'ses_bash', messageID: 'msg_bash', id: 'call_bash' }), result);
 
     for (const event of [
-      shown('read', { path: 'api.d.ts', offset: 4522, limit: 4 }),
-      shown('grep', { pattern: 'namespace env', path: '.' }),
+      shown('read', { path: 'api.d.ts' }, { output: readWhole(`${CUT}\n`), content: [text(CUT)], metadata: { truncated: false } }),
+      shown('grep', { pattern: 'namespace env', path: '.' }, results.grep([`${CUT}\n`], false)),
       // A tool of another plugin's that runs a command: the gate reads it
-      // (§13 DV5); post-bash, whose matcher was Bash, does not.
-      { ...shell('head -40 api.d.ts', CUT), tool: 'terminal_run' },
+      // (§13 DV5); post-bash, whose matcher was Bash, does not. No probe ran
+      // one: its result here is the shell tool's.
+      shown('terminal_run', { command: 'head -40 api.d.ts' }, results.shell(CUT, 0)),
     ]) {
       const { before, now } = await hooked(hooks, event);
       assert.deepEqual(now, before, event.tool);
@@ -481,7 +473,7 @@ describe('no answer leaves the result as the tool gave it, and says why', () => 
       },
     });
 
-    const read = { ...shell('head -40 api.d.ts', CUT), tool: 'read', input: { path: 'api.d.ts' }, result: { output: {}, content: [text(CUT)] } };
+    const read = ran(toolCall('read', { path: 'api.d.ts' }), { output: readWhole(`${CUT}\n`), content: [text(CUT)], metadata: { truncated: false } });
     const { before, now } = await hooked(hooks, read);
 
     assert.deepEqual(now, before);

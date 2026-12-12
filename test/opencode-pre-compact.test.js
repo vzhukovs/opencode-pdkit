@@ -48,6 +48,7 @@ import { start, stop as stopTask } from '../lib/active.js';
 import { issueDir } from '../lib/config.js';
 import { read as readJournal } from '../lib/journal.js';
 import { setOwns, transition } from '../lib/state.js';
+import { compactionEnded, compactionEvent, ranRecord } from './helpers/opencode-events.js';
 import { assertNoNotice, logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -100,26 +101,15 @@ after(async () => {
 /** The `compact` entries of the issue so far. */
 const compacts = async () => readJournal({ issue: ISSUE, event: 'compact' }, { home });
 
-/** The compaction hook's event, as Open Code passes it (F72): the session, and what it is about to summarize. */
-const compacting = (sessionID = PERSON) => ({
-  sessionID,
-  model: { id: 'echo', providerID: 'mock' },
-  system: ['You are a coding agent.'],
-  messages: [{ role: 'user', content: 'join the command arguments' }],
-  options: {},
-  agent: 'build',
-  tools: {},
-});
+/**
+ * The compaction hook's event, as Open Code 2.3.0 and 2.4.1 pass it
+ * (compactionEvent, F72): the session, and what it is about to summarize.
+ */
+const compacting = (sessionID = PERSON) =>
+  compactionEvent(sessionID, { system: [{ type: 'text', text: 'You are a coding agent.' }], messages: [{ role: 'user', content: 'join the command arguments' }] });
 
-/** A session that has run, as ctx.session.get gives it (F270). */
-const ran = (id = PERSON, { directory = repo, parentID } = {}) => ({
-  id,
-  ...(parentID ? { parentID } : {}),
-  projectID: 'global',
-  outcome: 'succeeded',
-  time: { created: 1794850025467, updated: 1794850025924, busy: 1794850025888, idle: 1794850025921 },
-  location: { directory },
-});
+/** A session that has run, as ctx.session.get gives it in Open Code 2.3.0 and 2.4.1 (ranRecord, F270). */
+const ran = (id = PERSON, { directory = repo, parentID } = {}) => ranRecord(id, directory, parentID ? { parentID } : {});
 
 /**
  * An event stream as ctx.event.subscribe gives one: an async iterable, ended
@@ -212,7 +202,7 @@ function host({ directory = repo, sessions = {}, fail = {} } = {}) {
       assert.deepEqual(event, compacting(sessionID), 'the callbacks leave the compaction as it was: no result, no text');
     },
     compacted: (sessionID) => {
-      for (const { push } of streams) push({ type: 'session.compaction.ended', data: { sessionID, reason: 'manual' } });
+      for (const { push } of streams) push(compactionEnded(sessionID, repo));
     },
   };
 }

@@ -48,6 +48,7 @@ import { record as recordAttempt, unblock as unblockTask } from '../lib/attempts
 import { issueDir, paths } from '../lib/config.js';
 import { handle } from '../lib/hooks/session-start.js';
 import { allocateRequirement, setOwns, transition } from '../lib/state.js';
+import { compactionEnded, forkEvent, forkRecord, promptEvent, ranRecord, sessionEvent, sessionRecord } from './helpers/opencode-events.js';
 import { assertNoNotice, logOf, watchNotices } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -114,20 +115,17 @@ async function tokens() {
 /** The tokens still outstanding. */
 const outstanding = async () => (await readdir(paths(home).gates).catch(() => [])).filter((name) => name.endsWith('.json'));
 
-/** A session as ctx.session.get gives one that has never run (F270): created, nothing more. */
-const fresh = (id = PERSON, { directory = repo, parentID } = {}) => ({
-  id,
-  ...(parentID ? { parentID } : {}),
-  projectID: 'global',
-  time: { created: 1794850025467, updated: 1794850025472 },
-  location: { directory },
-});
+// The sessions' records, as ctx.session.get gives them in Open Code 2.3.0 and
+// 2.4.1 (test/helpers/opencode-events.js).
+
+/** A session that has never run (F270): created, nothing more. */
+const fresh = (id = PERSON, { directory = repo, parentID } = {}) => sessionRecord(id, directory, parentID ? { parentID } : {});
 
 /** A session that has run: an execution started, ended and left an outcome (F270). */
-const ran = (id = PERSON, options) => ({ ...fresh(id, options), outcome: 'succeeded', time: { created: 1794850025467, updated: 1794850025924, busy: 1794850025888, idle: 1794850025921 } });
+const ran = (id = PERSON, { directory = repo, parentID } = {}) => ranRecord(id, directory, parentID ? { parentID } : {});
 
-/** A fork, as ctx.session.get gives it right after the fork (F271): the session it came from, no parent. */
-const forkOf = (id, from = PERSON, options) => ({ ...fresh(id, options), fork: { sessionID: from, boundary: { type: 'through', messageID: 'msg_1' } } });
+/** A fork right after the fork (F271): the session it came from, and no parent unless a subagent's session was forked. */
+const forkOf = (id, from = PERSON, { directory = repo, parentID } = {}) => forkRecord(id, directory, from, parentID ? { parentID } : {});
 
 /**
  * A stand-in for setup()'s context, in the repository: just enough for the
@@ -200,10 +198,12 @@ function host({ sessions = {}, fail = {}, events = true, instructions = true } =
     looked,
     streams,
     done,
-    prompt: (sessionID) => since(() => hooks.get('prompt')({ sessionID, messageID: 'msg_1', prompt: { text: 'hello' }, metadata: {}, delivery: 'steer' })),
-    fork: (sessionID) => since(() => hooks.get('fork')({ sessionID })),
+    // The hooks' events, as Open Code 2.3.0 and 2.4.1 deliver them (test/helpers/opencode-events.js).
+    prompt: (sessionID) => since(() => hooks.get('prompt')(promptEvent(sessionID, { text: 'hello' }, { messageID: 'msg_1' }))),
+    fork: (sessionID) => since(() => hooks.get('fork')(forkEvent(sessionID))),
     compacted: (sessionID, type = 'session.compaction.ended') => {
-      for (const { push } of streams) push({ type, data: { sessionID, reason: 'manual' } });
+      const event = type === 'session.compaction.ended' ? compactionEnded(sessionID, repo) : sessionEvent(type, sessionID);
+      for (const { push } of streams) push(event);
     },
   };
 }
@@ -435,7 +435,7 @@ describe('when it runs', () => {
     await stopTask({ worktree: repo, home });
     const { bridge, done } = bridgeOf(t, { sessions: { [PERSON]: ran() } });
 
-    await bridge.startOnCompaction({ type: 'session.compaction.ended', data: { sessionID: PERSON } });
+    await bridge.startOnCompaction(compactionEnded(PERSON, repo));
     assert.deepEqual(done, [{ op: 'remove', sessionID: PERSON, key: KEY }]);
   });
 
@@ -445,7 +445,7 @@ describe('when it runs', () => {
     await tokens();
     const { bridge, done, log } = bridgeOf(t, { sessions: { [PERSON]: ran(PERSON, { directory: linked }) } });
 
-    await bridge.startOnCompaction({ type: 'session.compaction.ended', data: { sessionID: PERSON } });
+    await bridge.startOnCompaction(compactionEnded(PERSON, linked));
     assert.deepEqual(done, []);
     assert.deepEqual(log(), []);
     assert.equal((await outstanding()).length, 2, 'no process');
@@ -455,7 +455,7 @@ describe('when it runs', () => {
     const child = 'ses_child';
     const { bridge, done, log } = bridgeOf(t, { sessions: { [child]: ran(child, { parentID: PERSON }) } });
 
-    await bridge.startOnCompaction({ type: 'session.compaction.ended', data: { sessionID: child } });
+    await bridge.startOnCompaction(compactionEnded(child, repo));
     assert.deepEqual(done, []);
     assert.deepEqual(log(), []);
   });
@@ -465,7 +465,7 @@ describe('when it runs', () => {
     const { bridge, done, looked } = bridgeOf(t, { sessions: { [PERSON]: ran() } });
 
     for (const type of ['session.compaction.started', 'session.compaction.failed', 'session.execution.succeeded']) {
-      await bridge.startOnCompaction({ type, data: { sessionID: PERSON } });
+      await bridge.startOnCompaction(sessionEvent(type, PERSON));
     }
     assert.deepEqual(done, []);
     assert.deepEqual(looked, []);

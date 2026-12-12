@@ -44,6 +44,7 @@ import { refusal } from '../lib/hooks/runner.js';
 import * as gate from '../lib/gate.js';
 import * as journal from '../lib/journal.js';
 import { BRANCH, otherRepository, podmanDesktopClone, readyIssue } from './helpers/gate-fixture.js';
+import { toolCall } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -104,8 +105,8 @@ function host(directory = repo) {
   return { ctx, gate: (event) => callback(event) };
 }
 
-/** execute.before's event for a call. */
-const call = (input, tool = 'shell') => ({ tool, sessionID: 'ses_gate', agent: 'build', messageID: 'msg_gate', id: 'call_gate', input });
+/** execute.before's event for a call, as Open Code 2.4.1 delivers it (toolCall). */
+const call = (input, tool = 'shell') => toolCall(tool, input, { sessionID: 'ses_gate', messageID: 'msg_gate', id: 'call_gate' });
 const shell = (command, fields = {}) => call({ command, ...fields });
 
 /** The gate of the plugin in this checkout, loaded in `directory`. */

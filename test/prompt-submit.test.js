@@ -44,6 +44,7 @@ import { FAIL_CLOSED, HOOK_HANDLERS } from '../lib/hooks/events.js';
 import { argumentKind, handle, parseCommand } from '../lib/hooks/prompt-submit.js';
 import { escapeRegExp as esc } from '../lib/globs.js';
 import { transition } from '../lib/state.js';
+import { promptEvent, ranRecord } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const execFileAsync = promisify(execFile);
@@ -351,14 +352,8 @@ describe('in Open Code: the prompt a pdkit command sends, through the hook bridg
   const STALE = 4343;
   const SESSION = 'ses_person';
 
-  /** A session that has run: session-start, on the same hook, leaves its prompts alone (F270). */
-  const ran = (directory) => ({
-    id: SESSION,
-    projectID: 'global',
-    outcome: 'succeeded',
-    time: { created: 1794850025467, updated: 1794850025924, busy: 1794850025888, idle: 1794850025921 },
-    location: { directory },
-  });
+  /** A session that has run, as Open Code 2.3.0 and 2.4.1 give it (ranRecord): session-start, on the same hook, leaves its prompts alone (F270). */
+  const ran = (directory) => ranRecord(SESSION, directory);
 
   /**
    * A stand-in for setup()'s context in `directory`: just enough for the entry
@@ -397,14 +392,9 @@ describe('in Open Code: the prompt a pdkit command sends, through the hook bridg
     return { ctx, hooks };
   };
 
-  /** The prompt hook's event for what a pdkit command sends: the line as typed, and its label. */
-  const sent = (command, args) => ({
-    sessionID: SESSION,
-    messageID: 'msg_test',
-    prompt: { text: args.trim() === '' ? `/${command}` : `/${command} ${args.trim()}`, files: [], agents: [] },
-    metadata: { source: 'opencode-pdkit', command, arguments: args },
-    delivery: 'steer',
-  });
+  /** The prompt hook's event for what a pdkit command sends, as Open Code 2.3.0 and 2.4.1 deliver it (promptEvent): the line as typed, and its label. */
+  const sent = (command, args) =>
+    promptEvent(SESSION, { text: args.trim() === '' ? `/${command}` : `/${command} ${args.trim()}`, metadata: { source: 'opencode-pdkit', command, arguments: args } });
 
   /** The texts the bridge attached to a prompt. */
   const attached = (event) =>
@@ -478,7 +468,8 @@ describe('in Open Code: the prompt a pdkit command sends, through the hook bridg
 
       assert.equal(message, undefined);
       assert.deepEqual(texts, []);
-      assert.deepEqual(event.prompt.files, []);
+      // A command's prompt comes with no files (promptEvent), and gets none.
+      assert.equal(event.prompt.files, undefined);
       assert.deepEqual(log, []);
     });
   }
@@ -500,7 +491,7 @@ describe('in Open Code: the prompt a pdkit command sends, through the hook bridg
     const cleanup = await plugin.setup(ctx);
     t.after(() => cleanup?.());
 
-    const event = { sessionID: SESSION, messageID: 'msg_test', prompt: { text: `/pd:preflight ${AWAY}` }, metadata: null, delivery: 'steer' };
+    const event = promptEvent(SESSION, { text: `/pd:preflight ${AWAY}` });
     await hooks.get('prompt')(event);
 
     assert.deepEqual(event.prompt, { text: `/pd:preflight ${AWAY}` });

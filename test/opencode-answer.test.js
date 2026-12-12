@@ -26,6 +26,7 @@ import assert from 'node:assert/strict';
 
 import { ATTACHMENT_NAME, answer, combine, withAttachment, withText } from '../opencode/bridge/answer.js';
 import { decide } from '../lib/hooks/runner.js';
+import { results } from './helpers/opencode-events.js';
 
 describe('pre-bash', () => {
   test('a refusal refuses, with the reason as its text', () => {
@@ -446,27 +447,31 @@ describe('combine: one answer for a call several runs decided', () => {
 });
 
 // The way to the model after a tool (F29): a text part at the end of the
-// result's content, after what the tool said.
+// result's content, after what the tool said. The results are a tool's, as
+// Open Code 2.3.0 and 2.4.1 report them (test/helpers/opencode-events.js),
+// but for the shapes no tool reports, which a result another plugin replaced
+// may take (below).
 describe('withText', () => {
   test('adds a text part after the parts the result has, and keeps the rest of it', () => {
-    const result = { output: 'Created file successfully: a.ts', content: [{ type: 'text', text: 'Created file successfully: a.ts' }], metadata: { truncated: false } };
-    assert.deepEqual(withText(result, 'pdkit: a.ts has no license header.'), {
+    const shell = results.shell('a.ts\n', 0);
+    assert.deepEqual(withText(results.write('a.ts'), 'pdkit: a.ts has no license header.'), {
       output: 'Created file successfully: a.ts',
       content: [
         { type: 'text', text: 'Created file successfully: a.ts' },
         { type: 'text', text: '\npdkit: a.ts has no license header.' },
       ],
-      metadata: { truncated: false },
     });
+    assert.deepEqual(withText(shell, 'pdkit: x'), { ...shell, content: [...shell.content, { type: 'text', text: '\npdkit: x' }] });
   });
 
   test('does not change the result it is given', () => {
-    const result = { content: [{ type: 'text', text: 'ok' }] };
+    const result = results.edit('a.ts');
     withText(result, 'more');
-    assert.deepEqual(result, { content: [{ type: 'text', text: 'ok' }] });
+    assert.deepEqual(result, results.edit('a.ts'));
   });
 
-  // As Open Code reads a result (F28), for one another plugin replaced.
+  // As Open Code reads a result (F28), for one another plugin replaced: none
+  // of these is what a tool reports.
   test('reads content as the host does: a string is one part; none is the output, as text', () => {
     assert.deepEqual(withText({ content: 'ok' }, 'x').content, [
       { type: 'text', text: 'ok' },

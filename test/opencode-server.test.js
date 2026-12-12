@@ -38,6 +38,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import plugin from '../opencode/server.js';
 import { HOOK_HANDLERS } from '../lib/hooks/events.js';
 import { minimumVersion, unavailableSummary } from '../lib/opencode-version.js';
+import { compactionEvent, promptEvent, ran as ranCall, readPage, readWhole, results, toolCall } from './helpers/opencode-events.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -76,25 +77,20 @@ const FULL = [
 ];
 
 /**
- * A shell event as execute.before receives it (input as the model wrote it).
- * The bridge runs the real gate on it, in the stand-in's directory — a plain
- * temporary directory, not a repository — where `git status` matches no rule
- * and `git add -A` is refused: nothing proves the directory is not
- * podman-desktop (lib/hooks/scope.js).
+ * A shell event as execute.before receives it from Open Code 2.4.1
+ * (toolCall: input as the model wrote it). The bridge runs the real gate on
+ * it, in the stand-in's directory — a plain temporary directory, not a
+ * repository — where `git status` matches no rule and `git add -A` is
+ * refused: nothing proves the directory is not podman-desktop
+ * (lib/hooks/scope.js).
  */
-const shell = (command = 'git status') => ({
-  tool: 'shell',
-  sessionID: 'ses_test',
-  agent: 'build',
-  messageID: 'msg_test',
-  id: 'call_test',
-  input: { command },
-});
+const shell = (command = 'git status') => toolCall('shell', { command });
 
 /** The directory the stand-in's location names. */
 const DIRECTORY = tmpdir();
 
-const write = () => ({ ...shell(), tool: 'write', input: { path: 'a.txt', content: 'a' } });
+/** A write's event at execute.before, as Open Code 2.4.1 delivers it (toolCall). */
+const write = () => toolCall('write', { path: 'a.txt', content: 'a' });
 
 /**
  * A stand-in for setup()'s context: every hook and transform registration is
@@ -297,18 +293,14 @@ describe('on a supported Open Code', () => {
 
     await plugin.setup(ctx);
 
-    const ran = () => ({ ...shell(), status: 'completed', result: { output: { output: 'ok {\n', exitCode: 0 }, content: [{ type: 'text', text: 'ok {\n' }] } });
+    // The events as Open Code 2.4.1 delivers them (test/helpers/opencode-events.js).
+    const ran = () => ranCall(shell(), results.shell('ok {\n', 0));
     const event = ran();
     for (const after of callbacks('tool.hook execute.after')) await after(event);
     assert.deepEqual(event, ran());
     // A page to the end of a file, which closes what it opens: post-read runs, and has nothing to say.
-    const paged = () => ({
-      ...shell(),
-      tool: 'read',
-      input: { path: 'a.ts', offset: 5 },
-      status: 'completed',
-      result: { output: { type: 'text', offset: 5, lineCount: 2, content: 'a {\n}' }, content: [{ type: 'text', text: 'Read file a.ts, lines 5-6' }] },
-    });
+    const paged = () =>
+      ranCall(toolCall('read', { path: 'a.ts', offset: 5 }), { output: readPage('a {\n}', 5), content: [{ type: 'text', text: 'Read file a.ts, lines 5-6' }], metadata: { truncated: false } });
     const read = paged();
     for (const after of callbacks('tool.hook execute.after')) await after(read);
     assert.deepEqual(read, paged());
@@ -316,13 +308,13 @@ describe('on a supported Open Code', () => {
     // takes the prompt from the event after the hook (F75). prompt-submit
     // looks at a prompt a pdkit command labeled as its own (D6), and a `/pd:`
     // line that arrives as text is not one: no command ran (F78).
-    const asked = () => ({ sessionID: 'ses_1', messageID: 'msg_1', prompt: { text: '/pd:plan 18248' }, metadata: {}, delivery: 'steer' });
+    const asked = () => promptEvent('ses_1', { text: '/pd:plan 18248' });
     const prompt = asked();
     for (const before of callbacks('session.hook prompt')) await before(prompt);
     assert.deepEqual(prompt, asked());
     // pre-compact writes in the journal, never in the compaction: a `result`
     // on the event would be taken for the summary (F72).
-    const compacting = () => ({ sessionID: 'ses_1', model: { id: 'echo', providerID: 'mock' }, system: ['s'], messages: [], options: {}, agent: 'build', tools: {} });
+    const compacting = () => compactionEvent('ses_1', { system: [{ type: 'text', text: 's' }] });
     const compaction = compacting();
     for (const before of callbacks('session.hook compaction')) assert.equal(await before(compaction), undefined);
     assert.deepEqual(compaction, compacting());
@@ -353,7 +345,7 @@ describe('on a supported Open Code', () => {
 
     const [, preWrite] = callbacks('tool.hook execute.before');
     await preWrite(write());
-    await preWrite({ ...write(), tool: 'patch', input: { patchText: '*** Begin Patch\n*** Delete File: a.txt\n*** End Patch' } });
+    await preWrite(toolCall('patch', { patchText: '*** Begin Patch\n*** Delete File: a.txt\n*** End Patch' }));
     await preWrite(shell('git add -A'));
     assert.deepEqual(log(), []);
   });
@@ -371,14 +363,19 @@ describe('on a supported Open Code', () => {
 
     const [afterTool] = callbacks('tool.hook execute.after');
     ctx.location = { ...ctx.location, directory: join(DIRECTORY, 'pdkit-no-such-directory') };
-    const done = (event) => ({ ...event, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } });
+    /**
+     * A call that ran, with what its tool reports, as Open Code 2.4.1 delivers
+     * it (ran, results): a command that exited 1, which post-bash does not look
+     * at either, or a write.
+     */
+    const done = (event) => ranCall(event, event.tool === 'shell' ? results.shell('ok\n', 1) : results.write(event.input.path));
 
     await afterTool(done(shell('git status')));
     assert.deepEqual(log(), []);
 
     const event = done(write());
     await afterTool(event);
-    assert.deepEqual(event.result, { content: [{ type: 'text', text: 'ok' }] });
+    assert.deepEqual(event.result, results.write('a.txt'));
     assert.equal(log().length, 1, log().join('\n'));
     assert.match(log()[0], /^opencode-pdkit: pdkit: hook "post-write" cannot run: its working directory does not exist: .*; allowing$/);
   });
@@ -394,11 +391,9 @@ describe('on a supported Open Code', () => {
 
     const [afterTool] = callbacks('tool.hook execute.after');
     ctx.location = { ...ctx.location, directory: join(DIRECTORY, 'pdkit-no-such-directory') };
-    const done = (event) => ({ ...event, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } });
-
-    const event = done({ ...write(), input: { path: 'notes.md', content: 'There is no `env.uriScheme`.' } });
+    const event = ranCall(toolCall('write', { path: 'notes.md', content: 'There is no `env.uriScheme`.' }), results.write('notes.md'));
     await afterTool(event);
-    assert.deepEqual(event.result, { content: [{ type: 'text', text: 'ok' }] });
+    assert.deepEqual(event.result, results.write('notes.md'));
     // Each hook writes its line when its run ends: in no set order.
     assert.deepEqual(
       log()
@@ -419,7 +414,8 @@ describe('on a supported Open Code', () => {
 
     const [afterTool] = callbacks('tool.hook execute.after');
     ctx.location = { ...ctx.location, directory: join(DIRECTORY, 'pdkit-no-such-directory') };
-    const done = (event, exitCode = 0) => ({ ...event, status: 'completed', result: { output: { output: 'ok', exitCode }, content: [{ type: 'text', text: 'ok' }] } });
+    /** A call that ran, with what its tool reports, as Open Code 2.4.1 delivers it (ran, results). */
+    const done = (event, exitCode = 0) => ranCall(event, event.tool === 'shell' ? results.shell('ok', exitCode) : results.write(event.input.path));
 
     await afterTool(done(shell('git status'), 1));
     assert.deepEqual(log(), []);
@@ -447,21 +443,16 @@ describe('on a supported Open Code', () => {
 
     const [afterTool] = callbacks('tool.hook execute.after');
     ctx.location = { ...ctx.location, directory: join(DIRECTORY, 'pdkit-no-such-directory') };
-    const page = (offset) => ({ type: 'text', offset, lineCount: 1, content: 'a {' });
-    const read = (input, output) => ({ ...shell(), tool: 'read', input, status: 'completed', result: { output, content: [{ type: 'text', text: 'Read file a.ts' }] } });
-    const grep = (truncated) => ({
-      ...shell(),
-      tool: 'grep',
-      input: { pattern: 'a' },
-      status: 'completed',
-      result: { output: [{ entry: { path: 'a.ts', type: 'file' }, line: 1, offset: 0, text: 'a {\n', submatches: [] }], content: [{ type: 'text', text: 'Found 1 matches' }], metadata: { matches: 1, truncated } },
-    });
+    // A read, a grep and a command, as Open Code 2.4.1 delivers them (test/helpers/opencode-events.js).
+    const page = (offset) => readPage('a {', offset);
+    const read = (input, output) => ranCall(toolCall('read', input), { output, content: [{ type: 'text', text: 'Read file a.ts' }], metadata: { truncated: output.next !== undefined } });
+    const grep = (truncated) => ranCall(toolCall('grep', { pattern: 'a' }), results.grep(['a {\n'], truncated, 'a.ts'));
 
     // A whole file, every match, a command: nothing to look at.
-    await afterTool(read({ path: 'a.ts' }, { type: 'text', offset: 1, lineCount: 1, content: 'a {\n' }));
+    await afterTool(read({ path: 'a.ts' }, readWhole('a {\n')));
     await afterTool(read({ path: 'a.ts', offset: 1 }, page(1)));
     await afterTool(grep(false));
-    await afterTool({ ...shell('cat a.ts'), status: 'completed', result: { output: { output: 'a {', exitCode: 1 }, content: [{ type: 'text', text: 'a {' }] } });
+    await afterTool(ranCall(shell('cat a.ts'), results.shell('a {', 1)));
     assert.deepEqual(log(), []);
 
     // A page to the end of the file, and matches the limit cut: one run each.
@@ -653,7 +644,7 @@ describe('a plugin that cannot load refuses every command', () => {
         assert.match(error.message, /refuses rather than allows/);
         return true;
       });
-      await assert.rejects(gate({ ...shell(), tool: 'terminal_run' }), /cannot run: the opencode-pdkit plugin failed to load/);
+      await assert.rejects(gate(toolCall('terminal_run', { command: 'git status' })), /cannot run: the opencode-pdkit plugin failed to load/);
       await gate(write());
       assert.equal(log().length, 1);
       assert.match(log()[0], /failed to load .*every command is refused/);

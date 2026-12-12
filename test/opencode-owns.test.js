@@ -44,6 +44,7 @@ import plugin from '../opencode/server.js';
 import { start, stop } from '../lib/active.js';
 import * as journal from '../lib/journal.js';
 import { setOwns, withdrawTask } from '../lib/state.js';
+import { toolCall } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const execFileAsync = promisify(execFile);
@@ -122,8 +123,8 @@ function host(directory = repo) {
   };
 }
 
-/** execute.before's event for a call. */
-const call = (tool, input) => ({ tool, sessionID: 'ses_owns', agent: 'build', messageID: 'msg_owns', id: 'call_owns', input });
+/** execute.before's event for a call, as Open Code 2.4.1 delivers it (toolCall). */
+const call = (tool, input) => toolCall(tool, input, { sessionID: 'ses_owns', messageID: 'msg_owns', id: 'call_owns' });
 const patchOf = (...lines) => call('patch', { patchText: ['*** Begin Patch', ...lines, '*** End Patch', ''].join('\n') });
 
 /** A call of each write tool on one file, as a model would make it. */

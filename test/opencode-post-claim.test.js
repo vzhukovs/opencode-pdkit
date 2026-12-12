@@ -50,6 +50,7 @@ import { promisify } from 'node:util';
 import plugin from '../opencode/server.js';
 import { PLUGIN_ROOT } from '../lib/commands/support.js';
 import { spdxHeader } from '../lib/upstream.js';
+import { failed as failedCall, ran as ranCall, readWhole, results, toolCall } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const execFileAsync = promisify(execFile);
@@ -168,8 +169,11 @@ async function loaded(t, directory) {
 /** A text part, as a result carries it. */
 const text = (value) => ({ type: 'text', text: value });
 
-/** execute.after's event for a call that ran, with the result the tool gave (F43). */
-const ran = (tool, input, result) => ({ tool, sessionID: 'ses_claim', agent: 'build', messageID: 'msg_claim', id: 'call_claim', input, status: 'completed', result });
+/** The IDs a call's event carries: the session, the message, the call. */
+const IDS = { sessionID: 'ses_claim', messageID: 'msg_claim', id: 'call_claim' };
+
+/** execute.after's event for a call that ran, with the result the tool gave, as Open Code 2.4.1 delivers it (ran, F43). */
+const ran = (tool, input, result) => ranCall(toolCall(tool, input, IDS), result);
 
 /** The path a result names: relative to the session's directory when inside it (F41). */
 const resource = (directory, file) => (relative(directory, file).startsWith('..') ? file : relative(directory, file));
@@ -182,31 +186,22 @@ const document = (written) => `# Notes\n\n${written}\n`;
  * would make it — `path` as the model wrote it, `file` where it lands — with
  * the file left on disk as the tool would have left it. write writes the
  * file whole; edit replaces a placeholder with the text; patch replaces it
- * with the text as added lines, beside a line of context.
+ * with the text as added lines, beside a line of context. Each with the
+ * tool's result (results).
  */
 const TOOLS = {
   write: async (path, file, written, directory = repo) => {
     await writeFile(file, written);
-    const said = `Created file successfully: ${resource(directory, file)}`;
-    return ran('write', { path, content: written }, { output: said, content: [text(said)] });
+    return ran('write', { path, content: written }, results.write(resource(directory, file)));
   },
   edit: async (path, file, written, directory = repo) => {
     await writeFile(file, document(written));
-    const said = `Edited ${resource(directory, file)} (1 replacement)`;
-    return ran('edit', { path, oldString: 'TBD', newString: written }, {
-      output: said,
-      content: [text(said)],
-      metadata: { files: [{ file: resource(directory, file), patch: '', status: 'modified', additions: 1, deletions: 1 }] },
-    });
+    return ran('edit', { path, oldString: 'TBD', newString: written }, results.edit(resource(directory, file)));
   },
   patch: async (path, file, written, directory = repo) => {
     await writeFile(file, document(written));
     const patchText = ['*** Begin Patch', `*** Update File: ${path}`, '@@', ' # Notes', ' ', '-TBD', ...written.split('\n').map((line) => `+${line}`), '*** End Patch'].join('\n');
-    return ran('patch', { patchText }, {
-      output: {},
-      content: [text(`Success. Updated the following files:\nM ${resource(directory, file)}`)],
-      metadata: { files: [{ file: resource(directory, file), patch: '', status: 'modified', additions: 1, deletions: 1 }] },
-    });
+    return ran('patch', { patchText }, results.patch([resource(directory, file)]));
   },
 };
 
@@ -350,7 +345,7 @@ describe('what post-claim reads', () => {
   test('an edit: the new text, not the text it replaces', async (t) => {
     const { ran: hooks } = await loaded(t);
     await writeFile(join(repo, NOTES), document('Done.'));
-    const result = () => ({ output: 'Edited', content: [text('Edited')] });
+    const result = () => results.edit(NOTES);
 
     const removed = await hooked(hooks, ran('edit', { path: NOTES, oldString: FRESH, newString: 'Done.' }, result()));
     assert.deepEqual(removed.now, removed.before);
@@ -361,7 +356,7 @@ describe('what post-claim reads', () => {
 
   test('a patch: the lines it adds, not its context or the lines it removes', async (t) => {
     const { ran: hooks } = await loaded(t);
-    const patch = (...lines) => ran('patch', { patchText: ['*** Begin Patch', `*** Update File: ${NOTES}`, '@@', ...lines, '*** End Patch'].join('\n') }, { output: {}, content: [text('Success.')] });
+    const patch = (...lines) => ran('patch', { patchText: ['*** Begin Patch', `*** Update File: ${NOTES}`, '@@', ...lines, '*** End Patch'].join('\n') }, results.patch([NOTES]));
 
     for (const event of [patch(` ${FRESH}`, '-old', '+new'), patch(' # Notes', `-${FRESH}`, '+Done.')]) {
       const { before, now } = await hooked(hooks, event);
@@ -375,7 +370,7 @@ describe('what post-claim reads', () => {
     const { ran: hooks } = await loaded(t);
     await writeFile(join(repo, NOTES), document('Formatted away.'));
 
-    const { before, now } = await hooked(hooks, ran('write', { path: NOTES, content: FRESH }, { output: 'x', content: [text('x')] }));
+    const { before, now } = await hooked(hooks, ran('write', { path: NOTES, content: FRESH }, results.write(NOTES)));
     assert.match(added(before, now), REMINDER('env.deepLinkHandler'));
   });
 
@@ -411,7 +406,7 @@ describe('what post-claim reads', () => {
   test('only a call that succeeded', async (t) => {
     const { ran: hooks, log } = await loaded(t);
 
-    const failed = { ...ran('edit', { path: NOTES, oldString: 'nope', newString: FRESH }), status: 'error', error: { message: `Could not find oldString in ${NOTES}` } };
+    const failed = failedCall(toolCall('edit', { path: NOTES, oldString: 'nope', newString: FRESH }, IDS), `Could not find oldString in ${NOTES}`);
     const before = structuredClone(failed);
     await hooks(failed);
 
@@ -427,7 +422,7 @@ describe('patch: every markdown file it writes, and one text for the call', () =
       await mkdir(dirname(join(repo, path)), { recursive: true });
       await writeFile(join(repo, path), content);
     }
-    return ran('patch', { patchText: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }, { output: {}, content: [text('Success. Updated the following files:')] });
+    return ran('patch', { patchText: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }, results.patch(Object.keys(files)));
   }
 
   test('what each file needs, in the order of the patch, in one part', async (t) => {
@@ -510,7 +505,7 @@ describe('beside post-write', () => {
     const event = ran(
       'patch',
       { patchText: ['*** Begin Patch', `*** Add File: ${SOURCE}`, '+export const registry = 1;', `*** Add File: ${NOTES}`, `+${FRESH}`, '*** End Patch'].join('\n') },
-      { output: {}, content: [text('Success.')] },
+      results.patch([SOURCE, NOTES]),
     );
     const { before, now } = await hooked(hooks, event);
 
@@ -529,9 +524,11 @@ describe('beside the other tools', () => {
     const { ran: hooks, log } = await loaded(t);
 
     for (const event of [
-      ran('shell', { command: `cat ${DESIGN}`, path: DESIGN }, { output: { stdout: PROPOSAL }, content: [text(PROPOSAL)] }),
-      ran('read', { path: DESIGN }, { output: { type: 'file' }, content: [text(PROPOSAL)] }),
-      ran('grep', { pattern: 'uriScheme' }, { output: {}, content: [text(`Found 1 matches\n${join(repo, DESIGN)}:\n  Line 1: ${PROPOSAL}`)] }),
+      ran('shell', { command: `cat ${DESIGN}`, path: DESIGN }, results.shell(PROPOSAL, 0)),
+      ran('read', { path: DESIGN }, { output: readWhole(PROPOSAL), content: [text(PROPOSAL)], metadata: { truncated: false } }),
+      ran('grep', { pattern: 'uriScheme' }, results.grep([`${PROPOSAL}\n`], false, DESIGN)),
+      // A tool that writes a file of its own (F46), which no probe ran: its
+      // result is made up, and no hook reads it.
       ran('experimental_image_generate', { path: DESIGN, content: PROPOSAL }, { output: {}, content: [text('done')] }),
     ]) {
       const { before, now } = await hooked(hooks, event);
@@ -654,7 +651,7 @@ describe('no answer leaves the result as the tool gave it, and says why', () => 
     const event = ran(
       'patch',
       { patchText: ['*** Begin Patch', '*** Add File: docs/boom.md', '+x', `*** Add File: ${NOTES}`, '+y', '*** End Patch'].join('\n') },
-      { output: {}, content: [text('Success.')] },
+      results.patch(['docs/boom.md', NOTES]),
     );
     const { before, now } = await hooked(hooks, event);
 

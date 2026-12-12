@@ -49,6 +49,7 @@ import { promisify } from 'node:util';
 
 import plugin from '../opencode/server.js';
 import { spdxHeader } from '../lib/upstream.js';
+import { failed as failedCall, ran as ranCall, readWhole, results, toolCall } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const execFileAsync = promisify(execFile);
@@ -151,8 +152,11 @@ async function loaded(t, directory) {
 /** A text part, as a result carries it. */
 const text = (value) => ({ type: 'text', text: value });
 
-/** execute.after's event for a call that ran, with the result the tool gave (F43). */
-const ran = (tool, input, result) => ({ tool, sessionID: 'ses_post', agent: 'build', messageID: 'msg_post', id: 'call_post', input, status: 'completed', result });
+/** The IDs a call's event carries: the session, the message, the call. */
+const IDS = { sessionID: 'ses_post', messageID: 'msg_post', id: 'call_post' };
+
+/** execute.after's event for a call that ran, with the result the tool gave, as Open Code 2.4.1 delivers it (ran, F43). */
+const ran = (tool, input, result) => ranCall(toolCall(tool, input, IDS), result);
 
 /** The path a result names: relative to the session's directory when inside it (F41). */
 const resource = (directory, file) => (relative(directory, file).startsWith('..') ? file : relative(directory, file));
@@ -160,31 +164,22 @@ const resource = (directory, file) => (relative(directory, file).startsWith('..'
 /**
  * A call of each write tool that left `content` in one file, as a model
  * would make it — `path` as the model wrote it, `file` where it lands — with
- * the file written first, as the tool would have.
+ * the file written first, as the tool would have, and the tool's result
+ * (results).
  */
 const TOOLS = {
   write: async (path, file, content, directory = repo) => {
     await writeFile(file, content);
-    const said = `Created file successfully: ${resource(directory, file)}`;
-    return ran('write', { path, content }, { output: said, content: [text(said)] });
+    return ran('write', { path, content }, results.write(resource(directory, file)));
   },
   edit: async (path, file, content, directory = repo) => {
     await writeFile(file, content);
-    const said = `Edited ${resource(directory, file)} (1 replacement)`;
-    return ran('edit', { path, oldString: 'registry = 0', newString: 'registry = 1' }, {
-      output: said,
-      content: [text(said)],
-      metadata: { files: [{ file: resource(directory, file), patch: '', status: 'modified', additions: 1, deletions: 1 }] },
-    });
+    return ran('edit', { path, oldString: 'registry = 0', newString: 'registry = 1' }, results.edit(resource(directory, file)));
   },
   patch: async (path, file, content, directory = repo) => {
     await writeFile(file, content);
     const patchText = ['*** Begin Patch', `*** Update File: ${path}`, '@@', '-export const registry = 0;', '+export const registry = 1;', '*** End Patch'].join('\n');
-    return ran('patch', { patchText }, {
-      output: {},
-      content: [text(`Success. Updated the following files:\nM ${resource(directory, file)}`)],
-      metadata: { files: [{ file: resource(directory, file), patch: '', status: 'modified', additions: 1, deletions: 1 }] },
-    });
+    return ran('patch', { patchText }, results.patch([resource(directory, file)]));
   },
 };
 
@@ -283,12 +278,12 @@ describe('what post-write looks at', () => {
     const { ran: hooks } = await loaded(t);
     const file = join(repo, SOURCE);
 
-    const formatted = ran('write', { path: SOURCE, content: WITH_HEADER }, { output: 'x', content: [text('x')] });
+    const formatted = ran('write', { path: SOURCE, content: WITH_HEADER }, results.write(SOURCE));
     await writeFile(file, BARE);
     const { before, now } = await hooked(hooks, formatted);
     assert.match(added(before, now), NO_HEADER(file));
 
-    const fixed = ran('write', { path: SOURCE, content: BARE }, { output: 'x', content: [text('x')] });
+    const fixed = ran('write', { path: SOURCE, content: BARE }, results.write(SOURCE));
     await writeFile(file, WITH_HEADER);
     const second = await hooked(hooks, fixed);
     assert.deepEqual(second.now, second.before);
@@ -325,7 +320,7 @@ describe('what post-write looks at', () => {
     const { ran: hooks, log } = await loaded(t);
     await writeFile(join(repo, SOURCE), BARE);
 
-    const failed = { ...ran('edit', { path: SOURCE, oldString: 'nope', newString: 'x' }), status: 'error', error: { message: `Could not find oldString in ${SOURCE}` } };
+    const failed = failedCall(toolCall('edit', { path: SOURCE, oldString: 'nope', newString: 'x' }, IDS), `Could not find oldString in ${SOURCE}`);
     const before = structuredClone(failed);
     await hooks(failed);
 
@@ -338,7 +333,7 @@ describe('patch: every file it leaves, and one text for the call', () => {
   /** A completed patch call, its files written as the patch left them. */
   async function patched(files, ...lines) {
     for (const [path, content] of Object.entries(files)) await writeFile(join(repo, path), content);
-    return ran('patch', { patchText: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }, { output: {}, content: [text('Success. Updated the following files:')] });
+    return ran('patch', { patchText: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }, results.patch(Object.keys(files)));
   }
 
   test('what each file needs, in the order of the patch, in one part', async (t) => {
@@ -404,8 +399,10 @@ describe('beside the other tools', () => {
     await writeFile(join(repo, SOURCE), BARE);
 
     for (const event of [
-      ran('shell', { command: `cat ${SOURCE}`, path: SOURCE }, { output: { stdout: BARE }, content: [text(BARE)] }),
-      ran('read', { path: SOURCE }, { output: { type: 'file' }, content: [text(BARE)] }),
+      ran('shell', { command: `cat ${SOURCE}`, path: SOURCE }, results.shell(BARE, 0)),
+      ran('read', { path: SOURCE }, { output: readWhole(BARE), content: [text(BARE)], metadata: { truncated: false } }),
+      // A tool that writes a file of its own (F46), which no probe ran: its
+      // result is made up, and no hook reads it.
       ran('experimental_image_generate', { path: SOURCE }, { output: {}, content: [text('done')] }),
     ]) {
       const { before, now } = await hooked(hooks, event);
@@ -518,7 +515,7 @@ describe('no answer leaves the result as the tool gave it, and says why', () => 
     const event = ran(
       'patch',
       { patchText: ['*** Begin Patch', '*** Add File: packages/main/src/plugin/boom.ts', '+x', `*** Add File: ${SOURCE}`, '+x', '*** End Patch'].join('\n') },
-      { output: {}, content: [text('Success.')] },
+      results.patch(['packages/main/src/plugin/boom.ts', SOURCE]),
     );
     const { before, now } = await hooked(hooks, event);
 

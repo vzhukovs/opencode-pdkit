@@ -50,6 +50,7 @@ import { writeReceipt } from '../lib/evidence.js';
 import { IMPLEMENTER, STALL_LIMIT, handle } from '../lib/hooks/task-completed.js';
 import { read as readJournal } from '../lib/journal.js';
 import { setOwns, transition } from '../lib/state.js';
+import { childRecord, executionEnded, idleEvent, sessionEvent, sessionRecord } from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -115,7 +116,9 @@ const childId = () => `ses_child${(children += 1)}`;
  * session goes idle, and gives back the messages the bridge added to it.
  * `ended` sends an event on the stream the bridge subscribed to; a stream
  * that does not `filter` sends it whatever types were asked for. `fail` names
- * the calls that throw, and is read at each call: a test can change it.
+ * the calls that throw, and is read at each call: a test can change it. The
+ * events are shaped as Open Code 2.3.0 and 2.4.1 deliver them
+ * (test/helpers/opencode-events.js).
  */
 function host({ sessions = {}, fail = {}, events = true, filter = true } = {}) {
   let idle;
@@ -159,11 +162,12 @@ function host({ sessions = {}, fail = {}, events = true, filter = true } = {}) {
     streams,
     stop: async (sessionID) => {
       const before = added.length;
-      await idle({ sessionID, background: [] });
+      await idle(idleEvent(sessionID));
       return added.slice(before);
     },
     ended: async (type, sessionID) => {
-      for (const { push } of streams) push({ type, data: { sessionID } });
+      const event = ['session.execution.failed', 'session.execution.interrupted'].includes(type) ? executionEnded(type, sessionID) : sessionEvent(type, sessionID);
+      for (const { push } of streams) push(event);
       // The bridge reads the stream on its own; let it.
       await new Promise((resolve) => setImmediate(resolve));
     },
@@ -202,18 +206,15 @@ function stream(options, streams) {
   };
 }
 
-/** A session's record, as ctx.session.get gives it (F54): a child of the person's session unless told otherwise. */
-const child = (id, agent = IMPLEMENTER, { parentID = PERSON, directory = repo } = {}) => ({
-  id,
-  parentID,
-  projectID: 'global',
-  agent,
-  title: 'Implement T1',
-  location: { directory },
-});
+/**
+ * A subagent's session record, as ctx.session.get gives it in Open Code 2.3.0
+ * and 2.4.1 (childRecord, F54): a child of the person's session unless told
+ * otherwise.
+ */
+const child = (id, agent = IMPLEMENTER, { parentID = PERSON, directory = repo } = {}) => childRecord(id, directory, parentID, agent, { title: 'Implement T1' });
 
-/** The person's session: no parent, and no agent recorded (F54). */
-const person = (id = PERSON) => ({ id, projectID: 'global', title: 'Session', location: { directory: repo } });
+/** The person's session: no parent, and no agent recorded (sessionRecord, F54). */
+const person = (id = PERSON) => sessionRecord(id, repo, { title: 'Session' });
 
 /** The plugin in this checkout, loaded, with the sessions given. */
 async function loaded(t, options) {

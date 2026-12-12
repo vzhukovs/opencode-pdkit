@@ -49,6 +49,7 @@ import { createBridge } from '../opencode/bridge/hooks.js';
 import { PLUGIN_ROOT } from '../lib/config.js';
 import { handle } from '../lib/hooks/prompt-submit.js';
 import { transition } from '../lib/state.js';
+import { promptEvent, ranRecord, sessionRecord } from './helpers/opencode-events.js';
 import { assertNoNotice, logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -99,26 +100,19 @@ after(async () => {
 /** A pdkit command's label on the prompt it sends (D6): which command, with what. */
 const label = (command = 'pd:preflight', args = `${AWAY}`) => ({ source: 'opencode-pdkit', command, arguments: args });
 
-/** The prompt hook's event (F75): the line a command's execute sent, its label, and the files the person attached. */
-const prompting = ({ metadata = label(), text = `/pd:preflight ${AWAY}`, files = [], sessionID = PERSON } = {}) => ({
-  sessionID,
-  messageID: 'msg_test',
-  prompt: { text, files, agents: [] },
-  metadata,
-  delivery: 'steer',
-});
+/**
+ * The prompt hook's event, as Open Code 2.3.0 and 2.4.1 deliver it
+ * (promptEvent, F75): the line a command's execute sent, its label, and the
+ * files the person attached — none here, as a list; a prompt sent with no
+ * files has no list, a case below.
+ */
+const prompting = ({ metadata = label(), text = `/pd:preflight ${AWAY}`, files = [], sessionID = PERSON } = {}) => promptEvent(sessionID, { text, files, metadata });
 
-/** A session that has run (F270): session-start, on the same hook, leaves its prompts alone. */
-const ran = (directory = main) => ({
-  id: PERSON,
-  projectID: 'global',
-  outcome: 'succeeded',
-  time: { created: 1794850025467, updated: 1794850025924, busy: 1794850025888, idle: 1794850025921 },
-  location: { directory },
-});
+/** A session that has run, as Open Code 2.3.0 and 2.4.1 give it (ranRecord, F270): session-start, on the same hook, leaves its prompts alone. */
+const ran = (directory = main) => ranRecord(PERSON, directory);
 
-/** A session that has never run (F270): its first prompt is where session-start runs. */
-const fresh = (directory = main) => ({ id: PERSON, projectID: 'global', time: { created: 1794850025467, updated: 1794850025467 }, location: { directory } });
+/** A session that has never run (sessionRecord, F270): its first prompt is where session-start runs. */
+const fresh = (directory = main) => sessionRecord(PERSON, directory);
 
 /**
  * A stand-in for setup()'s context, in `directory`: just enough for the entry
@@ -503,7 +497,8 @@ describe('no answer lets the prompt through, and says why', () => {
   test('a prompt the bridge cannot attach to', async () => {
     const lines = [];
     const bridge = createBridge(host().ctx, { root: ROOT, settings: { models: {} }, log: (line) => lines.push(line) });
-    const event = { sessionID: PERSON, messageID: 'msg_test', metadata: label(), delivery: 'steer' };
+    // The event of a labeled prompt with no prompt in it: no shape any version sends.
+    const event = { ...promptEvent(PERSON, { metadata: label() }), prompt: undefined };
 
     assert.equal(await bridge.promptSubmit(event), undefined);
     assert.equal(lines.length, 1, lines.join('\n'));

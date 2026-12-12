@@ -17,16 +17,37 @@
  ***********************************************************************/
 
 // Tests for opencode/bridge/payload.js: Open Code's events, as the Claude Code
-// payloads pdkit's handlers read. The events are shaped as execute.before
-// receives them (an input as the model wrote it); what is pinned is the field
-// each handler reads, and the working directory, which a handler that is given
-// none takes from the process — the server's, not the session's.
+// payloads pdkit's handlers read. The events are shaped as Open Code 2.4.1
+// delivers them (test/helpers/opencode-events.js, which says where each shape
+// comes from), and the calls' events once more as 2.3.0 delivered them, the
+// oldest the plugin runs on; what is pinned is the field each handler reads,
+// and the working directory, which a handler that is given none takes from
+// the process — the server's, not the session's.
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { join, resolve, win32 } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import {
+  childRecord,
+  compactionEvent,
+  idleEvent,
+  promptEvent,
+  ran,
+  readDirectory,
+  readDirectory230,
+  readMedia,
+  readMedia230,
+  readPage,
+  readPage230,
+  readWhole,
+  readWhole230,
+  results,
+  sessionRecord,
+  toolCall,
+  toolCall230,
+} from './helpers/opencode-events.js';
 import {
   LABEL_SOURCE,
   hostPath,
@@ -45,8 +66,11 @@ import {
 
 const DIRECTORY = join(tmpdir(), 'project');
 
-/** execute.before's event for a call. */
-const call = (input, tool = 'shell') => ({ tool, sessionID: 'ses_test', agent: 'build', messageID: 'msg_test', id: 'call_test', input });
+/** execute.before's event for a call, as Open Code 2.4.1 delivers it (toolCall). */
+const call = (input, tool = 'shell') => toolCall(tool, input);
+
+/** What a write tool reports for a call, as Open Code 2.3.0 and 2.4.1 report it (results); write's shape for any other tool, which no write hook reads. */
+const writeResult = (tool, input) => (tool === 'edit' ? results.edit(input?.path) : tool === 'patch' ? results.patch([]) : results.write(input?.path));
 
 describe('pre-bash', () => {
   test("is Claude Code's PreToolUse on Bash, with the command, the directory and the session", () => {
@@ -229,8 +253,8 @@ describe('pre-write', () => {
 describe('post-write', () => {
   const HOME = join(tmpdir(), 'home');
   const host = { directory: DIRECTORY, home: HOME };
-  /** execute.after's event for a call that ran. */
-  const done = (input, tool, status = 'completed') => ({ ...call(input, tool), status, result: { content: [{ type: 'text', text: 'ok' }] } });
+  /** execute.after's event for a call that ran, as Open Code 2.4.1 delivers it (ran). */
+  const done = (input, tool, status = 'completed') => ran(call(input, tool), writeResult(tool, input), status);
   const patch = (...lines) => done({ patchText: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }, 'patch');
 
   /** The payload for one file. */
@@ -326,8 +350,8 @@ describe('post-write', () => {
 describe('post-claim', () => {
   const HOME = join(tmpdir(), 'home');
   const host = { directory: DIRECTORY, home: HOME };
-  /** execute.after's event for a call that ran. */
-  const done = (input, tool, status = 'completed') => ({ ...call(input, tool), status, result: { content: [{ type: 'text', text: 'ok' }] } });
+  /** execute.after's event for a call that ran, as Open Code 2.4.1 delivers it (ran). */
+  const done = (input, tool, status = 'completed') => ran(call(input, tool), writeResult(tool, input), status);
   const patch = (...lines) => done({ patchText: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }, 'patch');
 
   /** The payload for one file, with the text written in it. */
@@ -440,19 +464,15 @@ describe('post-claim', () => {
 // post-bash reads the command and what it printed (post-bash.js), so its
 // payload carries both — for a command that the shell tool ran and that exited
 // 0, which is what Claude Code ran PostToolUse on. The result is shaped as the
-// shell tool reports it to execute.after (F264).
+// shell tool reports it to execute.after (results.shell, F264).
 describe('post-bash', () => {
   const host = { directory: DIRECTORY };
-  /** What the shell tool reports for a command that ran in the foreground and exited `exitCode`. */
-  const shellResult = (output, exitCode) => ({
-    output: { output, exitCode, wallTimeSeconds: 0.02 },
-    content: [{ type: 'text', text: output }, ...(exitCode === 0 ? [] : [{ type: 'text', text: `Exit code: ${exitCode}` }])],
-    metadata: { status: 'completed', truncated: false, exit: exitCode },
-  });
+  /** What the shell tool reports for a command that ran in the foreground and exited `exitCode` (results.shell). */
+  const shellResult = (output, exitCode) => results.shell(output, exitCode);
   /** A block left open, as a command that exited 0 printed it. */
   const OPEN = shellResult('namespace env {\n', 0);
-  /** execute.after's event for a call that ran. */
-  const done = (input, { result = OPEN, tool = 'shell', status = 'completed' } = {}) => ({ ...call(input, tool), status, result });
+  /** execute.after's event for a call that ran, as Open Code 2.4.1 delivers it (ran). */
+  const done = (input, { result = OPEN, tool = 'shell', status = 'completed' } = {}) => ran(call(input, tool), result, status);
 
   test("is Claude Code's PostToolUse on Bash, with the command, what it printed, the directory and the session", () => {
     assert.deepEqual(postBash(done({ command: 'sed -n 1,40p api.d.ts' }), host), [
@@ -566,30 +586,19 @@ describe('post-read', () => {
   const API = join(DIRECTORY, 'api.d.ts');
   const { host } = hostWith({ [API]: 4700 });
 
+  /** A page of a text file, as the read tool of Open Code 2.4.1 reports one (readPage, F358). */
+  const page = readPage;
+  /** A page of a text file, as Open Code 2.3.0 reported one (readPage230, F48): whether lines follow it is a flag. */
+  const page230 = readPage230;
   /**
-   * A page of a text file, as the read tool of Open Code 2.4 reports one
-   * (F358): where it starts, how many lines it holds, and, when lines follow
-   * it, the line to go on from.
+   * execute.after's event for a read that ran, as Open Code 2.4.1 delivers it
+   * (ran), with the page as its output; the metadata says whether lines
+   * follow it.
    */
-  const page = (content, offset, next) => ({ type: 'text', offset, lineCount: content === '' ? 0 : content.split('\n').length, ...(next === undefined ? {} : { next }), content });
-  /** A page of a text file, as Open Code 2.3.0 reported one (F48): whether lines follow it is a flag. */
-  const page230 = (content, offset, truncated, next) => ({ type: 'text-page', content, mime: 'video/mp2t', offset, truncated, ...(next === undefined ? {} : { next }) });
-  /** execute.after's event for a read that ran, with the page as its output. */
-  const read = (input, output, { status = 'completed', tool = 'read' } = {}) => ({
-    ...call(input, tool),
-    status,
-    result: { output, content: [{ type: 'text', text: `Read file ${input?.path}` }], metadata: { truncated: output?.next !== undefined } },
-  });
-  /** execute.after's event for a grep that ran: the matches, and whether the limit cut them. */
-  const grep = (input, texts, truncated, { status = 'completed' } = {}) => ({
-    ...call(input, 'grep'),
-    status,
-    result: {
-      output: texts.map((text, i) => ({ entry: { path: 'api.d.ts', type: 'file' }, line: i + 1, offset: 0, text, submatches: [] })),
-      content: [{ type: 'text', text: `Found ${texts.length} matches` }],
-      metadata: { matches: texts.length, truncated },
-    },
-  });
+  const read = (input, output, { status = 'completed', tool = 'read' } = {}) =>
+    ran(call(input, tool), { output, content: [{ type: 'text', text: `Read file ${input?.path}` }], metadata: { truncated: output?.next !== undefined } }, status);
+  /** execute.after's event for a grep that ran, as Open Code 2.4.1 delivers it (ran, results.grep): the matches, and whether the limit cut them. */
+  const grep = (input, texts, truncated, { status = 'completed' } = {}) => ran(call(input, 'grep'), results.grep(texts, truncated), status);
 
   const CUT = 'export namespace env {\n  export const appName: string;';
 
@@ -660,16 +669,15 @@ describe('post-read', () => {
   // after it that keeps the file's last line feed (F358); so does a page from
   // its first line to its last. The model saw all of it.
   test('no window, no payload: a whole file, or a page of all of it', async () => {
-    const whole = { type: 'text', offset: 1, lineCount: 2, content: `${CUT}\n` };
-    assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, whole), host), []);
+    assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, readWhole(`${CUT}\n`)), host), []);
     assert.deepEqual(await postRead(read({ path: 'api.d.ts', offset: 1, limit: 2000 }, page(CUT, 1)), host), []);
   });
 
   test('nothing read, no payload: an empty page, a directory, an image', async () => {
     assert.deepEqual(await postRead(read({ path: 'empty.txt', offset: 5 }, page('', 1)), host), []);
     assert.deepEqual(await postRead(read({ path: 'a.txt', offset: 3 }, page('', 3)), host), []);
-    assert.deepEqual(await postRead(read({ path: 'src', limit: 1 }, { type: 'directory', entries: ['a.ts'], next: 2 }), host), []);
-    assert.deepEqual(await postRead(read({ path: 'a.png' }, { type: 'media', uri: 'file:///x/a.png', mime: 'image/png', name: 'a.png' }), host), []);
+    assert.deepEqual(await postRead(read({ path: 'src', limit: 1 }, readDirectory(['a.ts'], 2)), host), []);
+    assert.deepEqual(await postRead(read({ path: 'a.png' }, readMedia('a.png')), host), []);
   });
 
   test('an output that is no page of the read tool is no payload', async () => {
@@ -709,13 +717,7 @@ describe('post-read', () => {
     ]) {
       assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, then), host), await postRead(read({ path: 'api.d.ts' }, now), host), JSON.stringify(then));
     }
-    for (const output of [
-      { type: 'file', uri: 'file:///x/api.d.ts', name: 'api.d.ts', content: CUT, encoding: 'utf8', mime: 'video/mp2t' },
-      page230(CUT, 1, false),
-      page230('', 3, false),
-      { type: 'list-page', entries: [{ path: 'a.ts', type: 'file' }], truncated: true, next: 2 },
-      { type: 'file', uri: 'file:///x/a.png', name: 'a.png', content: 'iVBORw0K', encoding: 'base64', mime: 'image/png' },
-    ]) {
+    for (const output of [readWhole230('api.d.ts', CUT), page230(CUT, 1, false), page230('', 3, false), readDirectory230(['a.ts'], 2), readMedia230('a.png')]) {
       assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, output), host), [], JSON.stringify(output));
     }
   });
@@ -828,18 +830,11 @@ describe('post-read', () => {
 });
 
 // experimental.idle's event carries the session and nothing else (F57); the
-// rest comes from the session's record (F54) and from the bridge.
+// rest comes from the session's record (F54) and from the bridge. Both as
+// Open Code 2.3.0 and 2.4.1 deliver them (idleEvent, childRecord).
 describe('subagent-stop', () => {
-  const idle = (sessionID = 'ses_child') => ({ sessionID, background: [] });
-  const record = (fields = {}) => ({
-    id: 'ses_child',
-    parentID: 'ses_parent',
-    projectID: 'global',
-    agent: 'pd-implementer',
-    title: 'Implement T1',
-    location: { directory: DIRECTORY },
-    ...fields,
-  });
+  const idle = (sessionID = 'ses_child') => idleEvent(sessionID);
+  const record = (fields = {}) => childRecord('ses_child', DIRECTORY, 'ses_parent', 'pd-implementer', fields);
 
   test("is Claude Code's SubagentStop: the run, its agent, the session at the top, the directory, and whether it was held", () => {
     assert.deepEqual(subagentStop(idle(), { session: record(), root: 'ses_root', held: true }), [
@@ -902,13 +897,8 @@ describe('subagent-stop', () => {
 });
 
 describe('session-start', () => {
-  const record = (fields = {}) => ({
-    id: 'ses_person',
-    projectID: 'global',
-    time: { created: 1794850025467, updated: 1794850025472 },
-    location: { directory: DIRECTORY },
-    ...fields,
-  });
+  /** A session's record, as Open Code 2.3.0 and 2.4.1 give it (sessionRecord): created, never run. */
+  const record = (fields = {}) => sessionRecord('ses_person', DIRECTORY, fields);
 
   test("is Claude Code's SessionStart: why, the session, and its directory", () => {
     for (const source of ['startup', 'resume', 'compact']) {
@@ -961,8 +951,8 @@ describe('session-start', () => {
 });
 
 describe('pre-compact', () => {
-  /** The compaction hook's event, as Open Code passes it (F72): no directory, no reason. */
-  const compacting = (fields = {}) => ({ sessionID: 'ses_person', model: { id: 'echo', providerID: 'mock' }, system: [], messages: [], options: {}, agent: 'build', tools: {}, ...fields });
+  /** The compaction hook's event, as Open Code 2.3.0 and 2.4.1 pass it (compactionEvent, F72): no directory, no reason. */
+  const compacting = (fields = {}) => compactionEvent('ses_person', fields);
 
   test("is Claude Code's PreCompact: the session, and the instance's directory", () => {
     assert.deepEqual(preCompact(compacting(), DIRECTORY), [{ hook_event_name: 'PreCompact', session_id: 'ses_person', cwd: DIRECTORY }]);
@@ -1001,19 +991,13 @@ describe('pre-compact', () => {
 
 describe('prompt-submit', () => {
   /**
-   * The prompt hook's event for the prompt a pdkit command sends (F75, F80):
-   * its text, and the label it put on it (D6). The text is never read — the
-   * payload is the label's alone — so here it is not the line the command
-   * sends, and only the label can make the payload.
+   * The prompt hook's event for the prompt a pdkit command sends, as Open
+   * Code 2.3.0 and 2.4.1 deliver it (promptEvent, F75, F80): its text, and the
+   * label it put on it (D6). The text is never read — the payload is the
+   * label's alone — so here it is not the line the command sends, and only the
+   * label can make the payload.
    */
-  const submitted = (label, fields = {}) => ({
-    sessionID: 'ses_person',
-    messageID: 'msg_test',
-    prompt: { text: 'Implement the plan of issue 18915, one task per worker.', files: [], agents: [] },
-    metadata: label,
-    delivery: 'steer',
-    ...fields,
-  });
+  const submitted = (label, fields = {}) => promptEvent('ses_person', { text: 'Implement the plan of issue 18915, one task per worker.', metadata: label }, fields);
   const label = (command, args) => ({ source: 'opencode-pdkit', command, ...(args === undefined ? {} : { arguments: args }) });
   const at = { directory: DIRECTORY };
 
@@ -1139,4 +1123,35 @@ describe('hostPath on Windows', () => {
     assert.equal(hostPath('/work/project', '~\\a.ts', { home: '/home/someone', platform: 'linux' }), '/work/project/~\\a.ts');
     assert.equal(hostPath('/work/project', '/d/a.ts', { home: '/home/someone', platform: 'linux' }), '/d/a.ts');
   });
+});
+
+// Open Code 2.4 added `info` and `codemode` to every call's event, at
+// execute.before and execute.after (F359), and the bridge reads neither; the
+// rest of a call's event is as 2.3.0 delivered it (F26), and so are the
+// results of every tool but read, whose output changed (the post-read block
+// above, F358). Each payload of a call is the same from either version's
+// event, as long as engines.opencode takes 2.3.0.
+describe("Open Code 2.3.0's calls make the payloads 2.4.1's do", () => {
+  const HOME = join(tmpdir(), 'home');
+  const host = { directory: DIRECTORY, home: HOME, lines: async () => 4700 };
+  const PATCH = '*** Begin Patch\n*** Add File: src/b.md\n+Add `env.uriScheme`.\n*** End Patch';
+  /** Each payload builder of a call, with a call of the tool it reads and a result of that tool. */
+  const CASES = [
+    ['pre-bash', (event) => preBash(event, DIRECTORY), 'shell', { command: 'git push origin HEAD', workdir: 'packages' }],
+    ['pre-write', (event) => preWrite(event, host), 'patch', { patchText: PATCH }],
+    ['post-write', (event) => postWrite(event, host), 'edit', { path: 'src/a.ts', oldString: 'a', newString: 'b' }, results.edit('src/a.ts')],
+    ['post-claim', (event) => postClaim(event, host), 'write', { path: 'docs/a.md', content: 'Add `env.uriScheme`.' }, results.write('docs/a.md')],
+    ['post-bash', (event) => postBash(event, host), 'shell', { command: 'head -5 a.ts' }, results.shell('namespace env {\n', 0)],
+    ['post-read', (event) => postRead(event, host), 'grep', { pattern: 'namespace' }, results.grep(['namespace env {\n'], true)],
+  ];
+
+  for (const [hook, payloadsOf, tool, input, result] of CASES) {
+    test(hook, async () => {
+      const now = result === undefined ? toolCall(tool, input) : ran(toolCall(tool, input), result);
+      const then = result === undefined ? toolCall230(tool, input) : ran(toolCall230(tool, input), result);
+      const payloads = await payloadsOf(now);
+      assert.notDeepEqual(payloads, [], 'a call the hook looks at');
+      assert.deepEqual(await payloadsOf(then), payloads);
+    });
+  }
 });

@@ -50,6 +50,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FAIL_CLOSED, HOOK_HANDLERS } from '../lib/hooks/events.js';
 import { refusal } from '../lib/hooks/runner.js';
 import { WIRING } from '../opencode/bridge/hooks.js';
+import {
+  childRecord,
+  compactionEnded,
+  compactionEvent,
+  forkEvent,
+  forkRecord,
+  idleEvent,
+  promptEvent,
+  ranRecord,
+  readPage,
+  results,
+  sessionRecord,
+  toolCall,
+} from './helpers/opencode-events.js';
 
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -116,13 +130,15 @@ const RAN = 'ses_ran';
 const FORKED = 'ses_forked';
 
 /**
- * A call as a hook point's callback receives it: a tool call (before it runs,
- * or after with `after`), a session's prompt, stop, fork or compaction, or an
- * event on a stream.
+ * A call as a hook point's callback receives it, as Open Code 2.4.1 delivers
+ * it (test/helpers/opencode-events.js): a tool call (before it runs, or after
+ * with `after`), a session's prompt, stop, fork or compaction, or an event on
+ * a stream.
  */
-const tool = (name, input, after) => ({ tool: name, sessionID: RAN, agent: 'build', messageID: 'msg_1', id: 'call_1', input, ...after });
-const ran = (output, text) => ({ status: 'completed', result: { output, content: [{ type: 'text', text }] } });
-const prompt = (sessionID, metadata = {}) => ({ sessionID, messageID: 'msg_1', prompt: { text: 'Go on.' }, metadata, delivery: 'steer' });
+const tool = (name, input, after) => ({ ...toolCall(name, input, { sessionID: RAN, messageID: 'msg_1', id: 'call_1' }), ...after });
+/** What execute.after adds to a call once the tool has run: its status, and the tool's result. */
+const ran = (result) => ({ status: 'completed', result });
+const prompt = (sessionID, metadata) => promptEvent(sessionID, { metadata }, { messageID: 'msg_1' });
 
 /**
  * One call for each event at each point the table names for it, of a kind the
@@ -134,26 +150,27 @@ const CALLS = [
   // §13 DV5: every call that carries a command, not only the shell tool's.
   { point: 'tool execute.before', what: "another tool's command", event: () => tool('example_exec', { command: 'git status' }), runs: ['pre-bash'] },
   { point: 'tool execute.before', what: 'a write', event: () => tool('write', { path: 'a.ts', content: 'a' }), runs: ['pre-write'] },
-  { point: 'tool execute.after', what: 'a write that ran', event: () => tool('write', { path: 'a.ts', content: 'a' }, ran({}, 'Wrote file successfully.')), runs: ['post-write'] },
+  { point: 'tool execute.after', what: 'a write that ran', event: () => tool('write', { path: 'a.ts', content: 'a' }, ran(results.write('a.ts'))), runs: ['post-write'] },
   // post-claim looks at markdown alone.
   {
     point: 'tool execute.after',
     what: 'a write of markdown that ran',
-    event: () => tool('write', { path: 'notes.md', content: 'The fix is in lib/a.ts.' }, ran({}, 'Wrote file successfully.')),
+    event: () => tool('write', { path: 'notes.md', content: 'The fix is in lib/a.ts.' }, ran(results.write('notes.md'))),
     runs: ['post-write', 'post-claim'],
   },
   // post-bash looks at a shell command that exited 0 (F264).
-  { point: 'tool execute.after', what: 'a shell command that exited 0', event: () => tool('shell', { command: 'ls' }, ran({ output: 'a.ts\n', exitCode: 0 }, 'a.ts\n')), runs: ['post-bash'] },
+  { point: 'tool execute.after', what: 'a shell command that exited 0', event: () => tool('shell', { command: 'ls' }, ran(results.shell('a.ts\n', 0))), runs: ['post-bash'] },
   // post-read looks at a window: here a page from line 5 to the end of the
-  // file, which needs no file on disk (F265), as Open Code 2.4 reports it
-  // (F358).
+  // file, which needs no file on disk (F265), as Open Code 2.4.1 reports it
+  // (readPage, F358).
   {
     point: 'tool execute.after',
     what: 'a read of a page to the end of a file',
-    event: () => tool('read', { path: 'a.ts', offset: 5 }, ran({ type: 'text', offset: 5, lineCount: 2, content: 'a\nb' }, 'Read file a.ts, lines 5-6')),
+    event: () =>
+      tool('read', { path: 'a.ts', offset: 5 }, ran({ output: readPage('a\nb', 5), content: [{ type: 'text', text: 'Read file a.ts, lines 5-6' }], metadata: { truncated: false } })),
     runs: ['post-read'],
   },
-  { point: 'session experimental.idle', what: "a subagent's stop", event: () => ({ sessionID: CHILD }), runs: ['subagent-stop'] },
+  { point: 'session experimental.idle', what: "a subagent's stop", event: () => idleEvent(CHILD), runs: ['subagent-stop'] },
   // session-start looks at a session's first prompt (F270); prompt-submit at a
   // prompt a pdkit command labeled as its own (D6).
   { point: 'session prompt', what: "a session's first prompt", event: () => prompt(NEW), runs: ['session-start'] },
@@ -163,14 +180,11 @@ const CALLS = [
     event: () => prompt(RAN, { source: 'opencode-pdkit', command: 'pd:preflight', arguments: '18248' }),
     runs: ['prompt-submit'],
   },
-  { point: 'session fork', what: 'a fork', event: () => ({ sessionID: FORKED }), runs: ['session-start'] },
-  {
-    point: 'event session.compaction.ended',
-    what: 'a compaction that ended',
-    event: () => ({ type: 'session.compaction.ended', data: { sessionID: RAN, reason: 'manual' } }),
-    runs: ['session-start'],
-  },
-  { point: 'session compaction', what: 'a compaction', event: () => ({ sessionID: RAN, model: {}, system: [], messages: [], options: {}, agent: 'compaction', tools: {} }), runs: ['pre-compact'] },
+  { point: 'session fork', what: 'a fork', event: () => forkEvent(FORKED), runs: ['session-start'] },
+  // The stream's event names the directory too, which the bridge does not
+  // read: it takes the session's from the session's record.
+  { point: 'event session.compaction.ended', what: 'a compaction that ended', event: () => compactionEnded(RAN, tmpdir()), runs: ['session-start'] },
+  { point: 'session compaction', what: 'a compaction', event: () => compactionEvent(RAN), runs: ['pre-compact'] },
 ];
 
 /**
@@ -238,14 +252,13 @@ function host(directory) {
   const hooks = (domain) => ({ hook: async (name, callback) => record(`${domain} ${name}`, callback) });
   const transform = (domain) => ({ transform: async (callback) => record(`${domain} transform`, callback) });
 
-  const at = { directory };
-  const fresh = (id, more) => ({ id, projectID: 'global', time: { created: 1794850025467, updated: 1794850025472 }, location: at, ...more });
+  // The sessions' records, as Open Code 2.3.0 and 2.4.1 give them (test/helpers/opencode-events.js).
   const sessions = {
-    [PARENT]: fresh(PARENT, { outcome: 'succeeded', time: { created: 1, updated: 4, busy: 2, idle: 3 } }),
-    [CHILD]: fresh(CHILD, { parentID: PARENT, agent: 'pd-scout', outcome: 'succeeded', time: { created: 1, updated: 4, busy: 2, idle: 3 } }),
-    [NEW]: fresh(NEW),
-    [RAN]: fresh(RAN, { outcome: 'succeeded', time: { created: 1, updated: 4, busy: 2, idle: 3 } }),
-    [FORKED]: fresh(FORKED, { fork: { sessionID: RAN, boundary: { type: 'through', messageID: 'msg_1' } } }),
+    [PARENT]: ranRecord(PARENT, directory),
+    [CHILD]: childRecord(CHILD, directory, PARENT, 'pd-scout', { outcome: 'succeeded', time: { created: 1, updated: 4, busy: 2, idle: 3 } }),
+    [NEW]: sessionRecord(NEW, directory),
+    [RAN]: ranRecord(RAN, directory),
+    [FORKED]: forkRecord(FORKED, directory, RAN),
   };
 
   const ctx = {
