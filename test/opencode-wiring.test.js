@@ -145,12 +145,12 @@ const CALLS = [
   // post-bash looks at a shell command that exited 0 (F264).
   { point: 'tool execute.after', what: 'a shell command that exited 0', event: () => tool('shell', { command: 'ls' }, ran({ output: 'a.ts\n', exitCode: 0 }, 'a.ts\n')), runs: ['post-bash'] },
   // post-read looks at a window: here a page from line 5 to the end of the
-  // file, which needs no file on disk (F265).
+  // file, which needs no file on disk (F265), as Open Code 2.4 reports it
+  // (F358).
   {
     point: 'tool execute.after',
     what: 'a read of a page to the end of a file',
-    event: () =>
-      tool('read', { path: 'a.ts', offset: 5 }, ran({ type: 'text-page', content: 'a\nb', mime: 'video/mp2t', offset: 5, truncated: false }, 'Read file a.ts, lines 5-6')),
+    event: () => tool('read', { path: 'a.ts', offset: 5 }, ran({ type: 'text', offset: 5, lineCount: 2, content: 'a\nb' }, 'Read file a.ts, lines 5-6')),
     runs: ['post-read'],
   },
   { point: 'session experimental.idle', what: "a subagent's stop", event: () => ({ sessionID: CHILD }), runs: ['subagent-stop'] },

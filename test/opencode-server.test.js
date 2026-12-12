@@ -307,7 +307,7 @@ describe('on a supported Open Code', () => {
       tool: 'read',
       input: { path: 'a.ts', offset: 5 },
       status: 'completed',
-      result: { output: { type: 'text-page', content: 'a {\n}', mime: 'video/mp2t', offset: 5, truncated: false }, content: [{ type: 'text', text: 'Read file a.ts, lines 5-6' }] },
+      result: { output: { type: 'text', offset: 5, lineCount: 2, content: 'a {\n}' }, content: [{ type: 'text', text: 'Read file a.ts, lines 5-6' }] },
     });
     const read = paged();
     for (const after of callbacks('tool.hook execute.after')) await after(read);
@@ -447,7 +447,7 @@ describe('on a supported Open Code', () => {
 
     const [afterTool] = callbacks('tool.hook execute.after');
     ctx.location = { ...ctx.location, directory: join(DIRECTORY, 'pdkit-no-such-directory') };
-    const page = (offset, truncated) => ({ type: 'text-page', content: 'a {', mime: 'video/mp2t', offset, truncated });
+    const page = (offset) => ({ type: 'text', offset, lineCount: 1, content: 'a {' });
     const read = (input, output) => ({ ...shell(), tool: 'read', input, status: 'completed', result: { output, content: [{ type: 'text', text: 'Read file a.ts' }] } });
     const grep = (truncated) => ({
       ...shell(),
@@ -458,14 +458,14 @@ describe('on a supported Open Code', () => {
     });
 
     // A whole file, every match, a command: nothing to look at.
-    await afterTool(read({ path: 'a.ts' }, { type: 'file', uri: 'file:///a.ts', name: 'a.ts', content: 'a {', encoding: 'utf8', mime: 'video/mp2t' }));
-    await afterTool(read({ path: 'a.ts', offset: 1 }, page(1, false)));
+    await afterTool(read({ path: 'a.ts' }, { type: 'text', offset: 1, lineCount: 1, content: 'a {\n' }));
+    await afterTool(read({ path: 'a.ts', offset: 1 }, page(1)));
     await afterTool(grep(false));
     await afterTool({ ...shell('cat a.ts'), status: 'completed', result: { output: { output: 'a {', exitCode: 1 }, content: [{ type: 'text', text: 'a {' }] } });
     assert.deepEqual(log(), []);
 
     // A page to the end of the file, and matches the limit cut: one run each.
-    const event = read({ path: 'a.ts', offset: 7 }, page(7, false));
+    const event = read({ path: 'a.ts', offset: 7 }, page(7));
     await afterTool(event);
     assert.deepEqual(event.result.content, [{ type: 'text', text: 'Read file a.ts' }]);
     await afterTool(grep(true));

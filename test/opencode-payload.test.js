@@ -566,13 +566,19 @@ describe('post-read', () => {
   const API = join(DIRECTORY, 'api.d.ts');
   const { host } = hostWith({ [API]: 4700 });
 
-  /** A page of a text file, as the read tool reports one (F48). */
-  const page = (content, offset, truncated, next) => ({ type: 'text-page', content, mime: 'video/mp2t', offset, truncated, ...(next === undefined ? {} : { next }) });
+  /**
+   * A page of a text file, as the read tool of Open Code 2.4 reports one
+   * (F358): where it starts, how many lines it holds, and, when lines follow
+   * it, the line to go on from.
+   */
+  const page = (content, offset, next) => ({ type: 'text', offset, lineCount: content === '' ? 0 : content.split('\n').length, ...(next === undefined ? {} : { next }), content });
+  /** A page of a text file, as Open Code 2.3.0 reported one (F48): whether lines follow it is a flag. */
+  const page230 = (content, offset, truncated, next) => ({ type: 'text-page', content, mime: 'video/mp2t', offset, truncated, ...(next === undefined ? {} : { next }) });
   /** execute.after's event for a read that ran, with the page as its output. */
   const read = (input, output, { status = 'completed', tool = 'read' } = {}) => ({
     ...call(input, tool),
     status,
-    result: { output, content: [{ type: 'text', text: `Read file ${input?.path}` }], metadata: { truncated: output?.truncated ?? false } },
+    result: { output, content: [{ type: 'text', text: `Read file ${input?.path}` }], metadata: { truncated: output?.next !== undefined } },
   });
   /** execute.after's event for a grep that ran: the matches, and whether the limit cut them. */
   const grep = (input, texts, truncated, { status = 'completed' } = {}) => ({
@@ -588,7 +594,7 @@ describe('post-read', () => {
   const CUT = 'export namespace env {\n  export const appName: string;';
 
   test("a page with lines after it is Claude Code's PostToolUse on Read: the file, its text, which lines out of how many", async () => {
-    assert.deepEqual(await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)), host), [
+    assert.deepEqual(await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), host), [
       {
         hook_event_name: 'PostToolUse',
         tool_name: 'Read',
@@ -601,14 +607,14 @@ describe('post-read', () => {
   });
 
   test('names no transcript', async () => {
-    assert.equal('transcript_path' in (await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)), host))[0], false);
+    assert.equal('transcript_path' in (await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), host))[0], false);
   });
 
   // The read tool says how many lines a file has only of a page that reaches
-  // the end: the last line of that page is the file's (F48).
+  // the end: the last line of that page is the file's (F358, F48).
   test('a page that reaches the end of the file counts its lines from the page, and reads nothing from disk', async () => {
     const counting = hostWith();
-    const [payload] = await postRead(read({ path: 'api.d.ts', offset: 4699 }, page(`${CUT}\n}`, 4698, false)), counting.host);
+    const [payload] = await postRead(read({ path: 'api.d.ts', offset: 4699 }, page(`${CUT}\n}`, 4698)), counting.host);
     assert.deepEqual(payload.tool_response.file, { filePath: API, content: `${CUT}\n}`, startLine: 4698, numLines: 3, totalLines: 4700 });
     assert.deepEqual(counting.asked, []);
   });
@@ -622,7 +628,7 @@ describe('post-read', () => {
       ['~/a.ts', home, 20],
       [API, API, 30],
     ]) {
-      const [payload] = await postRead(read({ path, limit: 2 }, page(CUT, 1, true, 3)), counting.host);
+      const [payload] = await postRead(read({ path, limit: 2 }, page(CUT, 1, 3)), counting.host);
       assert.equal(payload.tool_input.file_path, file, path);
       assert.equal(payload.tool_response.file.totalLines, total, path);
     }
@@ -631,10 +637,10 @@ describe('post-read', () => {
 
   test('the window is the page: one past the first line, or one with lines after it', async () => {
     for (const [label, output, window] of [
-      ['the first lines of a long file', page(CUT, 1, true, 3), { startLine: 1, numLines: 2 }],
-      ['lines inside it', page(CUT, 4500, true, 4502), { startLine: 4500, numLines: 2 }],
-      ['its last lines', page(CUT, 4699, false), { startLine: 4699, numLines: 2 }],
-      ['one line', page('export namespace env {', 4600, false), { startLine: 4600, numLines: 1 }],
+      ['the first lines of a long file', page(CUT, 1, 3), { startLine: 1, numLines: 2 }],
+      ['lines inside it', page(CUT, 4500, 4502), { startLine: 4500, numLines: 2 }],
+      ['its last lines', page(CUT, 4699), { startLine: 4699, numLines: 2 }],
+      ['one line', page('export namespace env {', 4600), { startLine: 4600, numLines: 1 }],
     ]) {
       const [payload] = await postRead(read({ path: 'api.d.ts' }, output), hostWith({ [API]: 4700 }).host);
       const { startLine, numLines } = payload.tool_response.file;
@@ -642,26 +648,74 @@ describe('post-read', () => {
     }
   });
 
-  // A file under 50 KB read with neither offset nor limit comes back whole,
-  // however many lines it has (F48); so does a page from its first line to its
-  // last. The model saw all of it.
+  // What was read is what the model was shown: the first `lineCount` lines of
+  // the page (toModelContent, F358), without the numbers beside them (F50).
+  test("the page's lines, as many as it says it holds", async () => {
+    const [payload] = await postRead(read({ path: 'api.d.ts', offset: 4699 }, { ...page(CUT, 4699), lineCount: 1 }), host);
+    assert.deepEqual(payload.tool_response.file, { filePath: API, content: 'export namespace env {', startLine: 4699, numLines: 1, totalLines: 4699 });
+  });
+
+  // A file read with neither offset nor limit comes back whole while it has
+  // at most 2000 lines and 50 KB, as a page from its first line with none
+  // after it that keeps the file's last line feed (F358); so does a page from
+  // its first line to its last. The model saw all of it.
   test('no window, no payload: a whole file, or a page of all of it', async () => {
-    const whole = { type: 'file', uri: 'file:///x/api.d.ts', name: 'api.d.ts', content: CUT, encoding: 'utf8', mime: 'video/mp2t' };
+    const whole = { type: 'text', offset: 1, lineCount: 2, content: `${CUT}\n` };
     assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, whole), host), []);
-    assert.deepEqual(await postRead(read({ path: 'api.d.ts', offset: 1, limit: 2000 }, page(CUT, 1, false)), host), []);
+    assert.deepEqual(await postRead(read({ path: 'api.d.ts', offset: 1, limit: 2000 }, page(CUT, 1)), host), []);
   });
 
   test('nothing read, no payload: an empty page, a directory, an image', async () => {
-    assert.deepEqual(await postRead(read({ path: 'empty.txt', offset: 5 }, page('', 1, false)), host), []);
-    assert.deepEqual(await postRead(read({ path: 'a.txt', offset: 3 }, page('', 3, false)), host), []);
-    const listing = { type: 'list-page', entries: [{ path: 'a.ts', type: 'file' }], truncated: true, next: 2 };
-    assert.deepEqual(await postRead(read({ path: 'src', limit: 1 }, listing), host), []);
-    const image = { type: 'file', uri: 'file:///x/a.png', name: 'a.png', content: 'iVBORw0K', encoding: 'base64', mime: 'image/png' };
-    assert.deepEqual(await postRead(read({ path: 'a.png' }, image), host), []);
+    assert.deepEqual(await postRead(read({ path: 'empty.txt', offset: 5 }, page('', 1)), host), []);
+    assert.deepEqual(await postRead(read({ path: 'a.txt', offset: 3 }, page('', 3)), host), []);
+    assert.deepEqual(await postRead(read({ path: 'src', limit: 1 }, { type: 'directory', entries: ['a.ts'], next: 2 }), host), []);
+    assert.deepEqual(await postRead(read({ path: 'a.png' }, { type: 'media', uri: 'file:///x/a.png', mime: 'image/png', name: 'a.png' }), host), []);
   });
 
   test('an output that is no page of the read tool is no payload', async () => {
-    for (const output of [undefined, null, 'x {', {}, { type: 'text-page' }, page(7, 2, false), page(CUT, 0, true, 3), page(CUT, 1.5, true, 3), page(CUT, 2, 'yes')]) {
+    for (const output of [
+      undefined,
+      null,
+      'x {',
+      {},
+      { type: 'text' },
+      { type: 'text', offset: 2, lineCount: 1, content: 7 },
+      page(CUT, 0, 3),
+      page(CUT, 1.5, 3),
+      { ...page(CUT, 2), lineCount: -1 },
+      { ...page(CUT, 2), lineCount: 1.5 },
+      { ...page(CUT, 2), lineCount: '2' },
+      { ...page(CUT, 1), next: '3' },
+      { ...page(CUT, 1), next: null },
+      { type: 'text-page' },
+      page230(7, 2, false),
+      page230(CUT, 0, true, 3),
+      page230(CUT, 1.5, true, 3),
+      page230(CUT, 2, 'yes'),
+    ]) {
+      assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, output), host), [], JSON.stringify(output));
+    }
+  });
+
+  // Open Code 2.3.0, the oldest the plugin runs on, reported a read in another
+  // shape (F48): a `text-page` that said whether lines follow it with a flag,
+  // a whole file as `file`, a directory as `list-page`. The bridge reads it to
+  // the same payload.
+  test("Open Code 2.3.0's page is read to the same payload, and its other outputs to none", async () => {
+    for (const [now, then] of [
+      [page(CUT, 1, 3), page230(CUT, 1, true, 3)],
+      [page(CUT, 4500, 4502), page230(CUT, 4500, true, 4502)],
+      [page(CUT, 4699), page230(CUT, 4699, false)],
+    ]) {
+      assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, then), host), await postRead(read({ path: 'api.d.ts' }, now), host), JSON.stringify(then));
+    }
+    for (const output of [
+      { type: 'file', uri: 'file:///x/api.d.ts', name: 'api.d.ts', content: CUT, encoding: 'utf8', mime: 'video/mp2t' },
+      page230(CUT, 1, false),
+      page230('', 3, false),
+      { type: 'list-page', entries: [{ path: 'a.ts', type: 'file' }], truncated: true, next: 2 },
+      { type: 'file', uri: 'file:///x/a.png', name: 'a.png', content: 'iVBORw0K', encoding: 'base64', mime: 'image/png' },
+    ]) {
       assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, output), host), [], JSON.stringify(output));
     }
   });
@@ -669,23 +723,25 @@ describe('post-read', () => {
   // §13 DV9: the count is never made up. A file the bridge cannot count is a
   // failure of the bridge, which afterRuns turns into a line in the log.
   test('a file that cannot be counted, or has fewer lines than the page showed, is a failure, not a guess', async () => {
-    await assert.rejects(postRead(read({ path: 'gone.ts', limit: 2 }, page(CUT, 1, true, 3)), host), /ENOENT/);
-    await assert.rejects(postRead(read({ path: 'skill://pd:exec/SKILL.md', limit: 2 }, page(CUT, 1, true, 3)), host), /ENOENT/);
+    await assert.rejects(postRead(read({ path: 'gone.ts', limit: 2 }, page(CUT, 1, 3)), host), /ENOENT/);
+    await assert.rejects(postRead(read({ path: 'skill://pd:exec/SKILL.md', limit: 2 }, page(CUT, 1, 3)), host), /ENOENT/);
     const shorter = hostWith({ [API]: 2 }).host;
-    await assert.rejects(postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)), shorter), /has 2 lines now, and the read showed it had at least 3/);
+    await assert.rejects(postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), shorter), /has 2 lines now, and the read showed it had at least 3/);
     await assert.rejects(
-      postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)), { ...host, directory: undefined }),
+      postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), { ...host, directory: undefined }),
       /cannot tell which file "api.d.ts" is: the session has no directory/,
     );
-    // Its next line is the one the page names, or the one after its last.
+    // Its next line is the one the page names, or, on 2.3.0, where a page
+    // said with its flag alone that lines follow, the one after its last.
     const exact = hostWith({ [API]: 3 }).host;
-    assert.equal((await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)), exact))[0].tool_response.file.totalLines, 3);
-    assert.equal((await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true)), exact))[0].tool_response.file.totalLines, 3);
+    assert.equal((await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), exact))[0].tool_response.file.totalLines, 3);
+    await assert.rejects(postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 4)), exact), /has 3 lines now, and the read showed it had at least 4/);
+    assert.equal((await postRead(read({ path: 'api.d.ts', limit: 2 }, page230(CUT, 1, true)), exact))[0].tool_response.file.totalLines, 3);
   });
 
   // A page that reaches the end needs no count, so needs no file.
   test('a page that reaches the end needs no directory either', async () => {
-    const [payload] = await postRead(read({ path: 'api.d.ts', offset: 4699 }, page(CUT, 4699, false)), { ...host, directory: undefined });
+    const [payload] = await postRead(read({ path: 'api.d.ts', offset: 4699 }, page(CUT, 4699)), { ...host, directory: undefined });
     assert.equal(payload.tool_input.file_path, 'api.d.ts');
     assert.equal(payload.cwd, undefined);
   });
@@ -746,27 +802,27 @@ describe('post-read', () => {
   // registered; Open Code reports one with status "error" and no result (F265).
   test('only after a call that succeeded', async () => {
     for (const status of ['error', 'running']) {
-      assert.deepEqual(await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3), { status }), host), [], status);
+      assert.deepEqual(await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3), { status }), host), [], status);
       assert.deepEqual(await postRead(grep({ pattern: 'x' }, ['x {\n'], true, { status }), host), [], status);
     }
-    const { status: _, ...noStatus } = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3));
+    const { status: _, ...noStatus } = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3));
     assert.deepEqual(await postRead(noStatus, host), []);
-    const { result: __, ...noResult } = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3));
+    const { result: __, ...noResult } = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3));
     assert.deepEqual(await postRead(noResult, host), []);
   });
 
   test('only the read and grep tools', async () => {
     for (const tool of ['shell', 'write', 'edit', 'patch', 'glob', 'webfetch', 'Read']) {
-      assert.deepEqual(await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3), { tool }), host), [], tool);
+      assert.deepEqual(await postRead(read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3), { tool }), host), [], tool);
     }
-    const { tool: _, ...noTool } = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3));
+    const { tool: _, ...noTool } = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3));
     assert.deepEqual(await postRead(noTool, host), []);
     assert.deepEqual(await postRead(undefined, host), []);
   });
 
   test('a read with no path is no payload', async () => {
     for (const input of [undefined, null, {}, { path: '' }, { path: 7 }]) {
-      assert.deepEqual(await postRead(read(input, page(CUT, 1, true, 3)), host), [], JSON.stringify(input));
+      assert.deepEqual(await postRead(read(input, page(CUT, 1, 3)), host), [], JSON.stringify(input));
     }
   });
 });

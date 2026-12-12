@@ -19,9 +19,17 @@
 // post-read in Open Code, end to end short of the host: the execute.after
 // callbacks a stand-in for setup()'s context collects, run on calls of the
 // read and grep tools shaped as Open Code reports them once they have run
-// (F48, F52, F265). Behind them is everything real — the bridge, the runner,
+// (F358, F52, F265). Behind them is everything real — the bridge, the runner,
 // a node process running bin/pdkit, post-read.js and cut.js — in a directory
 // that is no repository at all: the rule holds in any.
+//
+// A read is shaped as Open Code 2.4 reports it, as a probe of 2.4.1's
+// execute.after saw it (F358). 2.4 reshaped the read tool's output, and a
+// bridge that knew only 2.3.0's shape (F48) built no payload for any read:
+// the rule went unsaid after every read of part of a file that ended inside
+// a block, in every live session from the day 2.4.0 was installed, while
+// every test here passed on fixtures of 2.3.0's shape. 2.3.0 is still the oldest Open Code the plugin
+// runs on, and its shape has a block of its own below.
 //
 // The fixtures are post-read.test.js's: a namespace a window cut before its
 // last member and its brace, and the same namespace read to its brace. Each
@@ -139,22 +147,53 @@ async function loaded(t, directory) {
 /** A text part, as a result carries it. */
 const text = (value) => ({ type: 'text', text: value });
 
-/** A page of a text file, as the read tool reports one (F48). */
-const page = (content, offset, truncated, next) => ({ type: 'text-page', content, mime: 'video/mp2t', offset, truncated, ...(next === undefined ? {} : { next }) });
-
-/** A whole file, as the read tool reports one under 50 KB read with neither offset nor limit (F48). */
-const whole = (path, content) => ({ type: 'file', uri: `file:///${path}`, name: path, content, encoding: 'utf8', mime: 'video/mp2t' });
+/** How many lines a page holds: none when it is empty. */
+const count = (content) => (content === '' ? 0 : content.split('\n').length);
 
 /**
- * execute.after's event for a read that ran, as Open Code reports it (F48,
- * F50): the output, and the text the model reads — a header, the lines with
- * their numbers, and the tool's note when lines follow.
+ * A page of a text file, as the read tool of Open Code 2.4 reports one
+ * (F358): where it starts, how many lines it holds, and, when lines follow
+ * it, the line to go on from.
+ */
+const page = (content, offset, next) => ({ type: 'text', offset, lineCount: count(content), ...(next === undefined ? {} : { next }), content });
+
+/**
+ * A whole file, as 2.4 reports one read with neither offset nor limit while
+ * it has at most 2000 lines and 50 KB (F358): a page from its first line
+ * with none after it, which keeps the file's last line feed.
+ */
+const whole = (content) => ({ type: 'text', offset: 1, lineCount: count(content.replace(/\n$/, '')), content });
+
+/** A page of a text file, as Open Code 2.3.0 reported one (F48): whether lines follow it is a flag. */
+const page230 = (content, offset, truncated, next) => ({ type: 'text-page', content, mime: 'video/mp2t', offset, truncated, ...(next === undefined ? {} : { next }) });
+
+/** A whole file, as 2.3.0 reported one under 50 KB read with neither offset nor limit, however many lines it had (F48). */
+const whole230 = (path, content) => ({ type: 'file', uri: `file:///${path}`, name: path, content, encoding: 'utf8', mime: 'video/mp2t' });
+
+/**
+ * The lines of a read's output the model is shown, and whether the tool
+ * notes that lines follow (F50): 2.4 shows the first `lineCount` lines of
+ * `content` and notes `next` (F358); 2.3.0 showed a whole file without its
+ * last line feed, and noted a page's `next` when it was cut (F48).
+ */
+function shown(output) {
+  if (output.type === 'media') return { lines: [], start: 1, next: undefined };
+  if (output.type === 'directory') return { lines: output.entries, start: 1, next: output.next };
+  if (output.type === 'list-page') return { lines: output.entries.map((entry) => entry.path), start: 1, next: output.truncated ? output.next : undefined };
+  if (output.type === 'text') return { lines: output.lineCount === 0 ? [] : output.content.split('\n').slice(0, output.lineCount), start: output.offset, next: output.next };
+  const content = output.type === 'file' ? output.content.replace(/\n$/, '') : output.content;
+  return { lines: content === '' ? [] : content.split('\n'), start: output.offset ?? 1, next: output.truncated ? output.next : undefined };
+}
+
+/**
+ * execute.after's event for a read that ran, as Open Code reports it (F358,
+ * F48, F50): the output, and the text the model reads — a header, the lines
+ * with their numbers, and the tool's note when lines follow.
  */
 function read(input, output) {
-  const lines = output.type === 'list-page' ? output.entries.map((entry) => entry.path) : output.content === '' ? [] : output.content.split('\n');
-  const start = output.offset ?? 1;
+  const { lines, start, next } = shown(output);
   const body = [`Read file ${input.path}, lines ${start}-${start + lines.length - 1}`, ...lines.map((line, i) => `${start + i}: ${line}`)];
-  if (output.truncated && output.next !== undefined) body.push(`[Output truncated. Continue reading with offset: ${output.next}]`);
+  if (next !== undefined) body.push(`[Output truncated. Continue reading with offset: ${next}]`);
   return {
     tool: 'read',
     sessionID: 'ses_read',
@@ -163,7 +202,7 @@ function read(input, output) {
     id: 'call_read',
     input,
     status: 'completed',
-    result: { output, content: [text(body.join('\n'))], metadata: { truncated: output.type === 'file' ? false : output.truncated } },
+    result: { output, content: [text(body.join('\n'))], metadata: { truncated: next !== undefined } },
   };
 }
 
@@ -218,7 +257,7 @@ describe('the rule of 06-hooks.md for post-read, on the read and grep tools', ()
     const { ran: hooks, log } = await loaded(t);
     const content = open(2000);
 
-    const { before, now } = await hooked(hooks, read({ path: 'api.d.ts' }, page(content, 1, true, 2001)));
+    const { before, now } = await hooked(hooks, read({ path: 'api.d.ts' }, page(content, 1, 2001)));
 
     const said = added(before, now);
     assert.equal(said, SAYS(['Read lines 1-2000 of 4700'], content));
@@ -231,7 +270,7 @@ describe('the rule of 06-hooks.md for post-read, on the read and grep tools', ()
   test('stays quiet on a whole file, and on a page that closed its block', async (t) => {
     const { ran: hooks, log } = await loaded(t);
 
-    for (const event of [read({ path: 'api.d.ts' }, whole('api.d.ts', CUT)), read({ path: 'api.d.ts', offset: 4500, limit: 4 }, page(WHOLE, 4500, true, 4504))]) {
+    for (const event of [read({ path: 'small.ts' }, whole(`${CUT}\n`)), read({ path: 'api.d.ts', offset: 4500, limit: 4 }, page(WHOLE, 4500, 4504))]) {
       const { before, now } = await hooked(hooks, event);
       assert.deepEqual(now, before, event.result.output.type);
     }
@@ -268,7 +307,7 @@ describe('the rule of 06-hooks.md for post-read, on the read and grep tools', ()
     const { ran: hooks, log } = await loaded(t);
 
     for (const tool of ['glob', 'webfetch', 'todowrite', 'Read']) {
-      const event = { ...read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)), tool };
+      const event = { ...read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)), tool };
       const { before, now } = await hooked(hooks, event);
       assert.deepEqual(now, before, tool);
     }
@@ -280,7 +319,7 @@ describe('the rule of 06-hooks.md for post-read, on the read and grep tools', ()
   test('names the rule by the absolute path of the plugin it runs from', async (t) => {
     const { ran: hooks } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)));
+    const { before, now } = await hooked(hooks, read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)));
 
     const said = added(before, now);
     assert.ok(said.endsWith(`See "A window that ends inside a block" in ${RULE}.`), said);
@@ -288,18 +327,21 @@ describe('the rule of 06-hooks.md for post-read, on the read and grep tools', ()
   });
 });
 
-// The pages the read tool gives, as T1.5 saw them (r1–r11, d1), each with a
-// block it leaves open: those it reports as a window carry the rule, naming
-// the lines and how many the file has; the rest leave the result alone.
+// The pages the read tool of 2.4 gives, as a probe of 2.4.1 saw them (F358),
+// each with a block it leaves open: those it reports as a window carry the
+// rule, naming the lines and how many the file has; the rest leave the result
+// alone.
 describe('every window the read tool reports, and none it does not, through the bridge', () => {
   const WINDOWED = [
-    ['the first page of a file over 50 KB, cut at 2000 lines', { path: 'api.d.ts' }, page(open(2000), 1, true, 2001), 'Read lines 1-2000 of 4700'],
-    ['the first page of one cut at 50 KB', { path: 'api.d.ts' }, page(open(1155), 1, true, 1156), 'Read lines 1-1155 of 4700'],
-    ['a page inside it', { path: 'api.d.ts', offset: 4501, limit: 30 }, page(open(30), 4501, true, 4531), 'Read lines 4501-4530 of 4700'],
-    ['a page to its end', { path: 'api.d.ts', offset: 4690 }, page(open(11), 4690, false), 'Read lines 4690-4700 of 4700'],
-    ['its last lines, by a negative offset', { path: 'api.d.ts', offset: -30 }, page(open(30), 4671, false), 'Read lines 4671-4700 of 4700'],
-    ['an offset past the end: the last 100 lines', { path: 'small.ts', offset: 500 }, page(open(100), 21, false), 'Read lines 21-120 of 120'],
-    ['a limit inside a small file', { path: 'small.ts', limit: 10 }, page(open(10), 1, true, 11), 'Read lines 1-10 of 120'],
+    // 2.4 returns a file whole only up to 2000 lines and 50 KB: api.d.ts has
+    // 4700 lines under 50 KB, which 2.3.0 returned whole (F48).
+    ['the first 2000 lines of a file under 50 KB, read with neither offset nor limit', { path: 'api.d.ts' }, page(open(2000), 1, 2001), 'Read lines 1-2000 of 4700'],
+    ['the first page of one cut at 50 KB', { path: 'api.d.ts' }, page(open(1155), 1, 1156), 'Read lines 1-1155 of 4700'],
+    ['a page inside it', { path: 'api.d.ts', offset: 4501, limit: 30 }, page(open(30), 4501, 4531), 'Read lines 4501-4530 of 4700'],
+    ['a page to its end', { path: 'api.d.ts', offset: 4690 }, page(open(11), 4690), 'Read lines 4690-4700 of 4700'],
+    ['its last lines, by a negative offset', { path: 'api.d.ts', offset: -30 }, page(open(30), 4671), 'Read lines 4671-4700 of 4700'],
+    ['an offset past the end: the last 100 lines', { path: 'small.ts', offset: 500 }, page(open(100), 21), 'Read lines 21-120 of 120'],
+    ['a limit inside a small file', { path: 'small.ts', limit: 10 }, page(open(10), 1, 11), 'Read lines 1-10 of 120'],
   ];
   for (const [label, input, output, window] of WINDOWED) {
     test(`${label} → ${window}`, async (t) => {
@@ -313,15 +355,15 @@ describe('every window the read tool reports, and none it does not, through the 
   }
 
   const QUIET = [
-    // Under 50 KB with neither offset nor limit, a file comes back whole,
-    // however many lines it has (r2): no window, and the model saw it all.
-    ['a whole file of 3000 lines', { path: 'api.d.ts' }, whole('api.d.ts', open(3000))],
+    // Up to 2000 lines and 50 KB with neither offset nor limit, a file comes
+    // back whole, its last line feed kept: no window, and the model saw it all.
+    ['a whole file', { path: 'small.ts' }, whole(`${open(120)}\n`)],
     // A line over 2000 characters is cut with no flag (r10); Claude Code's
     // post-read looked at the window alone, too.
-    ['a whole file with a line cut at 2000 characters', { path: 'long.ts' }, whole('long.ts', `${'x'.repeat(2000)}... (line truncated to 2000 chars)\n{`)],
-    ['a page of all of a file', { path: 'small.ts', offset: 1, limit: 2000 }, page(open(120), 1, false)],
-    ['an empty page', { path: 'empty.txt', offset: 5 }, page('', 1, false)],
-    ['a directory', { path: 'packages', limit: 1 }, { type: 'list-page', entries: [{ path: 'main/', type: 'directory' }], truncated: true, next: 2 }],
+    ['a whole file with a line cut at 2000 characters', { path: 'long.ts' }, whole(`${'x'.repeat(2000)}... (line truncated to 2000 chars)\n{`)],
+    ['a page of all of a file', { path: 'small.ts', offset: 1, limit: 2000 }, page(open(120), 1)],
+    ['an empty page', { path: 'empty.txt', offset: 5 }, page('', 1)],
+    ['a directory', { path: 'packages', limit: 1 }, { type: 'directory', entries: ['main/'], next: 2 }],
   ];
   for (const [label, input, output] of QUIET) {
     test(`${label} → nothing`, async (t) => {
@@ -336,7 +378,7 @@ describe('every window the read tool reports, and none it does not, through the 
 
   test('an image → nothing', async (t) => {
     const { ran: hooks, log } = await loaded(t);
-    const event = read({ path: 'a.png' }, { type: 'file', uri: 'file:///a.png', name: 'a.png', content: 'e3t7', encoding: 'base64', mime: 'image/png' });
+    const event = read({ path: 'a.png' }, { type: 'media', uri: 'file:///a.png', mime: 'image/png', name: 'a.png' });
     event.result.content = [text('Image read successfully'), { type: 'file', uri: 'data:image/png;base64,e3t7', mime: 'image/png', name: 'a.png' }];
 
     const { before, now } = await hooked(hooks, event);
@@ -344,6 +386,44 @@ describe('every window the read tool reports, and none it does not, through the 
     assert.deepEqual(now, before);
     assert.deepEqual(log(), []);
   });
+});
+
+// The oldest Open Code the plugin runs on reported a read in another shape
+// (F48): a `text-page` that said whether lines follow it with a flag, a whole
+// file as `file` — under 50 KB with neither offset nor limit, however many
+// lines it had — a directory as `list-page`, and an image as a `file` in
+// base64. The bridge reads it as well.
+describe('a read as Open Code 2.3.0 reported it, through the bridge', () => {
+  for (const [label, input, output, window] of [
+    ['a page with lines after it', { path: 'api.d.ts', limit: 2 }, page230(CUT, 1, true, 3), 'Read lines 1-2 of 4700'],
+    ['a page to the end of the file', { path: 'api.d.ts', offset: 4699 }, page230(CUT, 4699, false), 'Read lines 4699-4700 of 4700'],
+    ['a page inside a small file', { path: 'small.ts', offset: 11, limit: 10 }, page230(open(10), 11, true, 21), 'Read lines 11-20 of 120'],
+  ]) {
+    test(`${label} → ${window}`, async (t) => {
+      const { ran: hooks, log } = await loaded(t);
+
+      const { before, now } = await hooked(hooks, read(input, output));
+
+      assert.equal(added(before, now), SAYS([window], output.content));
+      assert.deepEqual(log(), []);
+    });
+  }
+
+  for (const [label, input, output] of [
+    ['a whole file of 3000 lines', { path: 'api.d.ts' }, whole230('api.d.ts', open(3000))],
+    ['a page of all of a file', { path: 'small.ts', offset: 1, limit: 2000 }, page230(open(120), 1, false)],
+    ['a directory', { path: 'packages', limit: 1 }, { type: 'list-page', entries: [{ path: 'main/', type: 'directory' }], truncated: true, next: 2 }],
+    ['an image', { path: 'a.png' }, { type: 'file', uri: 'file:///a.png', name: 'a.png', content: 'e3t7', encoding: 'base64', mime: 'image/png' }],
+  ]) {
+    test(`${label} → nothing`, async (t) => {
+      const { ran: hooks, log } = await loaded(t);
+
+      const { before, now } = await hooked(hooks, read(input, output));
+
+      assert.deepEqual(now, before);
+      assert.deepEqual(log(), []);
+    });
+  }
 });
 
 // For a page with lines after it, the count is the bridge's, made the way the
@@ -364,7 +444,7 @@ describe('how many lines a file has, as the read tool counts them', () => {
 
       // A page the limit cut at one line: lines follow, and only the file
       // says how many.
-      const { before, now } = await hooked(hooks, read({ path: file, limit: 1 }, page('a {', 1, true, 2)));
+      const { before, now } = await hooked(hooks, read({ path: file, limit: 1 }, page('a {', 1, 2)));
 
       assert.equal(added(before, now), SAYS([`Read lines 1-1 of ${total}`], 'a {'));
       assert.deepEqual(log(), []);
@@ -377,10 +457,10 @@ describe('how many lines a file has, as the read tool counts them', () => {
     t.after(() => rm(file, { force: true }));
     const { ran: hooks } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: 'many.ts', offset: 9001 }, page('export namespace last {', 9001, false)));
+    const { before, now } = await hooked(hooks, read({ path: 'many.ts', offset: 9001 }, page('export namespace last {', 9001)));
     assert.equal(added(before, now), SAYS(['Read lines 9001-9001 of 9001'], 'export namespace last {'));
 
-    const cut = await hooked(hooks, read({ path: 'many.ts', limit: 2 }, page(CUT, 1, true, 3)));
+    const cut = await hooked(hooks, read({ path: 'many.ts', limit: 2 }, page(CUT, 1, 3)));
     assert.equal(added(cut.before, cut.now), SAYS(['Read lines 1-2 of 9001'], CUT));
   });
 });
@@ -393,7 +473,7 @@ describe('which file is counted', () => {
   test('a path relative to the session', async (t) => {
     const { ran: hooks, log } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: 'packages/main/loader.ts', limit: 2 }, page(CUT, 1, true, 3)));
+    const { before, now } = await hooked(hooks, read({ path: 'packages/main/loader.ts', limit: 2 }, page(CUT, 1, 3)));
 
     assert.equal(added(before, now), SAYS(['Read lines 1-2 of 310'], CUT));
     assert.deepEqual(log(), []);
@@ -402,7 +482,7 @@ describe('which file is counted', () => {
   test('an absolute path', async (t) => {
     const { ran: hooks } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: join(session, 'small.ts'), limit: 2 }, page(CUT, 1, true, 3)));
+    const { before, now } = await hooked(hooks, read({ path: join(session, 'small.ts'), limit: 2 }, page(CUT, 1, 3)));
 
     assert.equal(added(before, now), SAYS(['Read lines 1-2 of 120'], CUT));
   });
@@ -413,7 +493,7 @@ describe('which file is counted', () => {
     t.after(() => (previous === undefined ? delete process.env.OPENCODE_TEST_HOME : (process.env.OPENCODE_TEST_HOME = previous)));
     const { ran: hooks } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: '~/notes.ts', limit: 2 }, page(CUT, 1, true, 3)));
+    const { before, now } = await hooked(hooks, read({ path: '~/notes.ts', limit: 2 }, page(CUT, 1, 3)));
 
     assert.equal(added(before, now), SAYS(['Read lines 1-2 of 42'], CUT));
   });
@@ -466,13 +546,13 @@ describe('what only Open Code has', () => {
   test('the braces counted are the lines read, not the text around them', async (t) => {
     const { ran: hooks } = await loaded(t);
 
-    const page2 = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3));
+    const page2 = read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3));
     page2.result.content.push(text('} closed by some other plugin'));
     const readCut = await hooked(hooks, page2);
     assert.equal(added(readCut.before, readCut.now), SAYS(['Read lines 1-2 of 4700'], CUT));
 
     // The header names the file as the model wrote it, braces and all (F50).
-    const named = await hooked(hooks, read({ path: 'src/{a}}.ts', offset: 4699 }, page(CUT, 4699, false)));
+    const named = await hooked(hooks, read({ path: 'src/{a}}.ts', offset: 4699 }, page(CUT, 4699)));
     assert.match(named.before.content[0].text, /^Read file src\/\{a\}\}\.ts, lines 4699-4700\n/);
     assert.equal(added(named.before, named.now), SAYS(['Read lines 4699-4700 of 4700'], CUT));
 
@@ -487,7 +567,7 @@ describe('what only Open Code has', () => {
   test("the rule comes after the tool's note that lines follow", async (t) => {
     const { ran: hooks } = await loaded(t);
 
-    const { now } = await hooked(hooks, read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, true, 3)));
+    const { now } = await hooked(hooks, read({ path: 'api.d.ts', limit: 2 }, page(CUT, 1, 3)));
 
     assert.match(now.content[0].text, /\[Output truncated\. Continue reading with offset: 3\]$/);
     assert.match(now.content.at(-1).text, /^\npdkit: this output went through a window/);
@@ -516,7 +596,7 @@ describe('a file the bridge cannot count costs the rule, and says why', () => {
   test('a file gone since it was read', async (t) => {
     const { ran: hooks, log } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: 'gone.d.ts', limit: 2 }, page(CUT, 1, true, 3)));
+    const { before, now } = await hooked(hooks, read({ path: 'gone.d.ts', limit: 2 }, page(CUT, 1, 3)));
 
     assert.deepEqual(now, before);
     allowing(log, 'failed in the hook bridge \\(ENOENT: ');
@@ -526,7 +606,7 @@ describe('a file the bridge cannot count costs the rule, and says why', () => {
   test("a page of a skill's file", async (t) => {
     const { ran: hooks, log } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: 'skill://pd:exec/SKILL.md', limit: 2 }, page(CUT, 1, true, 3)));
+    const { before, now } = await hooked(hooks, read({ path: 'skill://pd:exec/SKILL.md', limit: 2 }, page(CUT, 1, 3)));
 
     assert.deepEqual(now, before);
     allowing(log, 'failed in the hook bridge \\(ENOENT: ');
@@ -535,7 +615,7 @@ describe('a file the bridge cannot count costs the rule, and says why', () => {
   test('a file shorter by now than the page showed', async (t) => {
     const { ran: hooks, log } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: 'small.ts', offset: 119, limit: 2 }, page(CUT, 119, true, 121)));
+    const { before, now } = await hooked(hooks, read({ path: 'small.ts', offset: 119, limit: 2 }, page(CUT, 119, 121)));
 
     assert.deepEqual(now, before);
     allowing(log, `failed in the hook bridge \\(${escaped(join(session, 'small.ts'))} has 120 lines now, and the read showed it had at least 121\\)`);
@@ -545,7 +625,7 @@ describe('a file the bridge cannot count costs the rule, and says why', () => {
   test('a page that reaches the end needs no file: the rule, though the file is gone', async (t) => {
     const { ran: hooks, log } = await loaded(t);
 
-    const { before, now } = await hooked(hooks, read({ path: 'gone.d.ts', offset: 4699 }, page(CUT, 4699, false)));
+    const { before, now } = await hooked(hooks, read({ path: 'gone.d.ts', offset: 4699 }, page(CUT, 4699)));
 
     assert.equal(added(before, now), SAYS(['Read lines 4699-4700 of 4700'], CUT));
     assert.deepEqual(log(), []);
@@ -585,7 +665,7 @@ async function broken(t, files) {
 describe('no answer leaves the result as the tool gave it, and says why', () => {
   /** A read the check has something to say about, and its result after the hooks. */
   async function unchanged(hooks) {
-    const { before, now } = await hooked(hooks, read({ path: 'api.d.ts', offset: 4699 }, page(CUT, 4699, false)));
+    const { before, now } = await hooked(hooks, read({ path: 'api.d.ts', offset: 4699 }, page(CUT, 4699)));
     assert.deepEqual(now, before);
   }
 
@@ -663,7 +743,7 @@ describe('no answer leaves the result as the tool gave it, and says why', () => 
       },
     });
 
-    const { before, now } = await hooked(hooks, read({ path: 'api.d.ts' }, whole('api.d.ts', CUT)));
+    const { before, now } = await hooked(hooks, read({ path: 'small.ts' }, whole(`${CUT}\n`)));
 
     assert.deepEqual(now, before);
     assert.deepEqual(log(), []);

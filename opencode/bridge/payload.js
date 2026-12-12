@@ -392,23 +392,72 @@ export function postClaim(event, host) {
 }
 
 /**
- * A page of a text file, as the read tool reports one (F48): what it read, the
- * line it started at, and whether lines follow it. Not a whole file (`file`,
- * which is never a window), a directory (`list-page`), or an image or a PDF.
+ * @typedef {{content: string, offset: number, numLines: number, follows: boolean, next?: number}} Page
+ *   what a read showed the model: its lines, without their numbers, the line
+ *   they start at and how many they are; whether lines follow them, and the
+ *   line to go on from when the tool names it
+ */
+
+/**
+ * The lines a read of Open Code 2.4 showed the model (F358): `text`, which is
+ * a whole file and a page alike — `{type, offset, lineCount, next?, content}`.
+ * Lines follow when the tool names `next`, the line to go on from. The model
+ * is shown the first `lineCount` lines of `content` (toModelContent), which,
+ * for a whole file, keeps the file's last line feed. A directory and an image
+ * or a PDF are other types, `directory` and `media`.
+ *
+ * @param {Record<string, unknown>} output
+ * @returns {Page|undefined}
+ */
+function textOf(output) {
+  if (!Number.isInteger(output.lineCount) || output.lineCount < 0) return undefined;
+  if (output.next !== undefined && !Number.isInteger(output.next)) return undefined;
+  const lines = output.lineCount === 0 ? [] : output.content.split('\n').slice(0, output.lineCount);
+  return { content: lines.join('\n'), offset: output.offset, numLines: lines.length, follows: output.next !== undefined, next: output.next };
+}
+
+/**
+ * The lines a read of Open Code 2.3.0 showed the model (F48): `text-page`,
+ * `{type, content, mime, offset, truncated, next?}`, whose flag says whether
+ * lines follow. A whole file was `file`, never a window, and a directory
+ * `list-page`.
+ *
+ * @param {Record<string, unknown>} output
+ * @returns {Page|undefined}
+ */
+function textPageOf(output) {
+  if (typeof output.truncated !== 'boolean') return undefined;
+  // As the tool counted the lines it showed the model (toModelContent): none in an empty page.
+  const numLines = output.content === '' ? 0 : output.content.split('\n').length;
+  return { content: output.content, offset: output.offset, numLines, follows: output.truncated, next: Number.isInteger(output.next) ? output.next : undefined };
+}
+
+/**
+ * Each shape of the read tool's text output the bridge knows, by its type.
+ * The plugin runs on Open Code 2.3.0 and later, and 2.4 reshaped the output:
+ * a bridge that knew 2.3.0's alone built no payload for any read on 2.4, and
+ * post-read said nothing after a read of part of a file from the day 2.4.0
+ * was installed, with every test green (section 13 of the specification). A
+ * shape a later version brings is a row here, from what a probe of that
+ * version's execute.after saw.
+ *
+ * @type {Readonly<Record<string, (output: Record<string, unknown>) => Page|undefined>>}
+ */
+const TEXT_OUTPUTS = Object.freeze({ text: textOf, 'text-page': textPageOf });
+
+/**
+ * What a read showed the model of a text file, from the read tool's output
+ * in the shape of the Open Code that ran it (TEXT_OUTPUTS). Undefined for any
+ * other output — a directory, an image or a PDF, 2.3.0's whole file — and
+ * for one that is not what the tool writes.
  *
  * @param {unknown} output  the read tool's result.output
- * @returns {boolean}
+ * @returns {Page|undefined}
  */
-function isPage(output) {
-  return (
-    output !== null &&
-    typeof output === 'object' &&
-    output.type === 'text-page' &&
-    typeof output.content === 'string' &&
-    Number.isInteger(output.offset) &&
-    output.offset >= 1 &&
-    typeof output.truncated === 'boolean'
-  );
+function pageOf(output) {
+  if (output === null || typeof output !== 'object' || !Object.hasOwn(TEXT_OUTPUTS, output.type)) return undefined;
+  if (typeof output.content !== 'string' || !Number.isInteger(output.offset) || output.offset < 1) return undefined;
+  return TEXT_OUTPUTS[output.type](output);
 }
 
 /**
@@ -416,10 +465,11 @@ function isPage(output) {
  * PostToolUse on Read, with the part of the file it returned — which lines,
  * out of how many. Empty for a read of a whole file.
  *
- * The window is the read tool's own report (F48): a page that starts past the
- * first line, or one with lines after it. A file read with neither offset nor
- * limit comes back whole, however many lines it has, while it is under 50 KB:
- * no window — the model saw all of it.
+ * The window is the read tool's own report (pageOf): a page that starts past
+ * the first line, or one with lines after it. A file read with neither offset
+ * nor limit comes back whole while it is small enough: in 2.4, up to 2000
+ * lines and 50 KB (F358); in 2.3.0, under 50 KB whatever its lines (F48). No
+ * window — the model saw all of it.
  *
  * Claude Code's Read said how many lines the file has; the read tool says it
  * only of a page that reaches the end, whose last line is the file's. For a
@@ -431,8 +481,8 @@ function isPage(output) {
  * fails open with a line in the log (§13 DV9). The count is never made up:
  * post-read's text names it.
  *
- * `content` is the page's text without the line numbers the model sees beside
- * it, as Claude Code's `file.content` was (F50).
+ * `content` is the lines the model was shown, without the numbers it sees
+ * beside them, as Claude Code's `file.content` was (F50).
  *
  * @param {{sessionID?: string, input: {path?: unknown}, result?: {output?: unknown}}} event
  * @param {{directory: string|undefined, home: string, platform?: string, lines: (file: string) => Promise<number>}} host
@@ -441,30 +491,27 @@ function isPage(output) {
 async function readPayloads(event, host) {
   const { input } = event;
   if (typeof input.path !== 'string' || input.path === '') return [];
-  const page = event.result?.output;
-  if (!isPage(page) || !(page.offset > 1 || page.truncated)) return [];
-  // As the tool counts the lines it shows the model (toModelContent): none in an empty page.
-  const numLines = page.content === '' ? 0 : page.content.split('\n').length;
-  if (numLines === 0) return [];
+  const page = pageOf(event.result?.output);
+  if (page === undefined || !(page.offset > 1 || page.follows) || page.numLines === 0) return [];
 
   const resolved = hostPath(host.directory, input.path, host);
   const file = resolved ?? input.path;
-  const end = page.offset + numLines - 1;
+  const end = page.offset + page.numLines - 1;
   let totalLines = end;
-  if (page.truncated) {
+  if (page.follows) {
     if (resolved === undefined) throw new Error(`cannot tell which file "${input.path}" is: the session has no directory`);
     totalLines = await host.lines(resolved);
     // The page says a line follows it. A file that has none by now is not the
     // file that was read, and its count would name a window that never was.
-    const follows = Number.isInteger(page.next) ? page.next : end + 1;
-    if (totalLines < follows) throw new Error(`${resolved} has ${totalLines} lines now, and the read showed it had at least ${follows}`);
+    const next = page.next ?? end + 1;
+    if (totalLines < next) throw new Error(`${resolved} has ${totalLines} lines now, and the read showed it had at least ${next}`);
   }
   return [
     {
       hook_event_name: 'PostToolUse',
       tool_name: 'Read',
       tool_input: { file_path: file },
-      tool_response: { type: 'text', file: { filePath: file, content: page.content, startLine: page.offset, numLines, totalLines } },
+      tool_response: { type: 'text', file: { filePath: file, content: page.content, startLine: page.offset, numLines: page.numLines, totalLines } },
       cwd: workingDirectory(host.directory, undefined),
       session_id: event.sessionID,
     },
