@@ -264,9 +264,9 @@ gates:
   #
   # Which states a token may be issued from now lives in state.GATE_ELIGIBLE,
   # keyed by what is being written: push only from preflight-green, reply from
-  # pr-open and review-in-progress. The only thing a config key could really do
-  # is WIDEN one of those lists, and a widened push list is a token issued
-  # before preflight ran. Every other piece of this plugin holds because the
+  # pr-open, review-in-progress and merged. The only thing a config key could
+  # really do is WIDEN one of those lists, and a widened push list is a token
+  # issued before preflight ran. Every other piece of this plugin holds because the
   # unwanted input does not exist — receipts have no text parameter, the verify
   # verdict has no way in — and a knob that opens the gate wider contradicts
   # exactly that.

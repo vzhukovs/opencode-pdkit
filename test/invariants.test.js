@@ -678,6 +678,44 @@ describe('every drawing of the standard cycle goes on from /pd:slice where pdkit
   });
 });
 
+// Three places say in prose which states a reply token is issued from, and all
+// three named two of the three: `merged` went onto the list when a reviewer
+// asked a question a week after a merge, and none of them followed. Each
+// sentence is held to GATE_ELIGIBLE, and so is the push list where one stands
+// beside it: the states it names are the machine's, no more and no fewer.
+describe('the prose that names where a token is issued from names the states GATE_ELIGIBLE has', () => {
+  const PLACES = [
+    { file: 'docs/specification/06-hooks.md', kind: 'push', pattern: /`--kind push` \(per branch, only from ([^)]*)\)/ },
+    { file: 'docs/specification/06-hooks.md', kind: 'reply', pattern: /`--kind reply` \(per PR, from ([^)]*)\)/ },
+    { file: 'docs/specification/04-contracts/pr-sync.md', kind: 'reply', pattern: /--kind reply`, eligible from ([^:.]*)[:.]/ },
+    { file: 'defaults/config.yaml', kind: 'push', pattern: /push only from ([^,]*),/ },
+    { file: 'defaults/config.yaml', kind: 'reply', pattern: /reply from ([^.]*)\./ },
+  ];
+
+  test('each sentence names the states its kind of token is issued from', async () => {
+    const { GATE_ELIGIBLE, TRANSITIONS } = await import('../lib/state.js');
+    const states = Object.keys(TRANSITIONS);
+
+    const problems = [];
+    for (const { file, kind, pattern } of PLACES) {
+      // Read as running text: a comment's lines without their markers, every
+      // line break a space.
+      const text = (await readFile(join(ROOT, file), 'utf8')).replace(/\n\s*#\s*/g, ' ').replace(/\s+/g, ' ');
+      const found = pattern.exec(text);
+      if (!found) {
+        problems.push(`${file}: no sentence naming where a ${kind} token is issued from (${pattern})`);
+        continue;
+      }
+      const named = (found[1].match(/[a-z]+(?:-[a-z]+)*/g) ?? []).filter((word) => states.includes(word));
+      const eligible = GATE_ELIGIBLE[/** @type {keyof typeof GATE_ELIGIBLE} */ (kind)];
+      if ([...named].sort().join() !== [...eligible].sort().join()) {
+        problems.push(`${file}: names ${named.join(', ') || 'no state'} for a ${kind} token, and GATE_ELIGIBLE has ${eligible.join(', ')}`);
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+});
+
 // The phases page says, for each phase, which subagents it dispatches: a
 // heading `/pd:<name>` and under it a bullet that opens with **Dispatches**.
 // Held one way: every agent that bullet names is one of the plugin's agents,

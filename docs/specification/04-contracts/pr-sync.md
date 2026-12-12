@@ -169,7 +169,8 @@ because each branch is a separately published artefact. Draft replies are read b
 a human in one go, and one token for that showing is exactly what they approved;
 a token per thread would mean confirming eight times in a row, and a gate that is
 expensive to pass gets routed around. Hence `pdkit gate open --pr <k> --kind
-reply`, eligible from `pr-open` and `review-in-progress`.
+reply`, eligible from `pr-open`, `review-in-progress` and `merged`: a reviewer
+may ask after the merge, and the answer belongs to the same conversation.
 
 ---
 

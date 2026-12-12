@@ -190,10 +190,11 @@ a branch name parsed as `DESKTOP-<n>/…`. A reply to a review thread and a
 `resolve` are also writes into somebody else's repository, but they have no
 branch at all, and at that moment the issue sits in `pr-open` — after the
 round's push — or in `review-in-progress`, a round that answered without one,
-rather than `preflight-green`. No token of that shape could be issued.
+or in `merged`, when a reviewer asks after the merge, rather than
+`preflight-green`. No token of that shape could be issued.
 
 Hence `--kind push` (per branch, only from `preflight-green`) and `--kind reply`
-(per PR, from `pr-open` and `review-in-progress`). The eligible states live in
+(per PR, from `pr-open`, `review-in-progress` and `merged`). The eligible states live in
 code (`state.GATE_ELIGIBLE`, a map by kind), not in the config: the only thing a
 config key could do is widen the list, and a widened push list is a token issued
 before preflight.
