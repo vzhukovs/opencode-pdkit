@@ -26,9 +26,12 @@
 
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import {
   TRANSITIONS,
@@ -124,10 +127,10 @@ describe('transition table integrity', () => {
 
 // The conditions for entering a state are a list, in the order their refusals
 // are reported. What each one refuses is covered where the rule is exercised;
-// this only holds the shape a fourteenth rule has to take.
+// this only holds the shape a fifteenth rule has to take.
 describe('the conditions for entering a state', () => {
-  test('are thirteen rules, each saying when it applies and what it refuses', () => {
-    assert.equal(ENTRY_RULES.length, 13);
+  test('are fourteen rules, each saying when it applies and what it refuses', () => {
+    assert.equal(ENTRY_RULES.length, 14);
     for (const rule of ENTRY_RULES) {
       assert.equal(typeof rule.applies, 'function');
       assert.equal(typeof rule.refuse, 'function');
@@ -460,6 +463,109 @@ describe('a triage that ends without a route', () => {
     assert.equal(refused.ok, false);
     assert.match(refused.error, /--reason is required/);
     assert.equal((await read(607, { home })).state, 'new');
+  });
+});
+
+// `abandoned` is terminal, and the line its move carries is all the history
+// and the journal keep of why the work was dropped: /pd:retro reads it there.
+// The skills and section 1 pass one with the move, and a move typed without
+// it was accepted all the same. So the move is held to it from every state
+// with an edge into it, read off TRANSITIONS so that an edge added later is
+// held too.
+describe('a move to abandoned takes its reason', () => {
+  const INTO = Object.keys(TRANSITIONS).filter((from) => TRANSITIONS[/** @type {keyof typeof TRANSITIONS} */ (from)].includes('abandoned'));
+  const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+
+  /**
+   * An issue standing at `from`: a fresh one for `new`, adopted there
+   * otherwise. The rule reads the move and nothing else.
+   *
+   * @param {number} issue
+   * @param {string} from
+   */
+  async function at(issue, from) {
+    if (from === 'new') return;
+    const adopted = await adopt(issue, { state: /** @type {any} */ (from), reason: 'a fixture', home });
+    assert.equal(adopted.ok, true, `fixture: ${adopted.error}`);
+  }
+
+  test('five states lead to it', () => {
+    assert.deepEqual(INTO, ['new', 'triaged', 'pr-open', 'review-in-progress', 'answered']);
+  });
+
+  test('refused from each without a reason, or with a blank one, and nothing is written', async () => {
+    for (const [index, from] of INTO.entries()) {
+      const issue = 8801 + index;
+      await at(issue, from);
+      const before = await read(issue, { home });
+      const journal = await readJournal({ issue }, { home });
+
+      for (const reason of [undefined, '', '   ']) {
+        const refused = await transition(issue, 'abandoned', { home, ...(reason === undefined ? {} : { reason }) });
+        assert.equal(refused.ok, false, `${from}, reason ${JSON.stringify(reason)}`);
+        assert.match(refused.error ?? '', new RegExp(`^issue ${issue}: --reason is required — why the work is dropped`), from);
+        // An entry rule's own sentence, not the edge's: the commands that
+        // print it add the rollback and the reset after an edge refusal.
+        assert.doesNotMatch(refused.error ?? '', /is not an allowed transition|is terminal; no transition is allowed/, from);
+      }
+      assert.deepEqual(await read(issue, { home }), before, `${from}: a refused move changes nothing`);
+      assert.deepEqual(await readJournal({ issue }, { home }), journal, `${from}: a refused move journals nothing`);
+    }
+  });
+
+  test('accepted from each with one, and the reason is in the record and the journal', async () => {
+    for (const [index, from] of INTO.entries()) {
+      const issue = 8811 + index;
+      await at(issue, from);
+      const reason = `nobody is to work on it, from ${from}`;
+
+      const moved = await transition(issue, 'abandoned', { home, reason });
+      assert.equal(moved.ok, true, `${from}: ${moved.error}`);
+
+      const record = await read(issue, { home });
+      assert.equal(record.state, 'abandoned');
+      const last = record.history.at(-1);
+      assert.deepEqual([last?.from, last?.to, last?.reason], [from, 'abandoned', reason]);
+      const journaled = (await readJournal({ issue }, { home })).at(-1);
+      assert.deepEqual([journaled?.event, journaled?.detail], ['abandoned', reason]);
+    }
+  });
+
+  // What a person types, and what they read when it is refused.
+  test('pdkit state refuses it without --reason, naming the flag, and takes it with one', async () => {
+    const run = async (...args) => {
+      try {
+        const { stdout, stderr } = await promisify(execFile)(process.execPath, [BIN, ...args], { env: { ...process.env, PDKIT_HOME: home }, encoding: 'utf8' });
+        return { code: 0, stdout, stderr };
+      } catch (error) {
+        return { code: error.code, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
+      }
+    };
+
+    const refused = await run('state', '8821', '--to', 'abandoned');
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /^pdkit state: issue 8821: --reason is required — why the work is dropped/);
+    assert.equal(await exists(8821, { home }), false, 'a refused move leaves no record behind');
+
+    const moved = await run('state', '8821', '--to', 'abandoned', '--reason', 'a duplicate of an issue already fixed');
+    assert.equal(moved.code, 0, moved.stderr);
+    assert.equal(moved.stdout, 'issue 8821: new -> abandoned\n');
+    assert.equal((await read(8821, { home })).history.at(-1)?.reason, 'a duplicate of an issue already fixed');
+  });
+
+  // The rule holds the move, not the record: an issue abandoned before it,
+  // with no reason, reads as it did. /pd:retro says none was recorded
+  // (test/retro.test.js).
+  test('a record abandoned before the rule, with no reason, still reads', async () => {
+    const dir = join(home, 'issues', '8822');
+    await mkdir(dir, { recursive: true });
+    const history = [{ at: '2026-11-01T09:00:00.000Z', from: 'pr-open', to: 'abandoned', reason: null }];
+    await writeFile(join(dir, 'state.json'), JSON.stringify({ issue: 8822, state: 'abandoned', route: 'standard', createdAt: '2026-10-01T09:00:00.000Z', history }));
+
+    const record = await read(8822, { home });
+    assert.equal(record.state, 'abandoned');
+    assert.deepEqual(record.history, history);
+    assert.equal(nextStep(record), null);
   });
 });
 

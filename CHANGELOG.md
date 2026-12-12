@@ -1312,6 +1312,19 @@ and their links go into the repository they were released from.
   - `pdkit validate supersede` sets a step aside only for one attached after
     it — its re-run, as its help always said. A failure set aside for a pass
     already on record counted, after a fix, as shown by the code before it.
+- **A move to `abandoned` with no reason was accepted.** `abandoned` is
+  terminal, and the line its move carries is all the history and the journal
+  keep of why the work was dropped, which `/pd:retro` reads. Section 1 named
+  each move into it with `--reason`, and nothing held it. Now
+  `pdkit state <n> --to abandoned` is refused without one, from each of the
+  five states that lead there, and the refusal names the flag. `/pd:close`,
+  `/pd:reset` and `/pd:triage`'s section on an answer name the move with its
+  reason, as `/pd:triage`'s record step did. An issue abandoned before keeps
+  its record as it is, and `/pd:retro` says no reason was recorded for it.
+- **`pdkit --help` did not name the `--reason` of two moves.**
+  `state <issue> --to <state>` now shows it, with the moves that are refused
+  without it, and `issue escalate <n>` shows it with the line it records
+  without one, "escalated from quickfix".
 
 ## [0.18.0] - 2026-11-30
 

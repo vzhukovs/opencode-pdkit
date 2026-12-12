@@ -89,6 +89,7 @@ route, and `pdkit issue history <n>` is the point of it: the reason it was
 backed out was written down at the time, and rediscovering it by
 re-implementing is exactly what that route exists to prevent.
 
-**It is not for abandoning an issue.** `pdkit state <n> --to abandoned` with a
-reason says the work was dropped and keeps the account of why. A reset says
-nothing about whether the issue is worth doing.
+**It is not for abandoning an issue.**
+`pdkit state <n> --to abandoned --reason "<why>"` says the work was dropped
+and keeps the account of why; the move is refused without the reason. A reset
+says nothing about whether the issue is worth doing.

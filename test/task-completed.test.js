@@ -509,7 +509,7 @@ describe('counting the agents that ran', () => {
       try {
         await body();
       } finally {
-        await transition(RIVAL, 'abandoned', { home });
+        await transition(RIVAL, 'abandoned', { home, reason: 'a fixture: the rival is done with' });
         await rm(issueDir(home, RIVAL), { recursive: true, force: true });
       }
     };
@@ -542,7 +542,7 @@ describe('counting the agents that ran', () => {
         await taskCompleted({ agent_id: 'a5f1', agent_type: 'pd:pd-scout', cwd: WORKTREE }, { event: 'subagent-stop', pluginRoot: '' });
         assert.equal((await agentRuns(ISSUE)).length, before + 1);
       } finally {
-        await transition(RIVAL, 'abandoned', { home });
+        await transition(RIVAL, 'abandoned', { home, reason: 'a fixture: the rival is done with' });
         await rm(issueDir(home, RIVAL), { recursive: true, force: true });
       }
     });
@@ -920,7 +920,7 @@ describe('re-anchoring', () => {
     test('but a terminal issue is not a reason to talk', async () => {
       await stop({ worktree: WORKTREE, home });
       await transition(4611, 'triaged', { home });
-      await transition(4611, 'abandoned', { home });
+      await transition(4611, 'abandoned', { home, reason: 'not to be worked on' });
 
       await onBranch('DESKTOP-4611/gone', async () => {
         assert.equal((await startIn(LINKED)).message, undefined);
@@ -977,7 +977,7 @@ describe('re-anchoring', () => {
       try {
         await body();
       } finally {
-        await transition(RIVAL, 'abandoned', { home });
+        await transition(RIVAL, 'abandoned', { home, reason: 'a fixture: the rival is done with' });
         await rm(issueDir(home, RIVAL), { recursive: true, force: true });
       }
     };
@@ -1034,7 +1034,7 @@ describe('re-anchoring', () => {
           assert.match(message, /run {5}: \/pd:plan 4610/);
         });
       } finally {
-        await transition(RIVAL, 'abandoned', { home });
+        await transition(RIVAL, 'abandoned', { home, reason: 'a fixture: the rival is done with' });
         await rm(issueDir(home, RIVAL), { recursive: true, force: true });
       }
     });

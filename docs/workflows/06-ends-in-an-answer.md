@@ -35,7 +35,8 @@ every state, with no way to open a gate for it.
 
 **`answered` is not the end.** At the moment the findings are posted you are
 waiting on the reporter, and three things happen: they confirm, and the issue goes
-to `resolved`; nobody replies, and it goes to `abandoned`; or the answer turns
+to `resolved`; nobody replies, and you move it to `abandoned` with the reason,
+`pdkit state 12345 --to abandoned --reason "…"`; or the answer turns
 out to imply product work. That work is new scope, and `/pd:triage 12345`
 settles its requirements and route with you and takes the issue back to
 `triaged` — or, when a triage before the answer allocated R-IDs, it goes

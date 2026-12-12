@@ -105,12 +105,12 @@ edge itself; the section it links to says why.
 |---|---|---|---|
 | `new` | `triaged` | `/pd:triage`, its record step: `pdkit state <n> --to triaged --route <route> --reason "…"` | — |
 | `new` | `answered` | `/pd:triage`, when the triage itself finds the cause outside the repository: `pdkit state <n> --to answered --reason "…"`, in its section on an answer, with no route recorded first | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
-| `new` | `abandoned` | `/pd:triage`'s record step, for an issue not to be worked on — `invalid` is not a route: `pdkit state <n> --to abandoned --reason "…"`, with no route recorded first | — |
+| `new` | `abandoned` | `/pd:triage`'s record step, for an issue not to be worked on — `invalid` is not a route: `pdkit state <n> --to abandoned --reason "…"`, with no route recorded first | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 | `triaged` | `triaged` | `/pd:triage`'s record step, on an issue a move back brought back with its route cleared — a rework, an escalation, or the move that follows: the route chosen again. And `/pd:triage`, on the person's yes, for an issue on the quickfix route to be planned instead: `pdkit state <n> --to triaged --reason "…"`, naming no route, clears it | no route on record, and `--route` and `--reason`; or the quickfix route, no `--route` and a `--reason` — on no other route ([rework](#the-rework-edge)) |
 | `triaged` | `quickfix` | `/pd:quickfix`, its first step | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)) |
 | `triaged` | `planned` | `/pd:plan`, once the plan is written and checked | on `redo`, the last attempt looked up; a route that plans — not the quickfix route — and, where a move back cleared the route, triage's record step since ([rework](#the-rework-edge)); an R-ID allocated ([approval](#the-approval-is-read-not-typed)); a new bug, a diagnosis on record ([diagnosis](#a-bugs-diagnosis--a-phase-with-no-state)) |
 | `triaged` | `answered` | `pdkit state <n> --to answered --reason "…"`, in `/pd:triage`'s section on an answer: `/pd:diagnose` goes on to it for a cause outside the repository, and `/pd:triage` takes it when it runs again after a move back cleared the route | something captured, and a reason ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
-| `triaged` | `abandoned` | `/pd:triage`'s record step, run again after a move back cleared the route, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | — |
+| `triaged` | `abandoned` | `/pd:triage`'s record step, run again after a move back cleared the route, for an issue not to be worked on; or the person: `pdkit state <n> --to abandoned --reason "…"` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 | `quickfix` | `preflight-green` | `pdkit publish`, in `/pd:pr`'s publish step | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
 | `quickfix` | `triaged` | `pdkit issue escalate`, from `/pd:quickfix` when the fix outgrows the thresholds | — |
 | `planned` | `plan-approved` | the person: `pdkit ids freeze <n> && pdkit state <n> --to plan-approved`, which `/pd:plan` puts in front of them and does not run | a requirement set that is not empty, a plan that passes its checks, the set frozen ([approval](#the-approval-is-read-not-typed)) |
@@ -130,17 +130,17 @@ edge itself; the section it links to says why.
 | `pr-open` | `sliced` | a re-cut, as from `slices-approved` | a reason ([re-cut](#the-re-cut-edge)) |
 | `pr-open` | `triaged` | `pdkit issue rework`, from `/pd:pr-sync` when the reviewer rejected the approach | a reason ([rework](#the-rework-edge)) |
 | `pr-open` | `merged` | `pdkit close --finish`, in `/pd:close`, once every pull request has merged | — |
-| `pr-open` | `abandoned` | no phase; only a move typed by hand — the person: `pdkit state <n> --to abandoned --reason "…"` | — |
+| `pr-open` | `abandoned` | no phase; only a move typed by hand — the person: `pdkit state <n> --to abandoned --reason "…"` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 | `review-in-progress` | `preflight-green` | `pdkit publish --pr`, the push of `/pd:pr-sync` | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
 | `review-in-progress` | `pr-open` | `/pd:pr-sync`'s last step, when the round pushed nothing: `pdkit state <n> --to pr-open --reason "…"`; and `pdkit rollback` of the round, which makes the move itself | — |
 | `review-in-progress` | `sliced` | a re-cut, as from `slices-approved` | a reason ([re-cut](#the-re-cut-edge)) |
 | `review-in-progress` | `triaged` | `pdkit issue rework`, as from `pr-open` | a reason ([rework](#the-rework-edge)) |
 | `review-in-progress` | `merged` | `pdkit close --finish`, as from `pr-open` | — |
-| `review-in-progress` | `abandoned` | no phase; only a move typed by hand, as from `pr-open` | — |
+| `review-in-progress` | `abandoned` | no phase; only a move typed by hand, as from `pr-open` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 | `answered` | `resolved` | `pdkit close --finish --confirmed "…"`, in `/pd:close`, once the reporter or a maintainer confirmed | — |
 | `answered` | `planned` | `/pd:plan`, once the plan for the product work the answer implied is written, on a record that holds the R-IDs it traces — an answer given after a triage allocated them; or the person: `pdkit state <n> --to planned` | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)); R-IDs on record, and not the quickfix route — otherwise refused, naming `/pd:triage` ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `answered` | `triaged` | `/pd:triage`'s record step, when the answer implied product work: `pdkit state <n> --to triaged --route <route> --reason "…"`, after the R-IDs are allocated | `--route` and `--reason` ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
-| `answered` | `abandoned` | no phase; only a move typed by hand — the person, when nobody answers: `pdkit state <n> --to abandoned --reason "…"` | — |
+| `answered` | `abandoned` | no phase; only a move typed by hand — the person, when nobody answers: `pdkit state <n> --to abandoned --reason "…"` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 
 Two commands write or remove a record without taking an edge, and neither is
 a row. `pdkit issue adopt` writes the state it finds work already in, from
@@ -303,6 +303,20 @@ and is this edge's, through `/pd:slice`
 For the same reason it does not run in `sliced`: the graph there is a cut
 nobody has approved yet, and the branches that exist were cut from the one
 before it.
+
+## The move to `abandoned` takes its reason
+
+`abandoned` says the work was dropped, and nothing leaves it. It is entered
+from `new` and `triaged`, where triage finds an issue not to be worked on;
+from `pr-open` and `review-in-progress`, by the person, with a pull request
+out; and from `answered`, when nobody answers. Each move takes `--reason`, as
+a rework and a re-cut do: the line is all the history and the journal keep
+of why the work was dropped, and `/pd:retro` reads it there. Every row above
+named the move with one, and a move typed without it was accepted all the
+same.
+
+The rule holds the move, not the record. An issue abandoned before it keeps
+its move as it was, and `/pd:retro` says no reason was recorded for it.
 
 ## An open pull request waits on the reviewer, or on us
 

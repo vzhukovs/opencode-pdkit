@@ -78,7 +78,8 @@ code and report, and what they find goes back to the phase that writes it.
 - **Leaves it** `triaged`, with its route and its R-IDs; or, with no route
   recorded, `abandoned` for an issue not to be worked on, and `answered` for
   an answer it found instead of a diff — each moved from where triage ran,
-  `new`, or `triaged` after a move back cleared the route.
+  `new`, or `triaged` after a move back cleared the route, and each with its
+  reason.
 
 ### `/pd:diagnose`
 

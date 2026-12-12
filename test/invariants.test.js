@@ -515,6 +515,43 @@ describe('section 1 names every edge of the machine', () => {
     );
   });
 
+  // The last column says whether lib/state/entry.js holds the move beyond the
+  // edge, and nothing held it there: the move to `abandoned` came to take a
+  // reason while its rows still said "—". Held both ways against what each
+  // rule says it applies to, asked of a record on every route and on none,
+  // since the redo route's rule reads the route: a rule for an edge whose row
+  // says "—" fails here by name, and so does a row naming a rule for an edge
+  // no rule is about. What the column says of the rule stays prose.
+  test('the column of entry rules says "—" exactly where no rule of lib/state/entry.js applies', async () => {
+    const { ROUTES } = await import('../lib/state.js');
+    const { ENTRY_RULES } = await import('../lib/state/entry.js');
+    const lines = under(await readFile(SECTION, 'utf8'), TABLE);
+    assert.ok(lines, `docs/specification/01-domain-model.md has no heading "${TABLE}", which the table of edges stands under`);
+
+    const rows = lines
+      .filter((line) => line.startsWith('|'))
+      .slice(2)
+      .map((row) => {
+        const [from, to, , rule] = row
+          .split(/(?<!\\)\|/)
+          .slice(1, 5)
+          .map((cell) => cell.trim());
+        return { from: from.replace(/`/g, ''), to: to.replace(/`/g, ''), says: rule !== '—' };
+      });
+    assert.ok(rows.length > 0, `no rows under "${TABLE}"`);
+
+    const wrong = rows
+      .filter(({ from, to, says }) => {
+        const held = [null, ...ROUTES].some((route) =>
+          ENTRY_RULES.some((rule) => rule.applies({ from, to, record: /** @type {any} */ ({ issue: 1, state: from, route, history: [] }) })),
+        );
+        return held !== says;
+      })
+      .map(({ from, to, says }) => `${from} -> ${to}: ${says ? 'names a rule, and none applies' : 'says "—", and a rule applies'}`);
+
+    assert.deepEqual(wrong, [], `the column of entry rules in section 1 and ENTRY_RULES in lib/state/entry.js disagree:\n  ${wrong.join('\n  ')}`);
+  });
+
   test('the drawing names every state', async () => {
     const { TRANSITIONS } = await import('../lib/state.js');
     const lines = under(await readFile(SECTION, 'utf8'), DRAWING);

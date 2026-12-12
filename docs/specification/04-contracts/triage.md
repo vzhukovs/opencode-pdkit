@@ -108,7 +108,8 @@ sent to `/pd:diagnose`: the answer measured its cause.
 
 The `invalid` route is also a result: duplicate, already fixed, does not
 reproduce. Its output is a draft comment; publishing is a human action. The
-issue goes to `abandoned` from where triage runs, with no route recorded.
+issue goes to `abandoned` from where triage runs, with no route recorded, and
+with its reason: the move is refused without one.
 
 ## Rounds: the facts are the plugin's, the decisions are the person's
 

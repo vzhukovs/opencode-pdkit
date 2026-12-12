@@ -676,6 +676,19 @@ describe('when the record says less', () => {
     }
   });
 
+  // The move to abandoned takes its reason now. An issue abandoned before it
+  // has none on record, and is read as it is, saying so.
+  test('an abandonment recorded before the move took a reason says none was recorded', async () => {
+    const other = join(home, 'issues', '5207');
+    await mkdir(other, { recursive: true });
+    const move = { at: '2026-11-03T10:00:00Z', from: 'pr-open', to: 'abandoned', reason: null };
+    await writeFile(join(other, 'state.json'), JSON.stringify({ issue: 5207, state: 'abandoned', createdAt: '2026-11-01T00:00:00Z', history: [move] }));
+
+    const facts = /** @type {any} */ (await collect({ issue: 5207, home })).facts;
+    assert.deepEqual(facts.moves.abandoned, move);
+    assert.match(format(facts), /^ {2}abandoned {3}2026-11-03 10:00 {2}no reason recorded$/m);
+  });
+
   test('a record that is not readable JSON is said, and read as nothing', async () => {
     const other = join(home, 'issues', '5203');
     await mkdir(other, { recursive: true });
