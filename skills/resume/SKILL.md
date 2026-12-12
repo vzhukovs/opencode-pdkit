@@ -37,6 +37,16 @@ here it is a branch no command of pdkit can push. The next command is that
 line, and this one after it, once the pull request is open: its branch is
 then rebased as any open pull request's is, and `/pd:pr-sync` pushes it.
 
+The stop holds while that line is named, and no longer. A pushed slice whose
+slice below merged since is refused by `pr create` where it was pushed, so
+`pdkit next` names this command for it instead, as for any slice on a merged
+slice's end: move it as step 3 says — that move is what lets its pull request
+open — and push nothing. `pdkit next` then names `/pd:pr` for the publish
+under way, which replaces the commit the fork holds by hand, leased on it. So
+the two never send each other back: this command stops where `/pd:pr` can
+finish the publish as the branch stands, and moves a pushed branch only where
+it cannot.
+
 ## Steps
 
 0. **Checkpoint.** `pdkit checkpoint <issue> --phase resume`, before anything

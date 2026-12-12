@@ -91,6 +91,25 @@ pull request is open nothing moves the branch: no squash, no rebuild, no
 rebase. `/pd:resume` stops over it, and this command finishes it with the
 person's yes again — the same `publish`, whose push is the same commit.
 
+One such branch has to move. The slice below merged after the push,
+`pr create` refuses the slice where it was pushed, and `pdkit next` names
+`/pd:resume`, whose move past the merge is what lets it open. The fork still
+holds the push from before the move, and `publish`'s plain push is refused as
+not a fast-forward — every time, so its refusal names the way on, where it
+said to run it again. No push of pdkit's own replaces the commit: this
+command does it by hand, on the person's yes, with the preflight record and
+the review of the moved commit — `pdkit gate open`, then
+`git push --force-with-lease=refs/heads/<branch>:<commit>`, then
+`pdkit pr create`. `<commit>` is measured, never guessed: the latest
+`update by push` of the branch's remote-tracking ref in git's reflog, which
+is what the push sent, and what `git ls-remote` says the fork holds, the same
+commit or a stop. The journal's entry for the push names the branch and the
+time, not the commit. The gate lets that lease through with the token and
+only with the whole id, refusing a bare lease and a `+` refspec, and a wrong
+commit makes git refuse the push and keep the fork as it was. A branch moved
+any other way is the person's to settle first: which of the two commits
+opens.
+
 The first multi-slice live run found this the expensive way. Slice #2 was
 verified, preflighted and shown to the user against slice #1's branch — two
 files, +130/−2 — and opened against `main` at four files, +435/−10, with a body

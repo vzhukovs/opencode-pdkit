@@ -45,6 +45,17 @@ fetched or rebased: that branch is on the fork with no pull request, and
 branch no command of pdkit can push. Once its pull request is open, it is
 rebased as any open slice's branch is, and `/pd:pr-sync` pushes it.
 
+It moves one pushed branch, and only when `pdkit next` names it for one: a
+slice whose slice below merged after its push. `pr create` refuses that slice
+where it was pushed, so the line names this command, as for any slice on a
+merged slice's end, and the move past the merge is what lets it open. It
+pushes nothing; the line then names `/pd:pr` for the publish under way, which
+replaces the commit the fork holds by hand, with a push leased on it
+([`/pd:pr`](pr.md)). The stop and the move do not meet: this command stops
+where `/pd:pr` can finish the publish as the branch stands, and moves a
+pushed branch only where it cannot, so neither sends the issue back to the
+other.
+
 **Each slice has its own branch point.** It is the `merge-base` of the slice's
 branch with its base, and for a stacked slice the base is the predecessor's
 branch, not `main`. Measuring drift from `main` for a stacked slice shows

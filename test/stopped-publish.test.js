@@ -19,25 +19,37 @@
 // A publish that stopped after its push, walked end to end on a scratch
 // repository: the push, the stop before the pull request, and then each step
 // `pdkit next` names, run one after another as the skill it names runs it,
-// until the pull request is open. No step may refuse what `pdkit next` named,
-// and none is named twice.
+// until the pull request is open. Two things are held on the way: no step
+// refuses what `pdkit next` named, and none is named twice — nothing loops
+// between /pd:pr, which finishes a publish under way (skills/pr/stopped.md),
+// and /pd:resume, which stops over one.
 //
 // The real git, against a bare repository standing in for the fork, so what
-// was pushed is answered by the fork; `pdkit` through bin/pdkit; `gh` a stub
+// was pushed is answered by the fork; `pdkit` through bin/pdkit; a command
+// typed by hand through the pre-bash hook, as the bridge runs it; `gh` a stub
 // on PATH, since a pull request cannot be opened against a local stand-in.
-// What a phase runs that this is not about — preflight's two passes,
-// upstream's review — stands as the record it writes.
+// Where a step is a block of skills/pr/stopped.md — how to read the commit
+// the stopped push sent, and the hand path — the block is read from the file
+// and run as written, so what the skill gives and what the gate and pdkit
+// take cannot drift apart. What a phase runs that this is not about —
+// preflight's two passes, upstream's review — stands as the record it writes.
 //
-// The walks: a graph of one slice, and the quickfix route with no graph. No
-// publish under way was read for either, and the next /pd:pr started over,
-// its squash moving the branch the fork holds as pushed.
+// Three walks:
+// - a slice of a stack, pushed and not opened, whose slice below merged
+//   meanwhile: `pr create` refuses it where it stands, so `pdkit next` names
+//   /pd:resume, which moves it past the merge; the fork still holds the push
+//   from before the move, which publish's plain push cannot replace, and
+//   /pd:pr finishes it by the hand path, a push leased on that commit;
+// - a graph of one slice, and the quickfix route with no graph: no publish
+//   under way was read for either, and the next /pd:pr started over, its
+//   squash moving the branch the fork holds as pushed.
 //
 // POSIX only: the stub is a shell script.
 
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,12 +61,15 @@ import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, packageMap, seedWorkspace, writeFiles, writeTask } from './helpers/repo-fixture.js';
 import { validationFinished } from './helpers/validation-record.js';
 import * as gate from '../lib/gate.js';
+import { invoke } from '../lib/hooks/runner.js';
+import * as pr from '../lib/pr.js';
 import * as slice from '../lib/slice.js';
 import * as state from '../lib/state.js';
 
 const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const BIN = join(ROOT, 'bin', 'pdkit');
+const STOPPED = join(ROOT, 'skills', 'pr', 'stopped.md');
 const POSIX = { skip: process.platform === 'win32' ? 'the gh stub is a shell script' : false };
 
 const EXEC = 'packages/main/src/exec.ts';
@@ -63,10 +78,11 @@ const EXEC_CUT = '// SPDX-License-Identifier: Apache-2.0\nexport function exec(t
 const LONG_CUT = '// SPDX-License-Identifier: Apache-2.0\nexport const line2 = "two";\n';
 
 /**
- * A scratch world: a clone of the fork with podman-desktop as its upstream,
- * the bare repository it pushes to as `origin`, a $PDKIT_HOME and a gh stub.
- * `cwd` is where the issue's commands run: the main checkout until the issue
- * has a tree of its own, which a slice's commands are held to.
+ * A scratch world: a clone of the fork with podman-desktop as its upstream —
+ * the gate guards that repository alone (lib/hooks/scope.js) — the bare
+ * repository it pushes to as `origin`, a $PDKIT_HOME and a gh stub. `cwd` is
+ * where the issue's commands run: the main checkout until the issue has a
+ * tree of its own, which a slice's commands are held to.
  *
  * @typedef {{repo: string, fork: string, home: string, stubs: string, trees: string, cwd: string}} World
  */
@@ -171,6 +187,64 @@ async function forkHead(w, branch) {
   }
 }
 
+/**
+ * A line of a skill's block as argv, as a shell splits it: words apart at
+ * spaces, a quoted part kept whole wherever it sits — `--format='%H %gs'` is
+ * one word — and its quotes taken off.
+ */
+const words = (line) =>
+  (line.match(/(?:'[^']*'|"[^"]*"|[^\s'"]+)+/g) ?? []).map((word) => word.replace(/'([^']*)'|"([^"]*)"/g, (_, single, double) => single ?? double));
+
+/** The fenced block of skills/pr/stopped.md with a line that holds `text`, its lines trimmed. */
+async function block(text) {
+  const skill = await readFile(STOPPED, 'utf8');
+  const blocks = [...skill.matchAll(/^ *```[a-z]*\n([\s\S]*?)^ *```/gm)].map((match) =>
+    match[1]
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean),
+  );
+  const found = blocks.find((lines) => lines.some((line) => line.includes(text)));
+  assert.ok(found, `skills/pr/stopped.md has no block with ${text}`);
+  return found;
+}
+
+/** A line with its placeholders filled; one left unfilled fails here. */
+function filled(line, values) {
+  const out = line.replace(/<([a-z]+)>/g, (whole, name) => (Object.hasOwn(values, name) ? values[name] : whole));
+  assert.doesNotMatch(out, /<[a-z]+>/, `a placeholder is left in ${out}`);
+  return out;
+}
+
+/**
+ * Run a line of a skill's block as a session does: through the pre-bash hook
+ * first, as the bridge runs it for every command a session runs, then for
+ * real — `pdkit` through bin/pdkit, `git` as it is. Neither may refuse.
+ */
+async function typed(w, line) {
+  const decision = await invoke('pre-bash', { tool_name: 'Bash', tool_input: { command: line }, cwd: w.cwd }, { root: ROOT, env: { ...process.env, PDKIT_HOME: w.home } });
+  assert.equal(decision.block, false, `the gate refused ${line}:\n${decision.reason}`);
+  const [program, ...args] = words(line);
+  if (program === 'pdkit') return ran(w, args);
+  assert.equal(program, 'git', line);
+  return git(args, w.cwd);
+}
+
+/**
+ * The commit the stopped push sent, read as skills/pr/stopped.md says: the
+ * latest `update by push` of the remote-tracking ref, git's own record of the
+ * push, and what the fork holds, which has to be the same commit.
+ */
+async function sentByTheStoppedPush(w, branch) {
+  const [reflog, remote] = await block('git ls-remote');
+  const pushes = await typed(w, filled(reflog, { branch }));
+  const sent = pushes.split('\n').find((entry) => entry.endsWith(' update by push'))?.split(' ')[0] ?? null;
+  const holds = (await typed(w, filled(remote, { branch }))).split('\t')[0] || null;
+  assert.ok(sent, `git recorded no push of ${branch}:\n${pushes}`);
+  assert.equal(holds, sent, 'the fork holds the commit the stopped push sent');
+  return sent;
+}
+
 /** The line for a publish under way, its time as the journal has it. */
 const underWay = (issue, whose, branch, base) =>
   new RegExp(
@@ -234,6 +308,125 @@ async function publishSlice(w, issue, index, subject) {
   const published = await pdkit(w, ['publish', '--issue', String(issue), '--branch', branch, '--title', subject, '--body', join(w.home, 'body.md'), '--slice', String(index)]);
   return { branch, head, published };
 }
+
+describe('a slice of a stack pushed with no pull request, the slice below merged meanwhile', () => {
+  const ISSUE = 4751;
+  const TITLE = 'feat(main): line two';
+  /** @type {World} */
+  let w;
+  let upper;
+  let lowerTip;
+  let pushed;
+
+  // A fork that is upstream itself, where a stack is expressible: the slice
+  // above opens against the slice below's branch while that one is open.
+  // From another fork its publish names --base main, and the walk is the same
+  // from the merge on.
+  before(async () => {
+    w = await world('pdkit-stopped-stack-', ['base_branch: main', 'package_manager: npm', 'upstream: podman-desktop/podman-desktop', 'fork: podman-desktop/podman-desktop']);
+    await seedWorkspace(w.repo);
+    await writeFiles(w.repo, { [LONG]: '// SPDX-License-Identifier: Apache-2.0\nexport const line2 = 2;\n' });
+    await commitAll(w.repo, 'chore: seed');
+    await approved(w, ISSUE, [
+      { slug: 'main-exec', title: 'exec takes a theme', files: [EXEC] },
+      { slug: 'main-long', title: 'line two', files: [LONG], baseSlice: 1 },
+    ]);
+
+    // Slice #1 published: its pull request open.
+    await nextPullRequest(w, 981);
+    const first = await publishSlice(w, ISSUE, 1, 'feat(main): exec takes a theme');
+    assert.equal(first.published.code, 0, first.published.stderr);
+    lowerTip = first.head;
+
+    // Slice #2's publish: the gate let its push through, and GitHub refused
+    // the pull request.
+    await nextPullRequest(w, 'refuse');
+    const second = await publishSlice(w, ISSUE, 2, TITLE);
+    assert.equal(second.published.code, 1);
+    assert.match(second.published.stderr, /IS PUSHED .* the pull request was NOT opened/);
+    upper = second.branch;
+    pushed = second.head;
+    assert.equal(await forkHead(w, upper), pushed);
+    assert.equal((await state.read(ISSUE, { home: w.home })).state, 'preflight-green');
+
+    // The session ends, and the next one's start revokes every token.
+    await gate.revokeAll({ home: w.home });
+
+    // Upstream squash-merges slice #1, and the record reads it.
+    await writeFiles(w.repo, { [EXEC]: EXEC_CUT });
+    await commitAll(w.repo, 'feat(main): exec takes a theme (#981)');
+    await pr.markMerged({ issue: ISSUE, number: 981, home: w.home });
+  });
+
+  after(async () => {
+    await cleanup(w.repo, w.fork, w.home, w.stubs, w.trees);
+  });
+
+  test('/pd:resume moves it past the merge, /pd:pr finishes the publish by hand, and nothing is refused or named twice', POSIX, async () => {
+    const named = [];
+
+    // 1. `pr create` refuses the slice where it stands, so its publish cannot
+    // finish there: /pd:resume, which moves it past the merge.
+    let line = await next(w, ISSUE);
+    named.push(line);
+    assert.equal(
+      line,
+      `/pd:resume ${ISSUE} — ${upper} stands on ${lowerTip.slice(0, 8)}, where slice #1 ended, and #981 merged: ` +
+        'main does not have that commit, and the branch moves onto it past the merge',
+    );
+    // /pd:resume stops only while the line names /pd:pr for a publish under
+    // way; this one names /pd:resume itself. Its steps as far as the move: the
+    // checkpoint, drift, and the move skills/resume/settled.md gives — its own
+    // commits onto main, from where its drift line measures it.
+    await ran(w, ['checkpoint', String(ISSUE), '--phase', 'resume']);
+    const drift = JSON.parse(await ran(w, ['drift', String(ISSUE), '--upstream', 'main', '--json']));
+    const from = drift.units.find((unit) => unit.slice === 2)?.branchPoint;
+    assert.equal(from, lowerTip);
+    await git(['rebase', '--quiet', '--onto', 'main', from, upper], w.cwd);
+    const moved = await git(['rev-parse', upper], w.cwd);
+    assert.notEqual(moved, pushed);
+
+    // 2. Past the merge `pr create` would open it, and its push is half spent:
+    // /pd:pr, for the publish under way. /pd:resume stops over this line, and
+    // is not named again.
+    line = await next(w, ISSUE);
+    named.push(line);
+    assert.match(line, underWay(ISSUE, "slice #2's", upper, 'main'));
+
+    // /pd:pr, skills/pr/stopped.md. The slice's branch, taken as it is cut.
+    await ran(w, ['slice', 'materialize', '--issue', String(ISSUE), '--slice', '2', '--subject', TITLE]);
+    assert.equal(await git(['rev-parse', upper], w.cwd), moved, 'materialize did not move it');
+    // It moved past a merge since its push: the fork holds the commit from
+    // before the move, which publish's plain push cannot replace.
+    assert.equal(await forkHead(w, upper), pushed);
+    // Preflight's two passes and the review, run again on the moved commit.
+    await preflightGreen(ISSUE, { home: w.home, head: moved, branch: upper, slice: 2 });
+    // The commit the stopped push sent, read as the skill says.
+    const sent = await sentByTheStoppedPush(w, upper);
+    assert.equal(sent, pushed);
+    // A lease that names another commit is refused, and the fork keeps what
+    // it holds: the safe failure.
+    await assert.rejects(git(['push', `--force-with-lease=refs/heads/${upper}:${lowerTip}`, 'origin', upper], w.cwd), /stale info/);
+    assert.equal(await forkHead(w, upper), pushed);
+    // The hand path, each line as the skill gives it.
+    await nextPullRequest(w, 982);
+    for (const entry of await block('--force-with-lease')) {
+      await typed(w, filled(entry, { n: String(ISSUE), branch: upper, commit: sent, title: TITLE, file: join(w.home, 'body.md') }));
+    }
+    assert.equal(await forkHead(w, upper), moved);
+    const opened = (await pr.read(ISSUE, { home: w.home }))?.prs.find((entry) => entry.number === 982);
+    assert.deepEqual([opened?.slice, opened?.branch, opened?.base], [2, upper, 'main']);
+    assert.equal((await state.read(ISSUE, { home: w.home })).state, 'pr-open');
+
+    // 3. Open like any slice: the dashboard, neither /pd:pr for it nor
+    // /pd:resume.
+    line = await next(w, ISSUE);
+    named.push(line);
+    assert.match(line, /^\/pd:pr-status/);
+    assert.deepEqual([...(await gate.halfSpent(ISSUE, { home: w.home })).keys()], []);
+    assert.deepEqual(named.map(skillOf), ['/pd:resume', '/pd:pr', '/pd:pr-status'], named.join('\n'));
+  });
+});
 
 describe('a graph of one slice, its publish stopped after its push', () => {
   const ISSUE = 4752;

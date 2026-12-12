@@ -37,13 +37,16 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { COMMAND_FLAGS } from '../lib/cli.js';
+import { halfSpent } from '../lib/gate.js';
+import { invoke } from '../lib/hooks/runner.js';
 import * as pr from '../lib/pr.js';
 import { adopt, read as readState } from '../lib/state.js';
 import { preflightGreen } from './helpers/preflight-evidence.js';
 import { cleanup, commitAll, git, initRepo, writeFiles } from './helpers/repo-fixture.js';
 
 const exec = promisify(execFile);
-const BIN = join(dirname(dirname(fileURLToPath(import.meta.url))), 'bin', 'pdkit');
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const BIN = join(ROOT, 'bin', 'pdkit');
 const ISSUE = 4242;
 const BRANCH = `DESKTOP-${ISSUE}/fix-thing`;
 const POSIX = { skip: process.platform === 'win32' ? 'the gh stub is a shell script' : false };
@@ -241,6 +244,10 @@ describe('pdkit publish', () => {
     const failed = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 't', '--body', body());
     assert.equal(failed.code, 1);
     assert.match(failed.stderr, /push is spent and the issue is still preflight-green; no pull request was opened/);
+    // Not refused as not a fast-forward: the hand path for a branch that
+    // moved after its push is not named, and the same publish is.
+    assert.match(failed.stderr, /run this same\n {2}pdkit publish/);
+    assert.doesNotMatch(failed.stderr, /force-with-lease/);
     assert.equal((await readState(ISSUE, { home })).state, 'preflight-green');
 
     // A commit preflight never saw: the second run must not ride the state.
@@ -257,6 +264,69 @@ describe('pdkit publish', () => {
     assert.equal(again.code, 0, again.stderr);
     assert.match(again.stdout, /preflight's record still holds/);
     assert.equal(await remoteHead(), await head());
+  });
+
+  // A branch that moved after a push whose pull request never opened: here
+  // the squash /pd:pr's step 2 makes when it starts over, as it did on the
+  // quickfix route while `pdkit next` named no publish under way there; past
+  // a merge, the move /pd:resume makes of a slice. The fork holds the earlier
+  // push, and publish pushes without a lease where it opens a pull request,
+  // so git refuses the push as not a fast-forward, and so it would every time.
+  // The refusal said to run the same publish again. It names the hand path
+  // now — a token, a push leased on the commit that push sent, the pull
+  // request — and the path it names opens the pull request, its push let
+  // through by the gate the way a session's is.
+  test('a branch moved since a push whose pull request never opened: the refusal names the hand path, and that path opens it', POSIX, async () => {
+    // The gate guards podman-desktop alone (lib/hooks/scope.js).
+    await git(['remote', 'add', 'upstream', 'https://github.com/podman-desktop/podman-desktop.git'], repo);
+    await stubGh('fail');
+    await preflightGreen(ISSUE, { home, head: await head(), branch: BRANCH });
+    const stopped = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 'the title', '--body', body());
+    assert.match(stopped.stderr, /IS PUSHED .* the pull request was NOT opened/);
+    const pushed = await remoteHead();
+
+    // The squash: the same tree, another commit.
+    await git(['reset', '--soft', 'main'], repo);
+    await git(['commit', '-q', '-m', 'fix(main): the thing, squashed'], repo);
+    const moved = await head();
+    assert.notEqual(moved, pushed);
+    await preflightGreen(ISSUE, { home, head: moved, branch: BRANCH });
+
+    await stubGh('ok');
+    const refused = await pdkit('publish', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 'the title', '--body', body());
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /\[rejected\].*\((?:non-fast-forward|fetch first)\)/);
+    assert.match(refused.stderr, /push is spent and the issue is still preflight-green; no pull request was opened/);
+    assert.doesNotMatch(refused.stderr, /run this same/, 'running it again is refused the same');
+    for (const line of [
+      `pdkit gate open --issue ${ISSUE} --branch ${BRANCH}`,
+      `git push --force-with-lease=refs/heads/${BRANCH}:<commit> origin ${BRANCH}`,
+      `pdkit pr create --issue ${ISSUE} --branch ${BRANCH} --title "the title" --body ${body()}`,
+      `git reflog show --format='%H %gs' refs/remotes/origin/${BRANCH}`,
+      `git ls-remote origin refs/heads/${BRANCH}`,
+    ]) {
+      assert.ok(refused.stderr.includes(`\n    ${line}\n`), `the refusal names ${line}:\n${refused.stderr}`);
+    }
+    assert.equal(await remoteHead(), pushed, 'nothing replaced it');
+
+    // The path it names. The commit that push sent, as git recorded the push
+    // here, and as the fork holds it: the same one.
+    const reflog = await git(['reflog', 'show', '--format=%H %gs', `refs/remotes/origin/${BRANCH}`], repo);
+    const sent = reflog.split('\n').find((entry) => entry.endsWith(' update by push'))?.split(' ')[0];
+    assert.equal(sent, pushed);
+    assert.equal((await git(['ls-remote', 'origin', `refs/heads/${BRANCH}`], repo)).split('\t')[0], sent);
+    // The token, the push the gate lets through on it, the pull request.
+    const issued = await pdkit('gate', 'open', '--issue', String(ISSUE), '--branch', BRANCH);
+    assert.equal(issued.code, 0, issued.stderr);
+    const push = `git push --force-with-lease=refs/heads/${BRANCH}:${sent} origin ${BRANCH}`;
+    const decision = await invoke('pre-bash', { tool_name: 'Bash', tool_input: { command: push }, cwd: repo }, { root: ROOT, env: { ...process.env, PDKIT_HOME: home } });
+    assert.equal(decision.block, false, decision.reason);
+    await git(push.split(' ').slice(1), repo);
+    assert.equal(await remoteHead(), moved);
+    const opened = await pdkit('pr', 'create', '--issue', String(ISSUE), '--branch', BRANCH, '--title', 'the title', '--body', body());
+    assert.equal(opened.code, 0, opened.stderr);
+    assert.equal((await readState(ISSUE, { home })).state, 'pr-open');
+    assert.deepEqual([...(await halfSpent(ISSUE, { home })).keys()], [], 'the token it spent is spent whole');
   });
 
   test('the checkout has to be the branch being published', POSIX, async () => {

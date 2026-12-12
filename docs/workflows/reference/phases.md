@@ -333,7 +333,13 @@ code and report, and what they find goes back to the phase that writes it.
     `preflight-green`, or from `pr-open` once another publish has ended: in
     the session it stopped in, with the command it printed; in a later one,
     the person shown the body again and asked again, then the same `publish`,
-    its branch where it was pushed. Then the next slice.
+    its branch where it was pushed. A branch that had to move since — past a
+    merge of the slice below, by `/pd:resume` — is finished by hand, its
+    preflight and review run on the moved commit and the person asked again:
+    `pdkit gate open`, a push leased on the commit the stopped push sent, as
+    git's reflog and the fork say, and `pdkit pr create`; `publish`'s plain
+    push is refused there, and its refusal names the way. Then the next
+    slice.
 - **Dispatches** `pd-upstream-review`, for each round of the review of the pull
   request.
 - **The person decides** the push, per branch, in the same turn; the words of
@@ -445,7 +451,10 @@ code and report, and what they find goes back to the phase that writes it.
   a record written, no edge taken. Not over a publish under way: while
   `pdkit next` names `/pd:pr` for one, it stops before anything is fetched or
   rebased, since a branch rebased after its push is one `pdkit publish`
-  cannot push.
+  cannot push. A pushed slice whose slice below merged since is named for
+  this phase instead, `pr create` refusing it where it was pushed: it is
+  moved past the merge like any slice on a merged slice's end, and `/pd:pr`
+  finishes its publish by hand.
 - **Steps**
   - a checkpoint;
   - what it was waiting on, `pdkit issue blocks --check`; a blocker that has

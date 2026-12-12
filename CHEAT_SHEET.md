@@ -441,6 +441,23 @@ nothing moves that branch — no squash, no rebase: `publish` pushes it without
 a lease, and a moved branch would be refused as not a fast-forward.
 `/pd:resume` stops over it.
 
+Unless the slice below merged after the push: `pr create` then refuses the
+slice where it was pushed, and `pdkit next` names `/pd:resume <n>`, whose move
+past the merge is what lets it open. `/pd:pr <n>` finishes it by hand, since
+the fork still holds the push from before the move — preflight and the review
+on the moved commit, your yes again, then:
+
+```bash
+git reflog show --format='%H %gs' refs/remotes/origin/<b>   # the latest "update by push": the commit that push sent
+git ls-remote origin refs/heads/<b>                          # what the fork holds: the same commit, or stop
+pdkit gate open --issue <n> --branch <b>
+git push --force-with-lease=refs/heads/<b>:<commit> origin <b>
+pdkit pr create --issue <n> --branch <b> --title "<t>" --body <file>
+```
+
+`publish`'s refusal names the same, where git refused its push as not a
+fast-forward. A wrong `<commit>` makes git refuse the push: the safe failure.
+
 ---
 
 ## When it refuses you
@@ -485,6 +502,7 @@ differently.** The parser was written for that second attempt.
 | `unknown flag --x` | this command does not read it | the refusal lists what it does take |
 | `state --to preflight-green` refused | no green preflight is recorded for this commit | run preflight — never a different way to set the state |
 | `publish --pr`: `… pushed since the last push that <b> does not have` | a maintainer, or you from another clone, pushed to the pull request, and the push would drop it | bring it in with the command it prints — `git rebase`, `git cherry-pick` or `git merge` — then preflight again and `pdkit pr diff <k>` |
+| `publish`: `[rejected] … (non-fast-forward)`, `<remote> holds a commit of <b> that this branch does not build on` | the fork holds a push of the branch whose pull request never opened, and the branch moved since — past a merge, by `/pd:resume`; `publish` pushes without a lease there, so running it again is refused the same | the hand path it names, on your yes again: `pdkit gate open`, the push leased on the commit that push sent, `pdkit pr create` — or, if the fork's commit is not that push, stop and look at both |
 | a write was blocked outside your task | the plan gave that file to another task | `pdkit task start` on the right task, or amend the plan |
 | `task is blocked` after three attempts | the third try was going to repeat the second | `pdkit task unblock --task T1 --reason "<what is different>"` |
 | `slice set`: `hypothesis` | more slices than the plan said | start from the plan's cut, or give `whyDeviates` with what the diff shows that the plan could not |

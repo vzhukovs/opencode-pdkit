@@ -719,7 +719,18 @@ and their links go into the repository they were released from.
   a lease where it opens a pull request, so a branch that `/pd:resume`'s
   rebase, a new cut, a round's cascade or that squash moved after its push is
   one no command of pdkit pushes: `/pd:resume` stops over it, and `/pd:pr`
-  finishes the publish with the person's yes again. `pdkit next` still asks the
+  finishes the publish with the person's yes again. One such branch has to
+  move: a slice whose slice below merged after its push, which `pr create`
+  refuses where it was pushed. `pdkit next` names `/pd:resume` for it, whose
+  move past the merge is what lets it open, then `/pd:pr` for the publish
+  under way, and `/pd:pr` finishes it by hand, as its skill gives: the
+  person's yes again, `pdkit gate open`,
+  `git push --force-with-lease=refs/heads/<branch>:<commit>` on the commit
+  the stopped push sent — the latest `update by push` in git's reflog of the
+  branch's remote-tracking ref, which the fork has to hold too — and
+  `pdkit pr create`. `publish`'s refusal, where git refuses its plain push as
+  not a fast-forward, names that path; it said to run the same `publish`
+  again, which is refused the same. `pdkit next` still asks the
   network nothing: where `pr create` asks upstream whether it has the branch a
   stacked slice opens against, the record answers, and from a fork the slice
   below's branch is the fork's — a slice stacked on one still open is not

@@ -346,7 +346,11 @@ follow it.
    failed, nothing was published: show the person why, and after they confirm
    again run the same `publish`, which re-reads the preflight record for the
    commit now checked out. Left for a later session, either is what
-   `pdkit next <n>` then names first.
+   `pdkit next <n>` then names first. But refused as not a fast-forward, the
+   push is refused the same every time: the fork holds a commit the branch
+   does not build on, and the refusal names the way on, by hand. When that
+   commit is an earlier push of this branch whose pull request never opened,
+   read `${CLAUDE_PLUGIN_ROOT}/skills/pr/stopped.md` and follow it.
 
    **One token covers those two writes**, once each: the push spends half, and
    the pull request the push exists for spends the rest. That is one reading —

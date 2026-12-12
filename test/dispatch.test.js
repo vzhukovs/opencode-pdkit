@@ -187,6 +187,29 @@ describe('a forced push', () => {
     assert.match(decision.reason, /no consent token for push/);
   });
 
+  // The hand path skills/pr/stopped.md gives for a branch that moved after a
+  // push whose pull request never opened: `pdkit gate open`, this push, then
+  // `pdkit pr create` on the same token. The push spends the token's push
+  // alone, so the pull request's half is left for pr create. On that token a
+  // bare lease and a + refspec are refused still, and spend nothing.
+  test("the hand path's push, on its token: the push spent and the pull request's half left; a bare lease and a + refspec still refused", async () => {
+    await gate.open({ issue: 2001, branch: BRANCH, home });
+    for (const [line, rule] of [
+      [`git push --force-with-lease origin ${BRANCH}`, 'lease-without-commit'],
+      [`git push --force-with-lease=refs/heads/${BRANCH}:${SHA} origin +${BRANCH}`, 'forced-refspec'],
+    ]) {
+      const refused = await handle(bash(line));
+      assert.equal(refused.block, true, line);
+      assert.equal(refused.rule, rule, line);
+    }
+    assert.equal(await pushLeft(), true, 'the refusals spent nothing');
+
+    const decision = await handle(bash(`git push --force-with-lease=refs/heads/${BRANCH}:${SHA} origin ${BRANCH}`));
+    assert.equal(decision.block, false, decision.reason);
+    assert.equal(await pushLeft(), false);
+    assert.equal((await gate.verify({ branch: BRANCH, use: 'pr', home })).valid, true, 'pdkit pr create opens the pull request on the half left');
+  });
+
   // The token is checked on the branch a refspec lands on, so +HEAD:<branch>
   // and :<branch> answered to the token of the branch they replace or delete.
   test('a + refspec, a deletion and a mirror are refused with a token', async () => {

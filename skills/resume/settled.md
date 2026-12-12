@@ -32,6 +32,15 @@
    since its branch no longer stands where the pull request does, and
    `/pd:pr <n>` for one with no pull request yet: it opens against `main`.
 
+   A slice whose branch was pushed and whose pull request never opened — a
+   publish that stopped after its push, the slice below merging after it — is
+   moved the same: `pr create` refuses it where it was pushed, and this move
+   is what lets it open. It pushes nothing, and the fork keeps the commit that
+   push sent. `pdkit next` then names `/pd:pr <n>` for the publish under way,
+   which replaces that commit by hand, with a push leased on it:
+   `pdkit publish`, pushing without a lease, is refused there as not a
+   fast-forward.
+
    A slice stacked on one that **closed** without merging stands on work that
    will not land. Do not move it: moving it drops what it was cut on. Stop, and
    put it to the person: what it carries is a new cut, `/pd:slice <n>`,

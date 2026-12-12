@@ -25,7 +25,12 @@ graph. `pdkit next 12345` names `/pd:pr 12345` for it,
 `slice #<i>'s publish is under way` or `its publish is under way`, and
 `/pd:resume` stops before anything is rebased while it does: `pdkit publish`
 pushes that branch without a lease, so a rebased one could no longer reach the
-fork. Finish the publish, then come back here.
+fork. Finish the publish, then come back here. If the slice below merged
+meanwhile, `pr create` refuses the pushed slice where it stands, and
+`pdkit next 12345` names `/pd:resume 12345` for it instead: its move past the
+merge is what lets the pull request open. Then `/pd:pr 12345` finishes the
+publish by hand, with a push leased on the commit the fork still holds from
+before the move.
 
 `pdkit drift 12345` measures each slice from **its own** branch point, and says
 separately which upstream commits touched lines the plan cites. A commit in the

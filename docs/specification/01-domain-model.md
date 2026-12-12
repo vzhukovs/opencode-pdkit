@@ -606,8 +606,18 @@ first, and `pr-open` a round. Once its
 pull request is open, the slice takes those steps as any open slice does,
 through `/pd:pr-sync`'s leased push. A slice whose slice below settled after its push
 is refused by `pr create` where it stands, and is named among the slices on a
-settled end, as the refusal names it. `review-in-progress` reads none of it:
-the round under way comes first by its state.
+settled end, as the refusal names it. Above a merged one that is `/pd:resume`,
+whose move past the merge is what lets it open, and which pushes nothing;
+`/pd:resume` stops over a publish under way only while `pdkit next` names
+`/pd:pr` for it, so the two never send each other back. The line then names
+`/pd:pr` for the publish under way, and the fork still holds the push from
+before the move, which `publish`'s plain push cannot replace. No command of
+pdkit pushes such a branch: `publish`'s refusal names the hand path the
+skills give — `pdkit gate open`, a push leased on the commit the stopped push
+sent, as git's record of the push and the fork both say, and `pr create` —
+and the gate lets that lease through with a token, and only with the whole
+commit id. `review-in-progress` reads none of it: the round under way comes
+first by its state.
 
 These facts live outside the record; `lib/next-context.js` gathers them —
 where a branch stands, from git; what a push token spent, from the journal;
