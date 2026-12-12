@@ -773,6 +773,23 @@ const CASES = [
       return ABOVE;
     },
   },
+  // Not cut when the slice below closed: the cut approved stacks it on work
+  // that will not land, and materialize refuses to cut it on main.
+  {
+    name: 'pr-open, a second slice not cut, stacked on the first, which closed without merging: /pd:slice, a new cut',
+    rule: new RegExp(
+      `^/pd:slice ${ISSUE} — slice #1's pull request #4001 closed without merging: its work will not land, and slice #2 is stacked on it, with no branch here: ` +
+        'what slice #2 carries is a new cut, approved again$',
+    ),
+    seed: async (home) => {
+      await adopted(home, 'pr-open');
+      await twoSlices(home, { stacked: true });
+      await place(BELOW, sha.head);
+      await git(['update-ref', '-d', `refs/heads/${ABOVE}`], repo).catch(() => '');
+      await pullRequests(home, [open(4001, BELOW, sha.head, { slice: 1, state: 'closed', closedAt: READ_AT })]);
+      return BELOW;
+    },
+  },
   {
     name: "pr-open, a maintainer's rejection and a series due: the rejection first",
     rule: /^\/pd:pr-sync 4001 — upstream's review skill, run by maintainer1, requested changes on [0-9a-f]{8}: 1 blocker\(s\)/,

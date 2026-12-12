@@ -203,9 +203,10 @@ describe('the base, short of upstream, which pdkit next reads too', () => {
   };
   const [first, second] = GRAPH.slices;
   const MERGED = { index: 1, pr: 6201, state: 'merged', head: null };
+  const CLOSED = { ...MERGED, state: 'closed' };
   const END = 'e'.repeat(40);
-  /** What standingOf answers above slice #1, settled as `below`. */
-  const settledAt = (below, onBase) => ({ ok: true, base: END, kind: 'settled', below, onBase, baseBranch: 'upstream/main' });
+  /** What standingOf answers above slice #1, settled as `below`: cut here unless told. */
+  const settledAt = (below, onBase, cut = true) => ({ ok: true, base: END, kind: 'settled', below, onBase, baseBranch: 'upstream/main', cut });
   const plan = (entry, over = {}) => publishing.plannedBase({ issue: ISSUE, branch: entry.branch, graph: GRAPH, entry, standing: null, named: null, defaultBase: 'main', ...over });
   const upstreamOnRecord = (input) => publishing.upstreamOnRecord(input);
 
@@ -218,9 +219,33 @@ describe('the base, short of upstream, which pdkit next reads too', () => {
     assert.deepEqual(plan(second, { named: 'release-1.0' }), { ok: null, base: 'release-1.0', index: 2, stackedOn: FIRST, lower: first });
   });
 
-  test('above a settled slice, from where it stands: the base branch once it stands there', () => {
+  test('above a merged slice, from where it stands: the base branch once it stands there, or a first cut is made there', () => {
     assert.deepEqual(plan(second, { standing: settledAt(MERGED, true) }), { ok: true, base: 'main', index: 2 });
-    assert.deepEqual(plan(second, { standing: settledAt({ ...MERGED, state: 'closed' }, true) }), { ok: true, base: 'main', index: 2 });
+    assert.deepEqual(plan(second, { standing: settledAt(MERGED, true, false) }), { ok: true, base: 'main', index: 2 });
+  });
+
+  // The cut approved stacks it on work that will not land. On the base
+  // branch it goes without that work, and not cut it would be cut there: a
+  // new cut either way. A branch cut here opens with the base branch named by
+  // hand, the person's choice; one not cut here has nothing to open.
+  test('above a closed slice, refused wherever it stands, naming /pd:slice; --base main by hand opens a branch cut here', () => {
+    const onBase = plan(second, { standing: settledAt(CLOSED, true) });
+    assert.equal(onBase.ok, false);
+    assert.deepEqual(onBase.below, CLOSED);
+    assert.match(
+      onBase.error,
+      new RegExp(`^slice #1's pull request #6201 closed without merging: its work will not land, and slice #2 is stacked on it, though ${SECOND} stands on a commit upstream/main has, without that work`),
+    );
+    assert.match(onBase.error, /a new cut — \/pd:slice 6101, approved again —/);
+    assert.deepEqual(plan(second, { standing: settledAt(CLOSED, true), named: 'main' }), { ok: true, base: 'main', index: 2 });
+
+    for (const named of [null, 'main']) {
+      const uncut = plan(second, { standing: settledAt(CLOSED, true, false), named });
+      assert.equal(uncut.ok, false, `--base ${named}`);
+      assert.deepEqual(uncut.below, CLOSED);
+      assert.match(uncut.error, /^slice #1's pull request #6201 closed without merging: its work will not land, and slice #2 is stacked on it, with no branch here/);
+      assert.match(uncut.error, /What slice #2 carries is then a new cut — \/pd:slice 6101, approved again\.\n$/);
+    }
   });
 
   test('on a merged slice\'s end, refused naming /pd:resume; on a closed one\'s, naming /pd:slice — and `below` says which', () => {
@@ -230,12 +255,12 @@ describe('the base, short of upstream, which pdkit next reads too', () => {
     assert.match(merged.error, new RegExp(`^${SECOND} stands on eeeeeeeeeeee, where slice #1 ended, and #6201 merged: upstream/main does not have that commit`));
     assert.match(merged.error, /\/pd:resume 6101 moves the branch onto main past the merge/);
 
-    const closed = plan(second, { standing: settledAt({ ...MERGED, state: 'closed' }, false) });
+    const closed = plan(second, { standing: settledAt(CLOSED, false) });
     assert.equal(closed.ok, false);
     assert.equal(closed.below?.state, 'closed');
     assert.match(closed.error, /a new cut — \/pd:slice 6101, approved again —/);
 
-    assert.deepEqual(plan(second, { standing: settledAt({ ...MERGED, state: 'closed' }, false), named: 'main' }), { ok: true, base: 'main', index: 2 }, '--base main by hand is the person\'s');
+    assert.deepEqual(plan(second, { standing: settledAt(CLOSED, false), named: 'main' }), { ok: true, base: 'main', index: 2 }, '--base main by hand is the person\'s');
   });
 
   test('where it stands is not known: refused with standingOf\'s reason, and no `below`', () => {

@@ -30,7 +30,9 @@ Step 1 becomes `pdkit slice materialize --issue <n> --slice <i> --subject
 "<type>(<scope>): <description>"`, which cuts the branch from the slice's base,
 applies the slice and makes the single commit — no squash needed, and the
 working branch is left where it was. Steps 3, 5 and 6 take `--slice <i>`, or infer
-it from the branch you are standing on.
+it from the branch you are standing on. Above a slice whose pull request closed
+without merging it refuses a first cut, naming a new cut, `/pd:slice <n>`: stop
+there, and tell the person.
 
 **After a round of fixes in `/pd:exec`**, which committed the fixes on the
 slice's branch: read `${CLAUDE_PLUGIN_ROOT}/skills/pr/after-fixes.md` and

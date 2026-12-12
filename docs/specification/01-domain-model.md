@@ -521,16 +521,21 @@ the slice stands as every consumer reads it (`standingOf`,
 [`/pd:slice`](04-contracts/slice.md)), with what `prs.json` says merged or
 closed. A slice still on the end of a merged slice, its pull request open or
 not, names `/pd:resume`; one on the end of a closed slice, `/pd:slice`, a new
-cut; and the first slice in merge order with no pull request yet that opens
-now names `/pd:pr`, with what it opens against. The skill for a slice on a
-settled slice's end is one table, `ABOVE_SETTLED`, which the refusals name
-too, so the step named is the one the refusal asks for, and `/pd:pr` is named
-only where `pr create` would open. Where `pr create` asks upstream whether it
-has the branch a stacked slice opens against, `pdkit next` reads the record
-instead and asks the network nothing: every pull request opens from the fork,
-so unless `repo.fork` is upstream itself the slice below's branch is the
-fork's, and a slice stacked on one still open is not named — its reviewer is
-waited on, as before.
+cut. So does one with no pull request yet stacked on a closed slice wherever
+it stands: the cut approved stands it on work that will not land. With no
+branch yet it was named `/pd:pr`, `slice materialize` cut it on the base
+branch without that work, and `pr create` opened it there; now materialize
+refuses to cut it, `pr create` refuses it cut on the base branch as on the
+closed slice's end, and the line names the new cut. The first slice in merge
+order with no pull request yet that opens now names `/pd:pr`, with what it
+opens against. The skill for a slice on a settled slice's end is one table,
+`ABOVE_SETTLED`, which the refusals name too, so the step named is the one the
+refusal asks for, and `/pd:pr` is named only where `pr create` would open.
+Where `pr create` asks upstream whether it has the branch a stacked slice
+opens against, `pdkit next` reads the record instead and asks the network
+nothing: every pull request opens from the fork, so unless `repo.fork` is
+upstream itself the slice below's branch is the fork's, and a slice stacked on
+one still open is not named — its reviewer is waited on, as before.
 
 The order, where several compete. A maintainer's rejection on the head, the
 round under way and a push waiting come first: each is a round on a pull

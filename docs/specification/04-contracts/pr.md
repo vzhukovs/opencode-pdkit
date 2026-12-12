@@ -50,20 +50,27 @@ by `/pd:resume`, or merged with a commit that keeps the slice below's own —
 the pull request opens against `main` and carries the slice's own commits.
 Still on a merged slice's end that `main` does not have, as a squash leaves
 it, it would carry that slice's commits as well: refused, naming
-`/pd:resume`, for `--base main` named by hand too. On a closed slice's end its
-work will not land: refused, naming a new cut, `/pd:slice`; `--base main` by
-hand is then the person's choice to ship that work with it. The refusal of a
-stack from a fork says how "merge it first" comes true: the merge read into
-`prs.json` with `pdkit pr refresh`, and the branch past it.
+`/pd:resume`, for `--base main` named by hand too. Above a closed slice its
+work will not land, and the cut approved stands this slice on it: refused
+wherever the branch stands, naming a new cut, `/pd:slice`. On that slice's
+end the branch carries its work; on `main`, where an older materialize cut a
+slice not cut yet, or a hand moved it, it goes without; not cut here, there is
+nothing to open, and materialize refuses to cut it. `--base main` by hand
+opens a branch already cut as it stands, the person's choice, with the body
+saying what it carries or goes without. `publish` asks for the base before it
+reads where the checkout stands, since no checkout stands on a branch not cut.
+The refusal of a stack from a fork says how "merge it first" comes true: the
+merge read into `prs.json` with `pdkit pr refresh`, and the branch past it.
 
 From `pr-open`, `pdkit next` names the step these answers lead to, asked of
 the same function short of upstream (`plannedBase`, [section
 1](../01-domain-model.md#the-machine-names-the-next-command-not-only-the-next-state)):
-`/pd:resume` for a slice still on a merged slice's end, `/pd:slice` for one on
-a closed slice's end, and this command for the first slice with no pull
-request yet that opens now. A slice stacked from a fork on one still open is
-not named: the record says its base is the fork's branch, which upstream
-refuses, and `pdkit next` asks upstream nothing.
+`/pd:resume` for a slice still on a merged slice's end, `/pd:slice` for one
+stacked on a closed slice — on its end, or with no pull request yet wherever
+it stands — and this command for the first slice with no pull request yet
+that opens now. A slice stacked from a fork on one still open is not named:
+the record says its base is the fork's branch, which upstream refuses, and
+`pdkit next` asks upstream nothing.
 
 The first multi-slice live run found this the expensive way. Slice #2 was
 verified, preflighted and shown to the user against slice #1's branch — two

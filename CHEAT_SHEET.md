@@ -346,7 +346,8 @@ pdkit slice materialize --issue <n> --slice <i> --subject "fix(main): …"
                                            # a slice with commits: no --subject, one commit each
                                            # --force rebuilds the branch from the cut on record, where it
                                            # stands, rebasing nothing; refused while the branch holds work
-                                           # the cut does not
+                                           # the cut does not, and a first cut above a slice closed
+                                           # without merging: a new cut, /pd:slice
 pdkit slice re-cut --issue <n> [--slice <i> | --all]
                                            # the graph cut again from the slice branches, where review
                                            # fixes land: files added taken in, given back dropped; slices,
@@ -411,16 +412,21 @@ Once the slice below merged — `pdkit pr refresh <k>` reads it so — the pull
 request opens against `main` from where the branch stands past the merge. Still
 on the merged slice's end, where upstream squashed it, it would carry that
 slice's commits again, and is refused until `/pd:resume` moves the branch past
-the merge. Above a slice closed without merging, it is refused, naming a new cut
-(`/pd:slice`); `--base main` by hand ships that work with it. `pdkit slice
-cascade` restacks nothing onto a merged or closed slice, and says what to do.
+the merge. Above a slice closed without merging, it is refused wherever the
+branch stands, naming a new cut (`/pd:slice`): the cut approved stands it on
+work that will not land. `--base main` by hand opens a branch already cut as it
+stands — on the closed slice's end, with that work. Not cut yet, `pdkit slice
+materialize` refuses to cut it, and verify does not build it as stacked.
+`pdkit slice cascade` restacks nothing onto a merged or closed slice, and says
+what to do.
 
 `pdkit next <n>` names the same, from `pr-open`: `/pd:resume <n>` while a slice
 stands on a merged slice's end, its pull request open or not; `/pd:slice <n>`
-on a closed slice's end; and `/pd:pr <n>` for the next slice with no pull
-request yet, once it opens — after a round on a pull request already open. A
-slice stacked from a fork on one still open is not named: the reviewer of the
-one below is waited on.
+on a closed slice's end, and for a slice stacked on one with no pull request
+yet, cut or not; and `/pd:pr <n>` for the next slice with no pull request yet,
+once it opens — after a round on a pull request already open. A slice stacked
+from a fork on one still open is not named: the reviewer of the one below is
+waited on.
 
 ---
 
@@ -534,7 +540,8 @@ Two things to expect: preflight takes minutes, because it runs the repository's
 real scripts — unless `slice verify` has just passed on this exact commit with a
 clean tree, in which case it reuses that run for tests, lint and typecheck. And
 a slice needs its branch cut first — `pdkit slice materialize` comes before
-`pdkit preflight --slice <i>`.
+`pdkit preflight --slice <i>`; above a slice closed without merging, the new cut
+`/pd:slice` comes first, which preflight names.
 
 ---
 
@@ -620,6 +627,7 @@ scope is a note rather than a failure, because commitlint does not require it.
 | `pdkit slice re-cut` says a slice has no record of its cut and its reflog does not have it | the cut was read from the branch's first commit, which a round may have been folded into, and is not recorded. Until it is, a file that commit wrote, given back and dropped by a re-cut, is refused if a later round changes it again; the line names those this re-cut dropped. `pdkit slice materialize --issue <n> --slice <i> --force`, the rebuild it names, records the cut: it makes the branch one commit again, or one per group, and the next push puts that on the pull request |
 | `pdkit slice re-cut` says a branch was not cut, or does not read as cut, for the slice as the graph has it | an approved join or split left the slice on the branch of a slice before it. `pdkit slice materialize --issue <n> --slice <i> --force` cuts the branch for the slice, then the re-cut again; work that branch holds and the cut does not goes into the working branch by hand first. If you know a round on that branch gave the file back and a squash left no commit to show it, set the cut by hand as the refusal says instead: the rebuild would put the file back. "Does not read as cut" means no record of the cut and no reflog that has it, so its first commit stood for the cut. A round's file an amend folded into it is set by hand the same way, and so is a file a round gave back, a re-cut dropped and a later round changed again; then the rebuild the refusal names records the cut |
 | `pdkit slice materialize --force` says the change set forks elsewhere than the branch stands | the change set was cut where the work began, and the branch stands on a newer base: `pdkit slice re-cut --issue <n> --slice <i>` puts it where the branch stands, then `--force` again. Moving the branch onto a newer upstream is `/pd:resume`'s |
+| `pdkit slice materialize` says the slice below closed without merging | the cut approved stands the slice on work that will not land, and cut on `main` it would go without it: `/pd:slice <n>` cuts again, and you approve the new cut. `pdkit next <n>` names it, and `pdkit pr create` refuses the slice wherever its branch stands, unless `--base main` by hand opens a branch already cut |
 | a review round answered without a push, and `pdkit next <n>` still names it | `pdkit state <n> --to pr-open --reason "<round on #k answered, nothing pushed>"` — the pull request waits on its reviewer again |
 | a quickfix outgrew its thresholds | `pdkit issue escalate <n>`, from `quickfix`, then `/pd:triage <n>` — the requirements from the issue, their R-IDs, the route again; once its pull request is open, `pdkit issue rework <n> --reason "<why>"` |
 | an issue triaged for the quickfix route is to be planned instead, and `/pd:quickfix` has not run | `/pd:triage <n>` — on your yes it clears the route, `pdkit state <n> --to triaged --reason "<why>"`, then the requirements, their R-IDs and the route again. `pdkit state <n> --to planned` refuses the quickfix route |

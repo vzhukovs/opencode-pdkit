@@ -323,6 +323,27 @@ branch below that is gone is no refusal. Cut for the first time, it is cut on
 the base branch, which holds a merged slice's work. Its graph record still
 names the slice below as its base: the structure the person approved is kept.
 
+**Above a slice closed without merging, a first cut is refused.** The cut
+approved stands the slice on work that will not land, and the base branch does
+not hold it. Cut there as above a merged slice, the branch went without the
+work it was cut to stand on: `pdkit next` named `/pd:pr` for the slice,
+materialize cut it on `main`, and `pr create` opened it, a cut nobody approved.
+Now `standingOf` says the slice is not cut here (`cut` false), and
+`uncutAboveClosed` in `lib/slice/graph.js` says it has nowhere to be cut, one
+answer for every consumer: materialize refuses the first cut, naming a new cut,
+`/pd:slice`, approved again; `slice verify` does not build it as stacked from
+the change set, where it would go on the base branch without that work —
+`--standalone` builds it alone, the question a new cut asks of it — and
+`--commits` is refused the same way; preflight names the new cut where it named
+materialize; and `pr create`, `publish` and `pdkit next` name it too (below). A
+branch already cut — on the closed slice's end, or on the base branch by an
+older materialize or by hand — is taken or rebuilt where it stands, as any
+branch is. There is no flag to cut it anyway: shipping a closed slice's work
+under another pull request, or a slice without the work it was cut to stand
+on, is what the new cut decides, verified and approved again; `--base main` by
+hand on `pr create` and `publish` stays the person's way to open a branch
+already cut as it stands.
+
 **One answer, for every consumer.** `standingOf` in `lib/slice/graph.js` says
 where a slice stands and what it is measured against, and every consumer asks
 it, through the facade outside `lib/slice/`, with the settled slices its
@@ -358,8 +379,10 @@ already held. The cascade rebased the slice back onto the merged one. And
   assumed from the merge method. Still on a merged slice's end that the base
   branch does not have, as a squash leaves it, the pull request would carry
   that slice's commits again: refused, naming `/pd:resume`, for the base
-  branch named by hand too. On a closed slice's end, refused, naming a new
-  cut; `--base main` by hand is the person's choice to ship that work with it.
+  branch named by hand too. Above a closed slice, refused wherever the branch
+  stands — on that slice's end, on the base branch without its work, or not
+  cut — naming a new cut; `--base main` by hand is the person's choice to open
+  a branch already cut as it stands, with that work on the closed slice's end.
 
 Where nothing says where the slice below ended — its branch gone, no head on
 record that the branch holds, no commit it was recorded as built on, no

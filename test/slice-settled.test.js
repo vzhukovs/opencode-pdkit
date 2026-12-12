@@ -431,6 +431,7 @@ describe('a slice stacked on one that merged, still on its end', () => {
       below: { index: 1, pr: 931, state: 'merged', head: null },
       onBase: false,
       baseBranch: 'main',
+      cut: true,
     });
   });
 
@@ -698,6 +699,7 @@ describe('a slice stacked on one whose pull request closed without merging', () 
       below: { index: 1, pr: 937, state: 'closed', head: null },
       onBase: false,
       baseBranch: 'main',
+      cut: true,
     });
   });
 
@@ -1187,6 +1189,187 @@ describe('pdkit next for a slice with no pull request, stacked on one closed wit
     const refused = await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo });
     assert.equal(refused.ok, false);
     assert.match(refused.error, new RegExp(`a new cut — /pd:slice ${ISSUE}, approved again —`));
+  });
+});
+
+// A slice not cut yet when the slice below it closed without merging. The cut
+// approved stacks it on work that will not land, and cut on main, as a first
+// cut above a merged slice is, it goes without that work: `pdkit next` named
+// /pd:pr for it, materialize cut it on main, and `pr create` opened it there.
+// Each now names a new cut, as for a branch on the closed slice's end; verify
+// does not build it as stacked, and preflight names the new cut where it
+// named materialize.
+describe('a slice with no branch yet, stacked on one closed without merging', () => {
+  const ISSUE = 4736;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+
+  before(async () => {
+    await approvedIssue(ISSUE);
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 971 }]);
+    await pr.markClosed({ issue: ISSUE, number: 971, reason: 'the maintainer took exec another way', home });
+    await writeFile(join(home, 'body-4736.md'), 'A body.\n');
+  });
+
+  test('one answer: not cut here, stacked on the closed slice', async () => {
+    const answer = await standing(ISSUE, 2);
+
+    assert.equal(answer.ok, true, answer.error);
+    assert.equal(answer.kind, 'settled');
+    assert.equal(answer.cut, false);
+    assert.deepEqual(answer.below, { index: 1, pr: 971, state: 'closed', head: null });
+  });
+
+  test('materialize refuses to cut it, naming a new cut, and cuts nothing', async () => {
+    const made = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config(), settled: await settledOf(ISSUE) });
+
+    assert.equal(made.ok, false);
+    assert.match(made.error, /^slice #2 is stacked on #1, whose pull request #971 closed without merging: its work will not land/);
+    assert.match(made.error, new RegExp(`What slice #2 carries is a new cut: /pd:slice ${ISSUE}, approved again$`));
+    assert.equal(await git(['branch', '--list', UPPER], repo), '');
+  });
+
+  test('pr create refuses it, naming a new cut, --base main by hand or not, before upstream is asked', POSIX, async () => {
+    await stubGh({ stdout: UPPER });
+
+    for (const base of [undefined, 'main']) {
+      const refused = await pullRequestBase({ issue: ISSUE, branch: UPPER, base, config: GH_CONFIG, home, repoRoot: repo });
+      assert.equal(refused.ok, false, `--base ${base}`);
+      assert.match(refused.error, /^slice #1's pull request #971 closed without merging: its work will not land, and slice #2 is stacked on it, with no branch here/);
+      assert.match(refused.error, new RegExp(`What slice #2 carries is then a new cut — /pd:slice ${ISSUE}, approved again\\.\\n$`));
+    }
+    assert.deepEqual(await calls(), []);
+  });
+
+  // Before it reads where the checkout stands: no checkout can stand on a
+  // branch that is not cut, and the refusal that names the way on is the one
+  // that holds wherever it runs from.
+  test('publish refuses it the same way, before a token or a push', POSIX, async () => {
+    await stubGh({ stdout: UPPER });
+
+    const { code, stderr } = await pdkit(['publish', '--issue', String(ISSUE), '--branch', UPPER, '--title', 'feat(main): line two', '--body', join(home, 'body-4736.md')]);
+
+    assert.equal(code, 1);
+    assert.match(stderr, /^pdkit publish: slice #1's pull request #971 closed without merging: its work will not land, and slice #2 is stacked on it, with no branch here/);
+    assert.match(stderr, new RegExp(`/pd:slice ${ISSUE}, approved again`));
+    assert.equal((await state.read(ISSUE, { home })).state, 'pr-open');
+    assert.deepEqual(await calls(), []);
+  });
+
+  test('pdkit next names /pd:slice, the step the refusals name', async () => {
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:slice ${ISSUE} — slice #1's pull request #971 closed without merging: its work will not land, and slice #2 is stacked on it, with no branch here: ` +
+        'what slice #2 carries is a new cut, approved again',
+    );
+  });
+
+  test('preflight names the new cut, not materialize', async () => {
+    const context = await prepare({ issue: ISSUE, slice: 2, repoRoot: repo, home });
+
+    assert.match(String(context.problem), new RegExp(`^slice #2 has no branch ${UPPER.replaceAll('/', '\\/')} yet, and #1 below it closed without merging \\(#971\\)`));
+    assert.match(String(context.problem), new RegExp(`a new cut, /pd:slice ${ISSUE}, approved again, comes first$`));
+    assert.doesNotMatch(String(context.problem), /materialize/);
+  });
+
+  // As stacked, from the change set, it was built on main without the work it
+  // was cut to stand on: a green for the cut materialize refuses, or a red
+  // that accuses the slice of the closed one's absence.
+  test('verify does not build it as stacked, and says why, building nothing', async () => {
+    const before = (await slice.read(ISSUE, { home })).slices[1];
+
+    const result = await verifySlice(ISSUE, 2);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /^slice #2 is stacked on #1, whose pull request #971 closed without merging: its work will not land/);
+    assert.match(result.error, new RegExp(`a new cut, /pd:slice ${ISSUE}, approved again`));
+    assert.equal(result.verification, undefined);
+
+    const all = await verifyAll(ISSUE);
+    assert.equal(all.ok, false);
+    assert.deepEqual(all.results[0].kept, { pr: 971, state: 'closed' });
+    assert.equal(all.results[1].verdict, 'unverified');
+    assert.match(all.results[1].error, new RegExp(`/pd:slice ${ISSUE}`));
+
+    const { code, stdout, stderr } = await pdkit(['slice', 'verify', '--issue', String(ISSUE), '--slice', '2']);
+    assert.equal(code, 1);
+    assert.match(stderr, /^pdkit slice verify: slice #2 is stacked on #1, whose pull request #971 closed without merging/);
+    assert.doesNotMatch(stdout, /RED|green/, 'nothing was built, and no verdict word says a run happened');
+
+    assert.deepEqual((await slice.read(ISSUE, { home })).slices[1], before);
+  });
+
+  // Alone on main is the question a new cut asks of it, and the record says
+  // it is that build.
+  test('verify --standalone builds it alone on main', async () => {
+    const result = await slice.verifySlice({
+      issue: ISSUE,
+      index: 2,
+      repoRoot: repo,
+      home,
+      config: config(),
+      packageMap: packageMap(repo),
+      settled: await settledOf(ISSUE),
+      standalone: true,
+    });
+
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.verification.standalone, true);
+  });
+});
+
+// A branch cut on main above a slice closed without merging — as materialize
+// cut it before it refused to, or by hand — carries the slice's own commits
+// and none of the work it was cut to stand on. `pr create` opened it against
+// main as it stood, and `pdkit next` named /pd:pr for it. It needs a new cut
+// all the same; `--base main` by hand is the person's choice to open it
+// without that work.
+describe('a slice cut on main above one closed without merging', () => {
+  const ISSUE = 4737;
+  const UPPER = `DESKTOP-${ISSUE}/2-main-long`;
+
+  before(async () => {
+    await approvedIssue(ISSUE);
+    await published(ISSUE, [{ index: 1, subject: 'feat(main): exec takes a theme', pr: 973 }]);
+    await pr.markClosed({ issue: ISSUE, number: 973, reason: 'the maintainer took exec another way', home });
+    await git(['checkout', '-q', '-b', UPPER, 'main'], repo);
+    await writeFiles(repo, { [LONG]: LONG_CUT });
+    await commitAll(repo, 'feat(main): line two');
+  });
+
+  test('its pull request is refused, naming a new cut; --base main by hand opens it', POSIX, async () => {
+    await stubGh({ stdout: UPPER });
+
+    const refused = await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo });
+
+    assert.equal(refused.ok, false);
+    assert.match(
+      refused.error,
+      new RegExp(
+        `^slice #1's pull request #973 closed without merging: its work will not land, and slice #2 is stacked on it, though ${UPPER.replaceAll('/', '\\/')} ` +
+          'stands on a commit main has, without that work',
+      ),
+    );
+    assert.match(refused.error, new RegExp(`a new cut — /pd:slice ${ISSUE}, approved again —`));
+    assert.match(refused.error, /--base main/);
+    assert.deepEqual(await calls(), []);
+
+    assert.deepEqual(await pullRequestBase({ issue: ISSUE, branch: UPPER, base: 'main', config: GH_CONFIG, home, repoRoot: repo }), { ok: true, base: 'main', index: 2 });
+  });
+
+  test('pdkit next names /pd:slice, saying where it stands', async () => {
+    assert.equal(
+      await nextLine(ISSUE),
+      `/pd:slice ${ISSUE} — slice #1's pull request #973 closed without merging: its work will not land, and slice #2 is stacked on it, ` +
+        `though ${UPPER} stands on a commit main has, without that work: what slice #2 carries is a new cut, approved again`,
+    );
+  });
+
+  // What it refuses is a first cut: a branch already there is the slice's,
+  // and the person's to open by hand.
+  test('materialize takes the branch as it is cut', async () => {
+    const made = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config(), settled: await settledOf(ISSUE) });
+
+    assert.equal(made.ok, true, made.error);
+    assert.equal(made.adopted, true);
   });
 });
 

@@ -30,6 +30,8 @@
    end, where upstream squashed it, it would carry that slice's commits again,
    and `publish` refuses it, naming `/pd:resume <n>`, which moves the branch
    past the merge; then this step runs again. **Once it closed without
-   merging**, its work will not land, and the refusal names a new cut,
-   `/pd:slice <n>`. Whether to ship this slice with that work instead, on
-   `--base main` with the body saying so, is the person's to decide.
+   merging**, its work will not land, and the cut approved stands this slice
+   on it: the refusal names a new cut, `/pd:slice <n>`, wherever the branch
+   stands. Whether to open a branch already cut as it stands instead — on the
+   closed slice's end, with that work — on `--base main` with the body saying
+   so, is the person's to decide.

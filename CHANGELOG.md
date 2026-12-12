@@ -666,11 +666,22 @@ and their links go into the repository they were released from.
   end, `/pd:slice <n>` for one on a closed slice's end, and `/pd:pr <n>` for the
   first slice in merge order with no pull request yet that opens now, with
   what it opens against; a slice moved past the merge with its pull request
-  open is `/pd:pr-sync <k>`, as before. The skill for a settled slice's end is
-  one table, which the refusals name too. The order: a maintainer's
-  rejection, the round under way and a push waiting first — rounds on a pull
-  request already open; then `/pd:resume`, then `/pd:slice`; then the series
-  of the e2e; then `/pd:pr`; then the dashboard. `pdkit next` still asks the
+  open is `/pd:pr-sync <k>`, as before. A slice with no pull request yet,
+  stacked on one closed without merging, is named `/pd:slice <n>` wherever its
+  branch stands, or with none: the cut approved stands it on work that will
+  not land. `pdkit slice materialize` refuses to cut it, naming the same step,
+  where a first cut would have gone on the base branch without that work;
+  `pr create` and `publish` refuse it on the base branch as on the closed
+  slice's end, and `--base main` by hand still opens a branch already cut, the
+  person's choice; `publish` asks for the base before it reads where the
+  checkout stands, since no checkout stands on a branch not cut; `slice
+  verify` does not build it as stacked from the change set, and
+  `--standalone` builds it alone; preflight names the new cut where it named
+  `materialize`. The skill for a settled slice's end is one table, which the
+  refusals name too. The order: a maintainer's rejection, the round under way
+  and a push waiting first — rounds on a pull request already open; then
+  `/pd:resume`, then `/pd:slice`; then the series of the e2e; then `/pd:pr`;
+  then the dashboard. `pdkit next` still asks the
   network nothing: where `pr create` asks upstream whether it has the branch a
   stacked slice opens against, the record answers, and from a fork the slice
   below's branch is the fork's — a slice stacked on one still open is not
@@ -705,9 +716,10 @@ and their links go into the repository they were released from.
     stands, and from the change set applies nothing of a settled slice.
   - Preflight measures the slice above from where it stands, and its report
     says why its base is a commit. Drift keeps the settled slice as it is and
-    measures the slice above from there too. A first cut is made on the base
-    branch, which holds a merged slice's work. `slice join` reads a branch's
-    commits from where it stands.
+    measures the slice above from there too. A first cut above a merged slice
+    is made on the base branch, which holds its work; above a closed one none
+    is made (above). `slice join` reads a branch's commits from where it
+    stands.
   - `slice cascade` restacks nothing onto a settled slice. It keeps the slice
     as it is and holds the one above where it stands, with a line naming the
     way on: `/pd:resume` above a merged slice, a new cut, `/pd:slice`, above a
@@ -717,11 +729,12 @@ and their links go into the repository they were released from.
     slice below's own; measured, not assumed — and carries its own commits
     alone. On a merged slice's end that the base branch does not have, as a
     squash leaves it, the pull request would carry that slice's commits again:
-    refused, naming `/pd:resume`, `--base main` by hand included. On a closed
-    slice's end, refused, naming a new cut; `--base main` by hand is the
-    person's choice to ship that work with it. The refusal of a stack from a
-    fork says how merging the slice below first comes true: the merge read
-    with `pdkit pr refresh <k>`, then the branch past it.
+    refused, naming `/pd:resume`, `--base main` by hand included. Above a
+    closed slice, refused wherever the branch stands, naming a new cut
+    (above); `--base main` by hand is the person's choice to open a branch
+    already cut, on the closed slice's end with that work. The refusal of a
+    stack from a fork says how merging the slice below first comes true: the
+    merge read with `pdkit pr refresh <k>`, then the branch past it.
   - `/pd:resume` says how to move a slice above a merged one: onto upstream
     with its own commits alone, `git rebase --onto upstream/main` from the
     commit drift measures it from. One above a closed slice it leaves to the

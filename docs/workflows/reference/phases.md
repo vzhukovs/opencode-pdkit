@@ -251,8 +251,10 @@ code and report, and what they find goes back to the phase that writes it.
 
 - **Runs from** `audited`. A re-cut — joining slices, or splitting a pull
   request already open — runs from `slices-approved`, `preflight-green`,
-  `pr-open` or `review-in-progress`; from `pr-open`, a new cut of a slice on
-  the end of one closed without merging, which `pdkit next` names.
+  `pr-open` or `review-in-progress`; from `pr-open`, a new cut of a slice
+  stacked on one closed without merging — on its end, on main without its
+  work, or not cut yet, which `pdkit slice materialize` refuses to cut — which
+  `pdkit next` names.
 - **Steps**
   - a checkpoint;
   - the facts, `pdkit slice suggest`: each changed file's package, layer, task
@@ -291,8 +293,9 @@ code and report, and what they find goes back to the phase that writes it.
   `pr-open`, for the next slice with no pull request yet, once it opens now —
   `pdkit next` names it, after a round on a pull request already open and a
   slice on a merged or closed slice's end; a slice stacked from a fork on one
-  still open waits for that one to merge; `quickfix`, once a full preflight
-  found nothing that blocks.
+  still open waits for that one to merge, and one stacked on a slice closed
+  without merging never opens as it is cut, which `/pd:slice` cuts again;
+  `quickfix`, once a full preflight found nothing that blocks.
 - **Steps**
   - the branch, `pdkit branch create`, or under a graph
     `pdkit slice materialize`; after a round of fixes, which landed on the

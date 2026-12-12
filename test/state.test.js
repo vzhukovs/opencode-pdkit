@@ -2190,11 +2190,12 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
   /** The slices' facts, nothing in them unless told. */
   const stack = (over = {}) => ({ ends: [], next: null, unknown: [], ...over });
   const NEXT = { index: 2, branch: SECOND, base: 'main', cut: false, below: null, on: null };
-  const MERGED = { index: 2, branch: SECOND, pr: null, below: { index: 1, pr: 2870, state: 'merged' }, base: END, baseBranch: 'upstream/main' };
-  const CLOSED = { index: 3, branch: THIRD, pr: 2873, below: { index: 1, pr: 2870, state: 'closed' }, base: END, baseBranch: 'upstream/main' };
+  const MERGED = { index: 2, branch: SECOND, pr: null, below: { index: 1, pr: 2870, state: 'merged' }, base: END, baseBranch: 'upstream/main', cut: true, onBase: false };
+  const CLOSED = { index: 3, branch: THIRD, pr: 2873, below: { index: 1, pr: 2870, state: 'closed' }, base: END, baseBranch: 'upstream/main', cut: true, onBase: false };
   const OPENS = `/pd:pr 77 — slice #2 has no pull request yet, and opens against main`;
   const RESUME = `/pd:resume 77 — ${SECOND} stands on eeeeeeee, where slice #1 ended, and #2870 merged: upstream/main does not have that commit, and the branch moves onto it past the merge`;
   const RECUT = `/pd:slice 77 — slice #1's pull request #2870 closed without merging: its work will not land, and ${THIRD} stands on it: what slice #3 carries is a new cut, approved again`;
+  const CLOSED_BELOW = "/pd:slice 77 — slice #1's pull request #2870 closed without merging: its work will not land, and slice #3 is stacked on it";
   const AGENT = { number: 2872, verdictText: '❌ Rejected — 1 blocker(s)', blockers: 1, commit: 'c'.repeat(40), author: 'maintainer1' };
   const REJECTED = /^\/pd:pr-sync 2872 — upstream's review skill, run by maintainer1, requested changes on cccccccc/;
   const moved = { number: 2871, branch: 'DESKTOP-77/1-first', head: 'a'.repeat(40), at: '2026-12-01T10:00:00.000Z', source: 'read', tip: 'b'.repeat(40), moved: true };
@@ -2215,16 +2216,18 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
   });
 
   // No more than was measured: where the branch stands, or, not cut yet,
-  // where /pd:pr's first cut stands, which standingOf says.
-  test('above a slice whose pull request merged or closed, the line says where it stands', () => {
+  // where /pd:pr's first cut stands, which standingOf says. Only above a slice
+  // that merged: above one closed without merging no slice opens, cut or not
+  // (below).
+  test('above a slice whose pull request merged, the line says where it stands, or where it is cut', () => {
     const merged = { index: 1, pr: 2870, state: 'merged' };
     assert.equal(
       step('pr-open', { stack: stack({ next: { ...NEXT, below: merged, cut: true, on: 'upstream/main' } }) }),
       `${OPENS}: #1 below it merged (#2870), and ${SECOND} stands on a commit upstream/main has`,
     );
     assert.equal(
-      step('pr-open', { stack: stack({ next: { ...NEXT, below: { ...merged, state: 'closed' }, cut: false, on: 'upstream/main' } }) }),
-      `${OPENS}: #1 below it closed without merging (#2870), and it is cut on upstream/main`,
+      step('pr-open', { stack: stack({ next: { ...NEXT, below: merged, cut: false, on: 'upstream/main' } }) }),
+      `${OPENS}: #1 below it merged (#2870), and it is cut on upstream/main`,
     );
   });
 
@@ -2235,6 +2238,21 @@ describe('from pr-open, the slices of a graph: the next one, and one on a settle
 
   test('a slice on the end of one closed without merging: /pd:slice, a new cut, as the refusal to open it names', () => {
     assert.equal(step('pr-open', { stack: stack({ ends: [CLOSED] }) }), RECUT);
+  });
+
+  // The cut approved stacks it on work that will not land, wherever its branch
+  // stands: on main, as materialize cut it before it refused to, it goes
+  // without that work; not cut, a first cut on main would too. The line says
+  // which, no wider than measured.
+  test('above a slice closed without merging, cut on the base branch or not cut here: /pd:slice too, saying which', () => {
+    assert.equal(
+      step('pr-open', { stack: stack({ ends: [{ ...CLOSED, pr: null, onBase: true }] }) }),
+      `${CLOSED_BELOW}, though ${THIRD} stands on a commit upstream/main has, without that work: what slice #3 carries is a new cut, approved again`,
+    );
+    assert.equal(
+      step('pr-open', { stack: stack({ ends: [{ ...CLOSED, pr: null, base: null, cut: false, onBase: true }] }) }),
+      `${CLOSED_BELOW}, with no branch here: what slice #3 carries is a new cut, approved again`,
+    );
   });
 
   test('nothing to open and nothing on a settled end: the dashboard, as before', () => {

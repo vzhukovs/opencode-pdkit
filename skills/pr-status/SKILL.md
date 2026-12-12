@@ -85,9 +85,10 @@ something:
 - the next command: the line `pdkit next <n>` prints for its issue, read
   after the refreshes above, and no other. It names `/pd:pr-sync <k>` for a
   round on a pull request, `/pd:resume <n>` for a slice still on a merged
-  slice's end, `/pd:slice <n>` for one on a closed slice's end, and
-  `/pd:pr <n>` for the next slice once it opens; a command picked here
-  instead may be the one `pdkit pr create` then refuses.
+  slice's end, `/pd:slice <n>` for one on a closed slice's end or stacked on
+  it with no pull request yet, and `/pd:pr <n>` for the next slice once it
+  opens; a command picked here instead may be the one `pdkit pr create` or
+  `pdkit slice materialize` then refuses.
 
 Do not summarize the healthy ones beyond their line. A dashboard that says
 something about everything is a dashboard nobody reads to the end.
