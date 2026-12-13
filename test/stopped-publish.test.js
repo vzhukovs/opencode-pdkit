@@ -44,7 +44,10 @@
 //   under way was read for either, and the next /pd:pr started over, its
 //   squash moving the branch the fork holds as pushed.
 //
-// POSIX only: the stub is a shell script.
+// POSIX only, each walk whole, its setup with it: the stub is a shell script,
+// and lib/gh.js starts gh with execFile and no shell, which on Windows runs a
+// gh.com or gh.exe from the PATH, never a script. Skipped test by test, the
+// setup still ran there, and its publish reached the real gh.
 
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -70,7 +73,9 @@ const exec = promisify(execFile);
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const BIN = join(ROOT, 'bin', 'pdkit');
 const STOPPED = join(ROOT, 'skills', 'pr', 'stopped.md');
-const POSIX = { skip: process.platform === 'win32' ? 'the gh stub is a shell script' : false };
+const POSIX = {
+  skip: process.platform === 'win32' ? 'not covered on Windows, the setup included: the gh stub is a shell script, which Windows does not start for gh' : false,
+};
 
 const EXEC = 'packages/main/src/exec.ts';
 const LONG = 'packages/main/src/long.ts';
@@ -309,7 +314,7 @@ async function publishSlice(w, issue, index, subject) {
   return { branch, head, published };
 }
 
-describe('a slice of a stack pushed with no pull request, the slice below merged meanwhile', () => {
+describe('a slice of a stack pushed with no pull request, the slice below merged meanwhile', POSIX, () => {
   const ISSUE = 4751;
   const TITLE = 'feat(main): line two';
   /** @type {World} */
@@ -362,7 +367,7 @@ describe('a slice of a stack pushed with no pull request, the slice below merged
     await cleanup(w.repo, w.fork, w.home, w.stubs, w.trees);
   });
 
-  test('/pd:resume moves it past the merge, /pd:pr finishes the publish by hand, and nothing is refused or named twice', POSIX, async () => {
+  test('/pd:resume moves it past the merge, /pd:pr finishes the publish by hand, and nothing is refused or named twice', async () => {
     const named = [];
 
     // 1. `pr create` refuses the slice where it stands, so its publish cannot
@@ -428,7 +433,7 @@ describe('a slice of a stack pushed with no pull request, the slice below merged
   });
 });
 
-describe('a graph of one slice, its publish stopped after its push', () => {
+describe('a graph of one slice, its publish stopped after its push', POSIX, () => {
   const ISSUE = 4752;
   const TITLE = 'feat(main): exec takes a theme, line two';
   /** @type {World} */
@@ -455,7 +460,7 @@ describe('a graph of one slice, its publish stopped after its push', () => {
     await cleanup(w.repo, w.fork, w.home, w.stubs, w.trees);
   });
 
-  test('/pd:pr for slice #1, then the same publish, and the pull request opens', POSIX, async () => {
+  test('/pd:pr for slice #1, then the same publish, and the pull request opens', async () => {
     const named = [];
     let line = await next(w, ISSUE);
     named.push(line);
@@ -480,7 +485,7 @@ describe('a graph of one slice, its publish stopped after its push', () => {
   });
 });
 
-describe('the quickfix route, its publish stopped after its push', () => {
+describe('the quickfix route, its publish stopped after its push', POSIX, () => {
   const ISSUE = 4753;
   const BRANCH = `DESKTOP-${ISSUE}/fix-thing`;
   const TITLE = 'fix(main): the thing';
@@ -513,7 +518,7 @@ describe('the quickfix route, its publish stopped after its push', () => {
     await cleanup(w.repo, w.fork, w.home, w.stubs, w.trees);
   });
 
-  test('/pd:pr for the issue\'s own publish, then the same publish, and the pull request opens', POSIX, async () => {
+  test('/pd:pr for the issue\'s own publish, then the same publish, and the pull request opens', async () => {
     const named = [];
     let line = await next(w, ISSUE);
     named.push(line);

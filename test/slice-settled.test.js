@@ -1699,14 +1699,18 @@ describe('pdkit next for two independent slices, the first one open', () => {
     await pr.recordPush({ issue: ISSUE, number: 967, head: lowerTip, home });
   });
 
-  test('/pd:pr for the second, cut or not, and its pull request opens against main', POSIX, async () => {
+  // The cut is made here on every platform: the tests after this one read
+  // slice #2's branch.
+  test('/pd:pr for the second, cut or not', async () => {
     const line = `/pd:pr ${ISSUE} — slice #2 has no pull request yet, and opens against main`;
     assert.equal(await nextLine(ISSUE), line);
 
     const cut = await slice.materialize({ issue: ISSUE, index: 2, repoRoot: repo, subject: 'feat(main): line two', home, config: config() });
     assert.equal(cut.ok, true, cut.error);
     assert.equal(await nextLine(ISSUE), line);
+  });
 
+  test('its pull request opens against main, and upstream is asked nothing', POSIX, async () => {
     await stubGh({ stdout: 'unused' });
     assert.deepEqual(await pullRequestBase({ issue: ISSUE, branch: UPPER, config: GH_CONFIG, home, repoRoot: repo }), { ok: true, base: 'main', index: 2 });
     assert.deepEqual(await calls(), []);
