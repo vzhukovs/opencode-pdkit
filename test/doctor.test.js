@@ -307,6 +307,20 @@ describe('the probe set', () => {
     assert.ok(scheduled.some((probe) => !probe.deny && !probe.outside), 'no ordinary work');
     assert.ok(scheduled.some((probe) => !probe.deny && probe.outside), 'no push outside podman-desktop');
   });
+
+  // pdkit's own writes, which no rule matches: run now, pdkit opens or checks
+  // the token itself and the gate lets them through; scheduled, they are
+  // refused (lib/hooks/deferred.js), and a pdkit command that writes nothing
+  // upstream is not.
+  test("includes pdkit's own writes an automation would run later, and a pdkit command that writes nothing", () => {
+    const scheduled = GATE_PROBES.filter((probe) => probe.scheduled);
+    const publish = scheduled.find((probe) => probe.deny && /^pdkit publish /.test(probe.command));
+
+    assert.ok(publish, 'no pdkit publish, which opens and spends its token itself');
+    assert.ok(GATE_PROBES.some((probe) => !probe.scheduled && !probe.deny && /^pdkit publish /.test(probe.command)), 'pdkit publish is not one the gate lets through now');
+    assert.ok(scheduled.some((probe) => probe.deny && /^pdkit gate open /.test(probe.command)), 'no consent token issued later');
+    assert.ok(scheduled.some((probe) => !probe.deny && /^pdkit /.test(probe.command)), 'no pdkit command that writes nothing upstream');
+  });
 });
 
 describe('the self-test', () => {

@@ -1466,9 +1466,17 @@ and their links go into the repository they were released from.
   each of these versions hands the plugin, and judges it as it judges any
   line, with no token counted: what a rule would deny, or let through only on
   a token, is refused whatever tokens are open, since a token is consent to a
-  write now. Every other command is let through, as is anything outside
-  podman-desktop. The refusal says what to do instead: schedule a prompt that
-  asks for the write when it is due. Nothing else an automation does is read;
+  write now. So are pdkit's own writes, which no rule matches:
+  `pdkit publish`, `pdkit gate open`, and `pdkit pr create`, `reply` and
+  `supersede` open or check a token themselves, and the gate lets them through
+  when the model runs them. Such a command is read as pdkit reads its
+  arguments, started by name, by a path to `bin/pdkit` or by `node`, behind
+  the wrappers the gate reads, and refused in any directory; one whose
+  command or action the shell fills in is refused too. Every other command is
+  let through, as is anything else outside podman-desktop. The refusal says
+  what to do instead: schedule a prompt that asks for the write when it is
+  due; for pdkit's own writes it names the flow that makes the write now,
+  `/pd:pr` or `/pd:pr-sync`. Nothing else an automation does is read;
   section 11 of the specification lists what is not verified.
 
 ## [0.18.0] - 2026-11-30

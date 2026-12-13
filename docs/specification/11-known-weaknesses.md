@@ -162,10 +162,14 @@ Stated here rather than discovered later.
     - **A change after creation.** Neither the tools nor the server's routes of
       2.4.1 and 2.5.1 edit an automation's action: pause, resume and 2.5's run
       only stop or start it. Nothing beyond that list was looked at.
-    - **pdkit's own writes.** `pdkit publish`, `pdkit gate open` and
-      `pdkit pr create`, `reply` and `supersede` check or issue a token
-      themselves, so the gate lets them through, scheduled or not: an
-      automation that ran one later would write with nobody consenting then.
+    - **What a pdkit command runs.** pdkit's own writes are refused at
+      creation ([section 6](06-hooks.md#a-command-an-automation-runs-later)),
+      and every other pdkit command is let through, as when the model runs
+      it. A few of those run a command line of their own — the loop
+      `pdkit diagnosis run --command` is given, the line
+      `pdkit validate attach --run` is given, a task's `Done when` under
+      `pdkit receipt write` and `pdkit plan probe` — which the gate reads
+      neither now nor scheduled.
     - **An automation made another way.** Created through the server's HTTP
       API from a shell command, it is a command line the gate reads, not the
       automation it sends.

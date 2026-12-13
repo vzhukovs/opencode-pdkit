@@ -96,7 +96,7 @@ a `recommendation` field, that is the boundary being crossed.
 
 | You want to change | Touch | Test |
 |---|---|---|
-| a `pdkit` command | `lib/commands/<command>.js` (its handler and the flags it reads), its `REGISTRY` row and usage text in `lib/cli.js`, and the module that does the work | the module's own `test/<module>.test.js`; `test/invariants.test.js` and `test/flags.test.js` for the table |
+| a `pdkit` command | `lib/commands/<command>.js` (its handler and the flags it reads), its `REGISTRY` row and usage text in `lib/cli.js`, and the module that does the work | the module's own `test/<module>.test.js`; `test/invariants.test.js` and `test/flags.test.js` for the table; `test/pdkit-writes.test.js` for whether it writes upstream |
 | a deterministic rule | the owning module in `lib/` | same |
 | a hook's behavior | `lib/hooks/<handler>.js`; the event map in `lib/hooks/events.js`, the deny rules as data in `lib/hooks/rules.js` | `test/rules.test.js`, `test/dispatch.test.js`, the event's `test/opencode-*.test.js`, and **`pdkit doctor --gate-selftest`** |
 | where a hook stands in Open Code | `WIRING` in `opencode/bridge/hooks.js`; the payload it builds in `opencode/bridge/payload.js`, what Open Code makes of the answer in `opencode/bridge/answer.js` | `test/opencode-wiring.test.js`, `test/opencode-payload.test.js`, `test/opencode-answer.test.js`, on the events of `test/helpers/opencode-events.js`; the gate self-test; **`node scripts/check-hooks.js`** for what a real Open Code delivers |
@@ -132,7 +132,14 @@ a `recommendation` field, that is the boundary being crossed.
    an exported `ACTIONS` table, so adding an action is a function, its row in
    `ACTIONS`, and its line in the usage text; `test/invariants.test.js` fails on
    a command or an action the usage text does not name.
-6. If a person would type it, add it to [`CHEAT_SHEET.md`](CHEAT_SHEET.md). That
+6. Say whether it writes upstream. A command or an action that opens a consent
+   token, or writes to GitHub by itself, is one of pdkit's own writes: a row of
+   `PDKIT_WRITES` in `lib/hooks/deferred.js`, with the flow that makes the write
+   with a person's yes, and the gate refuses it in a command an automation
+   would run later. Any other goes into `REVIEWED` in
+   `test/pdkit-writes.test.js`, with why it opens no token and writes nothing
+   upstream. That test fails on a command or an action in neither.
+7. If a person would type it, add it to [`CHEAT_SHEET.md`](CHEAT_SHEET.md). That
    file says the CLI is right when the two disagree, so a missing line there is
    only a gap, but it is the page people read.
 

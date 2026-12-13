@@ -89,7 +89,7 @@ The rules the handlers apply:
 | `pre-bash` | `git add -A`, `git add .` | deny always, with a hint to list paths |
 | `pre-bash` | `git rebase -i` | deny, hint `git reset --soft <base>` — husky's `commit-msg` appends `Signed-off-by` and then rejects the duplicate it created. A rebase that is not interactive runs no `commit-msg` hook, `--exec` or not, and `git rebase --exec "npm test" <base>` runs |
 | `pre-bash` | `git commit --no-verify` | deny |
-| `pre-bash` | a command an automation would run later — an automation's shell action (Open Code 2.4.0 and later), a schedule's `if` or `until` check (2.3.0, behind its `schedules` flag) — read from the call that creates it | deny what a rule above would deny or let through only on a token, whatever tokens are open: Open Code runs it by itself, with no hook, and a token is consent to a write now. No token is spent. Every other command is let through, and outside podman-desktop, where proven, any is ([below](#a-command-an-automation-runs-later)) |
+| `pre-bash` | a command an automation would run later — an automation's shell action (Open Code 2.4.0 and later), a schedule's `if` or `until` check (2.3.0, behind its `schedules` flag) — read from the call that creates it | deny what a rule above would deny or let through only on a token, whatever tokens are open: Open Code runs it by itself, with no hook, and a token is consent to a write now. Deny as well, in any tree, one of pdkit's own writes — `pdkit publish`, `pdkit gate open`, `pdkit pr create`, `pr reply`, `pr supersede` — which no rule matches, since each opens or checks its token itself, and a pdkit command whose command or action the shell, or a program in front, fills in. No token is spent. Every other command is let through, and outside podman-desktop, where proven, any but those ([below](#a-command-an-automation-runs-later)) |
 | `pre-write` | a path outside the active task's `Owns` | deny |
 | `pre-write` | the active task's `Owns` is recorded and **empty** | deny every path: the plan made it a verification, and a verification writes nothing. Empty is not missing |
 | `pre-write` | no `Owns` recorded for the active task | allow with a message naming `pdkit task sync` — nobody has synced the plan, so nothing is known rather than nothing is owned |
@@ -206,17 +206,46 @@ is, aliases, configuration and scope included, and judged with no token
 counted. A token is consent to a write now, and nobody is there to consent
 when the automation runs, so what a rule would deny, and what it would let
 through only on a token, is refused whatever tokens are open, and no token is
-spent; every other command is let through. The refusal says why, with the
+spent; every other command is let through, pdkit's own writes aside (below).
+The refusal says why, with the
 rule's own reason, and what to do instead: schedule a prompt that asks for the
 write when it is due, so that a session asks for consent then, or make the
 write now. The journal files it as `denied` under `scheduled: <rule>`.
 
+**pdkit's own writes** match no rule, and the gate lets them through when the
+model runs them: `pdkit publish`, `pdkit gate open`, and `pdkit pr create`,
+`reply` and `supersede` open or check a token themselves, and push, open the
+pull request, reply or close from inside the pdkit process, where no hook
+looks. Scheduled, one would write, or issue the consent writes stand on, with
+nobody there. So `PDKIT_WRITES` in `lib/hooks/deferred.js` lists them, a row
+each, with the flow in which a person reads the write and says yes —
+`/pd:pr`, `/pd:pr-sync` — and a scheduled line that starts one is refused,
+under `scheduled: pdkit-<command>[-<action>]`. Before the scope is asked, and
+in any tree: a token goes into `$PDKIT_HOME`, and a pull request, a reply or a
+close to `repo.upstream`, whatever directory pdkit runs in, and a push from the
+clone `--repo` or `repo.path` names, or else from the checkout it runs in.
+`lib/hooks/pdkit-args.js` reads the line's commands as resolved, past
+every wrapper the gate reads: pdkit started by its name, in any case, by a path
+to `bin/pdkit`, through `npx`, or as the script `node` runs; its command and
+action read by `lib/argv.js`, the function `lib/cli.js` dispatches on, so a
+flag before the command or between it and its action is read as pdkit reads
+it. Where the shell fills in a word before pdkit's command, or before the
+action of `gate` or `pr`, whose actions the table names, or where `xargs`,
+`parallel` or `find -exec` supply words, or the script `node` runs is filled
+in, the line could start one of them, and is refused under
+`scheduled: pdkit-unread`; a word filled in after them changes nothing, and
+`pdkit next "$N"` is let through. Every other pdkit command is let
+through, as when the model runs it; `test/pdkit-writes.test.js` holds every
+command and action of pdkit to a row of the table or to a list of those read
+and found to open no token and write nothing upstream.
+
 A command there that the gate cannot read — not a string — is refused by the
 bridge, as any failure of its own is. `pdkit doctor --gate-selftest` sends such
 commands the way the bridge does, a push and a pull request with a token open
-among them, and `scripts/check-hooks.js` has a model create one through Code
-Mode on the minimum and the latest Open Code. What else an automation does is
-not read: [section 11](11-known-weaknesses.md).
+among them, `pdkit publish` and `pdkit gate open` too, and
+`scripts/check-hooks.js` has a model create one through Code Mode on the
+minimum and the latest Open Code. What else an automation does is not read:
+[section 11](11-known-weaknesses.md).
 
 ## Two kinds of token
 

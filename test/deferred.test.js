@@ -27,6 +27,12 @@
 // and nobody is there to consent when the automation runs. So what a rule
 // would deny, and what it would let through only on a token, is refused
 // whatever tokens are open, and every other command is let through.
+//
+// pdkit's own writes are the exception no rule sees: pdkit opens or checks
+// the token itself and writes from its own process, so the gate lets them
+// through when the model runs them. Scheduled, each is refused, in any tree,
+// however the line starts pdkit; and a pdkit command whose command or action
+// the shell fills in is refused for want of reading it.
 
 import { test, describe, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,7 +41,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import * as gate from '../lib/gate.js';
-import { deferredReason, scheduledBy } from '../lib/hooks/deferred.js';
+import { PDKIT_WRITES, deferredReason, scheduledBy } from '../lib/hooks/deferred.js';
 import { handle } from '../lib/hooks/dispatch.js';
 import { RULES } from '../lib/hooks/rules.js';
 import * as journal from '../lib/journal.js';
@@ -182,5 +188,181 @@ describe('what an automation would run later', () => {
   test('where the command was found is named', async () => {
     const decision = await handle(scheduled('gh issue comment 1 --body x', repo, "the schedule's `until` check"));
     assert.match(decision.reason, /^pdkit: the schedule's `until` check would run this later/);
+  });
+});
+
+/** A row of the table's own reason, so a rewording cannot leave these reading words that no longer come. */
+const writeReason = (id) => PDKIT_WRITES.find((row) => row.id === id).reason;
+
+/** Why a pdkit command whose command or action the gate cannot read is refused, scheduled. */
+const UNREAD = 'pdkit-unread';
+
+/**
+ * Each of pdkit's own writes, as the words pdkit is given after its name, with
+ * the row of the table that refuses it. Free of double quotes, so a shell's
+ * -c string can carry them.
+ */
+const WRITES = [
+  [`publish --issue 2001 --branch ${BRANCH} --title t --body body.md`, 'pdkit-publish'],
+  [`publish --issue 2002 --branch ${BRANCH} --pr 17577`, 'pdkit-publish'],
+  [`gate open --issue 2001 --branch ${BRANCH}`, 'pdkit-gate-open'],
+  ['gate open --issue 2002 --pr 17577 --kind reply', 'pdkit-gate-open'],
+  [`pr create --issue 2001 --branch ${BRANCH} --title t --body body.md`, 'pdkit-pr-create'],
+  ['pr reply 17577 --thread PRRT_x --body reply.md --resolve', 'pdkit-pr-reply'],
+  ['pr supersede 17577 --by 17600 --body close.md --confirm', 'pdkit-pr-supersede'],
+];
+
+/** The ways a line starts pdkit, each with the words it gives pdkit after its name. */
+const STARTS = [
+  ['by its name', (rest) => `pdkit ${rest}`],
+  ['as the script node runs', (rest) => `node /opt/plugins/opencode-pdkit/bin/pdkit ${rest}`],
+  ['as the script node runs, relative, past an option of node', (rest) => `node --no-warnings bin/pdkit ${rest}`],
+  ['by an absolute path', (rest) => `/opt/plugins/opencode-pdkit/bin/pdkit ${rest}`],
+  ['by a relative path', (rest) => `./bin/pdkit ${rest}`],
+  ['behind env', (rest) => `env PDKIT_HOME=/tmp/pdkit-home pdkit ${rest}`],
+  ["in sh -c's string", (rest) => `sh -c "pdkit ${rest}"`],
+  ['at the end of a chain', (rest) => `npm test && pdkit ${rest}`],
+  ['in a subshell, after a semicolon', (rest) => `git fetch upstream; (pdkit ${rest})`],
+  ['behind nohup and timeout', (rest) => `nohup timeout 600 pdkit ${rest}`],
+  ['through npx', (rest) => `npx pdkit ${rest}`],
+  ['with a flag in front of the command', (rest) => `pdkit --repo /tmp/clone ${rest}`],
+];
+
+describe("pdkit's own writes, which an automation would run later", () => {
+  test('each is refused, however the line starts pdkit, saying why and what to do instead', async () => {
+    for (const [rest, id] of WRITES) {
+      for (const [how, start] of STARTS) {
+        const line = start(rest);
+        const decision = await handle(scheduled(line));
+
+        assert.equal(decision.block, true, `pdkit ${rest}, ${how}: let through`);
+        assert.equal(decision.rule, `scheduled: ${id}`, `${line}: ${decision.rule}`);
+        assert.match(decision.reason, /^pdkit: the automation's shell action would run this later, with nobody there to consent to it/, line);
+        assert.ok(decision.reason.includes(`\n  ${writeReason(id)}\n`), `${line}: ${decision.reason}`);
+        assert.match(decision.reason, /\n {2}instead: /, line);
+        assert.match(decision.reason, /\n {2}command: .*pdkit /, line);
+      }
+    }
+  });
+
+  // The flow that makes each write now, with a person reading it first.
+  test('the refusal names the flow that makes the write now', () => {
+    for (const id of ['pdkit-publish', 'pdkit-pr-create']) assert.match(writeReason(id), /\/pd:pr\b/, id);
+    for (const id of ['pdkit-pr-reply', 'pdkit-pr-supersede']) assert.match(writeReason(id), /\/pd:pr-sync\b/, id);
+    assert.match(writeReason('pdkit-gate-open'), /\/pd:pr\b.*\/pd:pr-sync\b/s);
+    assert.match(writeReason('pdkit-publish'), /\/pd:pr-sync\b/, 'publish --pr is /pd:pr-sync');
+  });
+
+  // pdkit gives a flag the word after it, whatever that word is. Between the
+  // command and its action a flag with its value changes nothing; one that
+  // takes the command or the action as its value leaves pdkit running a
+  // command that writes nothing, and the gate reads it so.
+  test('the command and the action are read as pdkit reads them, flags before and between', async () => {
+    for (const [line, id] of [
+      [`pdkit gate --issue 2001 open --branch ${BRANCH}`, 'pdkit-gate-open'],
+      ['pdkit pr --issue 2002 reply 17577 --thread PRRT_x --body reply.md', 'pdkit-pr-reply'],
+      [`pdkit --json=1 publish --issue 2001 --branch ${BRANCH} --title t --body body.md`, 'pdkit-publish'],
+    ]) {
+      const decision = await handle(scheduled(line));
+      assert.equal(decision.rule, `scheduled: ${id}`, line);
+    }
+
+    for (const line of [`pdkit --json gate open --issue 2001 --branch ${BRANCH}`, 'pdkit gate --kind open --issue 2001', 'pdkit --version publish']) {
+      const decision = await handle(scheduled(line));
+      assert.equal(decision.block, false, `${line} was refused: ${decision.reason}`);
+    }
+  });
+
+  // A token goes into $PDKIT_HOME, and a pull request or a reply to
+  // repo.upstream, from whatever directory pdkit runs in. A line outside
+  // podman-desktop is no exception, nor is a line whose push the gate stands
+  // aside for there.
+  test('in any tree', async () => {
+    for (const line of [`pdkit gate open --issue 2001 --branch ${BRANCH}`, `git push origin main && pdkit gate open --issue 2001 --branch ${BRANCH}`]) {
+      const decision = await handle(scheduled(line, other));
+      assert.equal(decision.block, true, `${line} was let through outside podman-desktop`);
+      assert.equal(decision.rule, 'scheduled: pdkit-gate-open');
+    }
+  });
+
+  test('no token is looked at or spent', async () => {
+    assert.equal((await gate.open({ issue: 2001, branch: BRANCH, home })).ok, true);
+
+    const decision = await handle(scheduled(`pdkit publish --issue 2001 --branch ${BRANCH} --title t --body body.md`));
+    assert.equal(decision.block, true);
+    assert.equal((await gate.verify({ branch: BRANCH, use: 'push', home })).valid, true, 'the push token was spent');
+  });
+
+  // Failing closed: what the shell fills in where pdkit reads its command or
+  // action could be any of them. Before it, the reading stands: `next "$N"`
+  // runs `next`.
+  test('a command or an action the shell fills in, or a program in front supplies, is refused', async () => {
+    for (const line of [
+      'pdkit pr "$ACTION" 17577 --thread PRRT_x --body reply.md',
+      'pdkit "$COMMAND" --issue 2001',
+      'pdkit gate $(echo open) --issue 2001 --branch x',
+      'node "$PDKIT" publish --issue 2001',
+      'echo reply | xargs pdkit pr',
+      "xargs -I{} sh -c 'pdkit pr {} 17577'",
+    ]) {
+      const decision = await handle(scheduled(line));
+      assert.equal(decision.block, true, `${line} was let through`);
+      assert.equal(decision.rule, `scheduled: ${UNREAD}`, line);
+      assert.match(decision.reason, /\n {2}instead: /, line);
+    }
+
+    for (const line of ['pdkit next "$ISSUE"', 'pdkit pr list --issue "$ISSUE"', 'pdkit journal --issue "$ISSUE" --event denied']) {
+      const decision = await handle(scheduled(line));
+      assert.equal(decision.block, false, `${line} was refused: ${decision.reason}`);
+    }
+  });
+
+  test('a pdkit command that writes nothing upstream is let through, with nothing said', async () => {
+    for (const line of [
+      'pdkit next 2001',
+      'pdkit pr refresh 17577',
+      'pdkit pr list',
+      'pdkit doctor',
+      `pdkit gate verify --branch ${BRANCH}`,
+      'pdkit gate close --pr 17577 --kind reply',
+      'pdkit gate revoke',
+      'pdkit journal --event denied',
+      'node bin/pdkit next 2001',
+      'pdkit',
+      'pdkit --version',
+    ]) {
+      const decision = await handle(scheduled(line));
+      assert.equal(decision.block, false, `${line} was refused: ${decision.reason}`);
+      assert.equal(decision.message, undefined, line);
+    }
+  });
+
+  // Run now, each is pdkit's to check the token for, as before.
+  test('the same lines, run now, are let through as before', async () => {
+    for (const [rest] of WRITES) {
+      for (const line of [`pdkit ${rest}`, `node bin/pdkit ${rest}`]) {
+        const decision = await handle(now(line));
+        assert.equal(decision.block, false, `${line} was refused now: ${decision.reason}`);
+        assert.equal(decision.message, undefined, line);
+      }
+    }
+    assert.equal((await handle(now('pdkit pr "$ACTION" 17577 --thread PRRT_x --body reply.md'))).block, false);
+  });
+
+  test('a refusal is written to the journal as denied, under scheduled and the row', async () => {
+    const before = (await journal.read({ event: 'denied' }, { home })).length;
+
+    await handle(scheduled(`pdkit gate open --issue 2001 --branch ${BRANCH}`));
+    await handle(scheduled('pdkit pr "$ACTION" 17577'));
+
+    const entries = await journal.read({ event: 'denied' }, { home });
+    assert.equal(entries.length, before + 2);
+    assert.equal(entries.at(-2).detail, `scheduled: pdkit-gate-open: pdkit gate open --issue 2001 --branch ${BRANCH}`);
+    assert.equal(entries.at(-1).detail, 'scheduled: pdkit-unread: pdkit pr "$ACTION" 17577');
+  });
+
+  test('the unread refusal says what was not read', async () => {
+    const decision = await handle(scheduled('pdkit pr "$ACTION" 17577'));
+    assert.match(decision.reason, /\n {2}the shell fills in \$ACTION when the command runs/);
   });
 });
