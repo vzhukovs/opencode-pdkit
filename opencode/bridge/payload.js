@@ -399,12 +399,13 @@ export function postClaim(event, host) {
  */
 
 /**
- * The lines a read of Open Code 2.4 showed the model (F358): `text`, which is
- * a whole file and a page alike — `{type, offset, lineCount, next?, content}`.
- * Lines follow when the tool names `next`, the line to go on from. The model
- * is shown the first `lineCount` lines of `content` (toModelContent), which,
- * for a whole file, keeps the file's last line feed. A directory and an image
- * or a PDF are other types, `directory` and `media`.
+ * The lines a read of Open Code 2.3.1 to 2.4.1 showed the model (F358, F360):
+ * `text`, which is a whole file and a page alike —
+ * `{type, offset, lineCount, next?, content}`. Lines follow when the tool
+ * names `next`, the line to go on from. The model is shown the first
+ * `lineCount` lines of `content` (toModelContent), which, for a whole file,
+ * keeps the file's last line feed. A directory and an image or a PDF are
+ * other types, `directory` and `media`.
  *
  * @param {Record<string, unknown>} output
  * @returns {Page|undefined}
@@ -414,6 +415,28 @@ function textOf(output) {
   if (output.next !== undefined && !Number.isInteger(output.next)) return undefined;
   const lines = output.lineCount === 0 ? [] : output.content.split('\n').slice(0, output.lineCount);
   return { content: lines.join('\n'), offset: output.offset, numLines: lines.length, follows: output.next !== undefined, next: output.next };
+}
+
+/**
+ * The lines a read of Open Code 2.4.2 and later showed the model (F360):
+ * `text` as before, without `lineCount` — `{type, offset, next?, content}`.
+ * The tool counts the lines still, and reports its output to a plugin through
+ * a schema that leaves the count out. A page's `content` is its lines joined
+ * by line feeds, an empty last line among them when the page ends on one, and
+ * the model is shown every one of them; lines follow when the tool names
+ * `next`. A whole file — from the first line, with none after it — keeps the
+ * file's last line feed and is never a window, so what is counted here is a
+ * page's lines. An empty `content` is a page of no line the rule could follow:
+ * one empty line, or, from 2.4.3, a line longer than a page holds, of which
+ * the model is shown an excerpt the output does not carry.
+ *
+ * @param {Record<string, unknown>} output
+ * @returns {Page|undefined}
+ */
+function shownTextOf(output) {
+  if (output.next !== undefined && !Number.isInteger(output.next)) return undefined;
+  const numLines = output.content === '' ? 0 : output.content.split('\n').length;
+  return { content: output.content, offset: output.offset, numLines, follows: output.next !== undefined, next: output.next };
 }
 
 /**
@@ -433,17 +456,25 @@ function textPageOf(output) {
 }
 
 /**
- * Each shape of the read tool's text output the bridge knows, by its type.
- * The plugin runs on Open Code 2.3.0 and later, and 2.4 reshaped the output:
- * a bridge that knew 2.3.0's alone built no payload for any read on 2.4, and
- * post-read said nothing after a read of part of a file from the day 2.4.0
- * was installed, with every test green (section 13 of the specification). A
- * shape a later version brings is a row here, from what a probe of that
- * version's execute.after saw.
+ * Each shape of the read tool's text output the bridge knows, a row each:
+ * what tells it from the others, and how its lines are read. The plugin runs
+ * on Open Code 2.3.0 and later, and patch releases reshaped the output twice:
+ * 2.3.1 made 2.3.0's `text-page` a `text` that counts its lines, and 2.4.2
+ * left the count out of it. A bridge that knew one shape alone built no
+ * payload for any read on the next, and post-read said nothing after a read
+ * of part of a file from the day 2.4.0 was installed on podman-desktop, with
+ * every test green (section 13 of the specification). A shape a later version
+ * brings is a row here, from what a probe of that version's execute.after saw.
  *
- * @type {Readonly<Record<string, (output: Record<string, unknown>) => Page|undefined>>}
+ * @type {ReadonlyArray<Readonly<{shape: string, is: (output: Record<string, unknown>) => boolean, page: (output: Record<string, unknown>) => Page|undefined}>>}
  */
-const TEXT_OUTPUTS = Object.freeze({ text: textOf, 'text-page': textPageOf });
+const TEXT_OUTPUTS = Object.freeze(
+  [
+    { shape: 'Open Code 2.3.1 to 2.4.1 (F358)', is: (output) => output.type === 'text' && Object.hasOwn(output, 'lineCount'), page: textOf },
+    { shape: 'Open Code 2.4.2 and later (F360)', is: (output) => output.type === 'text' && !Object.hasOwn(output, 'lineCount'), page: shownTextOf },
+    { shape: 'Open Code 2.3.0 (F48)', is: (output) => output.type === 'text-page', page: textPageOf },
+  ].map((row) => Object.freeze(row)),
+);
 
 /**
  * What a read showed the model of a text file, from the read tool's output
@@ -455,9 +486,11 @@ const TEXT_OUTPUTS = Object.freeze({ text: textOf, 'text-page': textPageOf });
  * @returns {Page|undefined}
  */
 function pageOf(output) {
-  if (output === null || typeof output !== 'object' || !Object.hasOwn(TEXT_OUTPUTS, output.type)) return undefined;
+  if (output === null || typeof output !== 'object') return undefined;
+  const row = TEXT_OUTPUTS.find((each) => each.is(output));
+  if (row === undefined) return undefined;
   if (typeof output.content !== 'string' || !Number.isInteger(output.offset) || output.offset < 1) return undefined;
-  return TEXT_OUTPUTS[output.type](output);
+  return row.page(output);
 }
 
 /**
@@ -467,9 +500,9 @@ function pageOf(output) {
  *
  * The window is the read tool's own report (pageOf): a page that starts past
  * the first line, or one with lines after it. A file read with neither offset
- * nor limit comes back whole while it is small enough: in 2.4, up to 2000
- * lines and 50 KB (F358); in 2.3.0, under 50 KB whatever its lines (F48). No
- * window — the model saw all of it.
+ * nor limit comes back whole while it is small enough: from 2.3.1, up to 2000
+ * lines and 50 KB (F358, F360); in 2.3.0, under 50 KB whatever its lines
+ * (F48). No window — the model saw all of it.
  *
  * Claude Code's Read said how many lines the file has; the read tool says it
  * only of a page that reaches the end, whose last line is the file's. For a

@@ -23,13 +23,15 @@
 // a node process running bin/pdkit, post-read.js and cut.js — in a directory
 // that is no repository at all: the rule holds in any.
 //
-// A read is shaped as Open Code 2.4 reports it, as a probe of 2.4.1's
-// execute.after saw it (F358). 2.4 reshaped the read tool's output, and a
-// bridge that knew only 2.3.0's shape (F48) built no payload for any read:
-// the rule went unsaid after every read of part of a file that ended inside
-// a block, in every live session from the day 2.4.0 was installed, while
-// every test here passed on fixtures of 2.3.0's shape. 2.3.0 is still the oldest Open Code the plugin
-// runs on, and its shape has a block of its own below.
+// A read is shaped as Open Code 2.4.1 reports it, as a probe of its
+// execute.after saw it (F358) — the shape the read tool has had from 2.3.1
+// (F360). 2.3.1 reshaped the read tool's output, and a bridge that knew only
+// 2.3.0's shape (F48) built no payload for any read: the rule went unsaid
+// after every read of part of a file that ended inside a block, in every live
+// session from the day 2.4.0 was installed, while every test here passed on
+// fixtures of 2.3.0's shape. 2.3.0 is still the oldest Open Code the plugin
+// runs on, and its shape has a block of its own below, as has the shape 2.4.2
+// made of 2.4.1's.
 //
 // The fixtures are post-read.test.js's: a namespace a window cut before its
 // last member and its brace, and the same namespace read to its brace. Each
@@ -57,7 +59,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import plugin from '../opencode/server.js';
 import { PLUGIN_ROOT } from '../lib/commands/support.js';
 import { cutDecision } from '../lib/hooks/cut.js';
-import { failed, ran, readDirectory, readDirectory230, readMedia, readMedia230, readPage, readPage230, readWhole, readWhole230, results, toolCall } from './helpers/opencode-events.js';
+import {
+  failed,
+  ran,
+  readDirectory,
+  readDirectory230,
+  readMedia,
+  readMedia230,
+  readPage,
+  readPage230,
+  readPage242,
+  readWhole,
+  readWhole230,
+  readWhole242,
+  results,
+  toolCall,
+} from './helpers/opencode-events.js';
 import { logOf } from './helpers/server-log.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -162,14 +179,21 @@ const whole230 = readWhole230;
 
 /**
  * The lines of a read's output the model is shown, and whether the tool
- * notes that lines follow (F50): 2.4 shows the first `lineCount` lines of
- * `content` and notes `next` (F358); 2.3.0 showed a whole file without its
- * last line feed, and noted a page's `next` when it was cut (F48).
+ * notes that lines follow (F50): 2.3.1 to 2.4.1 show the first `lineCount`
+ * lines of `content` and note `next` (F358); 2.4.2 and later show every line
+ * of a page, and a whole file without its last line feed (F360); 2.3.0 showed
+ * a whole file without its last line feed, and noted a page's `next` when it
+ * was cut (F48).
  */
 function shown(output) {
   if (output.type === 'media') return { lines: [], start: 1, next: undefined };
   if (output.type === 'directory') return { lines: output.entries, start: 1, next: output.next };
   if (output.type === 'list-page') return { lines: output.entries.map((entry) => entry.path), start: 1, next: output.truncated ? output.next : undefined };
+  if (output.type === 'text' && !Object.hasOwn(output, 'lineCount')) {
+    const lines = output.content === '' ? [] : output.content.split('\n');
+    const whole = output.offset === 1 && output.next === undefined && output.content.endsWith('\n');
+    return { lines: whole ? lines.slice(0, -1) : lines, start: output.offset, next: output.next };
+  }
   if (output.type === 'text') return { lines: output.lineCount === 0 ? [] : output.content.split('\n').slice(0, output.lineCount), start: output.offset, next: output.next };
   const content = output.type === 'file' ? output.content.replace(/\n$/, '') : output.content;
   return { lines: content === '' ? [] : content.split('\n'), start: output.offset ?? 1, next: output.truncated ? output.next : undefined };
@@ -301,14 +325,14 @@ describe('the rule of 06-hooks.md for post-read, on the read and grep tools', ()
   });
 });
 
-// The pages the read tool of 2.4 gives, as a probe of 2.4.1 saw them (F358),
+// The pages the read tool of 2.4.1 gives, as a probe of it saw them (F358),
 // each with a block it leaves open: those it reports as a window carry the
 // rule, naming the lines and how many the file has; the rest leave the result
 // alone.
 describe('every window the read tool reports, and none it does not, through the bridge', () => {
   const WINDOWED = [
-    // 2.4 returns a file whole only up to 2000 lines and 50 KB: api.d.ts has
-    // 4700 lines under 50 KB, which 2.3.0 returned whole (F48).
+    // From 2.3.1 the tool returns a file whole only up to 2000 lines and 50
+    // KB: api.d.ts has 4700 lines under 50 KB, which 2.3.0 returned whole (F48).
     ['the first 2000 lines of a file under 50 KB, read with neither offset nor limit', { path: 'api.d.ts' }, page(open(2000), 1, 2001), 'Read lines 1-2000 of 4700'],
     ['the first page of one cut at 50 KB', { path: 'api.d.ts' }, page(open(1155), 1, 1156), 'Read lines 1-1155 of 4700'],
     ['a page inside it', { path: 'api.d.ts', offset: 4501, limit: 30 }, page(open(30), 4501, 4531), 'Read lines 4501-4530 of 4700'],
@@ -388,6 +412,45 @@ describe('a read as Open Code 2.3.0 reported it, through the bridge', () => {
     ['a page of all of a file', { path: 'small.ts', offset: 1, limit: 2000 }, page230(open(120), 1, false)],
     ['a directory', { path: 'packages', limit: 1 }, readDirectory230(['main/'], 2)],
     ['an image', { path: 'a.png' }, readMedia230('a.png')],
+  ]) {
+    test(`${label} → nothing`, async (t) => {
+      const { ran: hooks, log } = await loaded(t);
+
+      const { before, now } = await hooked(hooks, read(input, output));
+
+      assert.deepEqual(now, before);
+      assert.deepEqual(log(), []);
+    });
+  }
+});
+
+// Open Code 2.4.2 and later report a read as 2.4.1 does, without how many
+// lines it showed (F360): every line of a page is shown, and a whole file
+// keeps its last line feed. Their directories and media are 2.4.1's. The
+// bridge reads it as well.
+describe('a read as Open Code 2.4.2 and later report it, through the bridge', () => {
+  for (const [label, input, output, window] of [
+    ['the first page of a file over 2000 lines', { path: 'api.d.ts' }, readPage242(open(2000), 1, 2001), 'Read lines 1-2000 of 4700'],
+    ['a page inside it', { path: 'api.d.ts', offset: 4501, limit: 30 }, readPage242(open(30), 4501, 4531), 'Read lines 4501-4530 of 4700'],
+    ['a page to its end', { path: 'api.d.ts', offset: 4690 }, readPage242(open(11), 4690), 'Read lines 4690-4700 of 4700'],
+    ['a limit inside a small file', { path: 'small.ts', limit: 10 }, readPage242(open(10), 1, 11), 'Read lines 1-10 of 120'],
+  ]) {
+    test(`${label} → ${window}`, async (t) => {
+      const { ran: hooks, log } = await loaded(t);
+
+      const { before, now } = await hooked(hooks, read(input, output));
+
+      assert.equal(added(before, now), SAYS([window], output.content));
+      assert.deepEqual(log(), []);
+    });
+  }
+
+  for (const [label, input, output] of [
+    ['a whole file', { path: 'small.ts' }, readWhole242(`${open(120)}\n`)],
+    ['a page of all of a file', { path: 'small.ts', offset: 1, limit: 2000 }, readPage242(open(120), 1)],
+    // Empty for one empty line, and, from 2.4.3, for a line too long to hold,
+    // of which the model is shown an excerpt the event does not carry.
+    ['a page whose content is empty', { path: 'long.ts', offset: 7 }, readPage242('', 7, 8)],
   ]) {
     test(`${label} → nothing`, async (t) => {
       const { ran: hooks, log } = await loaded(t);

@@ -650,21 +650,22 @@ and their links go into the repository they were released from.
 
 ### Fixed
 
-- **On Open Code 2.4, `post-read` said nothing after a read of part of a
-  file.** Open Code 2.4.0 reshaped what its read tool reports to a plugin: a
-  read is `text` now, with the line it starts at, how many lines it holds,
-  and, when lines follow, the line to go on from, where 2.3.0 reported a
-  `text-page` that said so with a flag. The hook bridge knew 2.3.0's shape
-  alone, so on 2.4 it handed `post-read` no read at all, and every test passed
-  on fixtures of that shape. The rule that what lies past a window is unread,
+- **On every Open Code after 2.3.0, `post-read` said nothing after a read of
+  part of a file.** Open Code 2.3.1 reshaped what its read tool reports to a
+  plugin: a read is `text` now, with the line it starts at, how many lines it
+  holds, and, when lines follow, the line to go on from, where 2.3.0 reported
+  a `text-page` that said so with a flag; 2.4.2 then left out how many lines
+  a page holds. The hook bridge knew 2.3.0's shape alone, so on any later
+  version it handed `post-read` no read at all, and every test passed on
+  fixtures of that shape. The rule that what lies past a window is unread,
   not absent, still followed a `grep` cut at its limit and a shell command,
   and never a `read` given an offset or a limit, nor a plain one of a long
-  file; in the session records on podman-desktop, 186 such reads since 2.4.0
-  ended inside an open block without it. The bridge reads both shapes now,
-  and its tests are built on what a probe of 2.4.1's `execute.after` saw. On
-  2.4 a plain `read` of a file over 2000 lines is a page as well, and gets the
-  rule when it ends inside a block: under 50 KB, 2.3.0 returned such a file
-  whole.
+  file; in the session records on podman-desktop, 186 such reads ended inside
+  an open block without it from the day Open Code 2.4.0 was installed there.
+  The bridge reads all three shapes now, and its tests are built on what
+  probes of 2.4.1's and 2.4.2's `execute.after` saw. From 2.3.1 a plain
+  `read` of a file over 2000 lines is a page as well, and gets the rule when
+  it ends inside a block: under 50 KB, 2.3.0 returned such a file whole.
 - **From `pr-open`, `pdkit next` never named `/pd:pr` for the next slice, nor
   the step a slice on a merged or closed slice's end waited for.** `/pd:pr`
   runs from `pr-open` for the next slice, a session each, as the cheat sheet

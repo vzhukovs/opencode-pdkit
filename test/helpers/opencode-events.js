@@ -22,11 +22,13 @@
 //
 // Each builder says which Open Code it comes from and which fact of the
 // porting notes records the shape: Open Code 2.4.1 for every point, from what
-// a probe of its hooks recorded (F359), and Open Code 2.3.0, the oldest the
-// plugin runs on, where it differs. Open Code 2.4.0 reshaped what its read
-// tool reports while every test passed on fixtures of 2.3.0's shape (section
-// 13 of the specification): a version that reshapes an event gets a builder of
-// its own here, from what a probe of that version saw. The bridge reads a few
+// a probe of its hooks recorded (F359), Open Code 2.3.0, the oldest the plugin
+// runs on, where it differs, and the version that reshaped something since
+// (2.4.2's read, F360). Open Code 2.3.1 reshaped what its read tool reports,
+// and post-read was silent on podman-desktop from the day 2.4.0 was installed
+// there while every test passed on fixtures of 2.3.0's shape (section 13 of
+// the specification): a version that reshapes an event gets a builder of its
+// own here, from what a probe of that version saw. The bridge reads a few
 // fields of each event; the rest is here because the host sends it, and a
 // fixture that drops it is a shape no version sends.
 //
@@ -97,7 +99,7 @@ const text = (value) => ({ type: 'text', text: value });
 /**
  * What each tool but read reports to execute.after, as Open Code 2.3.0 and
  * 2.4.1 report it (F43, F52, F264, F359). read is readPage() and its kin:
- * its output changed in 2.4.
+ * its output changed in 2.3.1 and again in 2.4.2 (F358, F360).
  */
 export const results = Object.freeze({
   /** write: a line for the file, as output and as text; no metadata (F43). */
@@ -138,8 +140,8 @@ const lineCount = (content) => (content === '' ? 0 : content.split('\n').length)
 
 /**
  * A page of a text file, as the read tool of Open Code 2.4.1 reports one
- * (F358): where it starts, how many lines it holds, and, when lines follow it,
- * the line to go on from.
+ * (F358), in the shape it has had from 2.3.1 (F360): where it starts, how many
+ * lines it holds, and, when lines follow it, the line to go on from.
  *
  * @param {string} content  the lines, without their numbers
  * @param {number} offset
@@ -149,13 +151,28 @@ export const readPage = (content, offset, next) => ({ type: 'text', offset, line
 
 /**
  * A whole file, as the read tool of Open Code 2.4.1 reports one read with
- * neither offset nor limit while it has at most 2000 lines and 50 KB (F358):
- * a page from its first line with none after it, which keeps the file's last
- * line feed.
+ * neither offset nor limit while it has at most 2000 lines and 50 KB (F358),
+ * as from 2.3.1 (F360): a page from its first line with none after it, which
+ * keeps the file's last line feed.
  *
  * @param {string} content
  */
 export const readWhole = (content) => ({ type: 'text', offset: 1, lineCount: lineCount(content.replace(/\n$/, '')), content });
+
+/**
+ * A page of a text file, as the read tool of Open Code 2.4.2 and later
+ * reports one — probes of 2.4.2 and of 2.5.1 saw the same (F360): 2.4.1's
+ * without `lineCount`, which the tool still counts and no longer reports to a
+ * plugin. Every line of the page is shown, joined by line feeds.
+ *
+ * @param {string} content
+ * @param {number} offset
+ * @param {number} [next]
+ */
+export const readPage242 = (content, offset, next) => ({ type: 'text', offset, ...(next === undefined ? {} : { next }), content });
+
+/** A whole file, as the read tool of Open Code 2.4.2 and later reports one read with neither offset nor limit (F360): the file as it is, its last line feed kept. */
+export const readWhole242 = (content) => ({ type: 'text', offset: 1, content });
 
 /**
  * A page of a text file, as Open Code 2.3.0 reported one (F48): whether lines

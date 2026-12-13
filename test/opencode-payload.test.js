@@ -41,8 +41,10 @@ import {
   readMedia230,
   readPage,
   readPage230,
+  readPage242,
   readWhole,
   readWhole230,
+  readWhole242,
   results,
   sessionRecord,
   toolCall,
@@ -722,6 +724,42 @@ describe('post-read', () => {
     }
   });
 
+  // Open Code 2.4.2 and later report a read as 2.4.1 does, without how many
+  // lines it showed (F360): every line of a page is shown, and a whole file
+  // keeps its last line feed. A bridge that read 2.4.1's shape alone built no
+  // payload for any read on 2.4.2 — what 2.3.1 did to the bridge that knew
+  // 2.3.0's (F358).
+  test("Open Code 2.4.2's page is read to the payload 2.4.1's is", async () => {
+    for (const [now, later] of [
+      [page(CUT, 1, 3), readPage242(CUT, 1, 3)],
+      [page(CUT, 4500, 4502), readPage242(CUT, 4500, 4502)],
+      [page(CUT, 4699), readPage242(CUT, 4699)],
+      // A page whose last line is empty: a line like any other.
+      [page(`${CUT}\n`, 4698), readPage242(`${CUT}\n`, 4698)],
+    ]) {
+      const payloads = await postRead(read({ path: 'api.d.ts' }, later), host);
+      assert.notDeepEqual(payloads, [], JSON.stringify(later));
+      assert.deepEqual(payloads, await postRead(read({ path: 'api.d.ts' }, now), host), JSON.stringify(later));
+    }
+  });
+
+  test("Open Code 2.4.2's other outputs are no payload: a whole file, a page of all of it, nothing read", async () => {
+    for (const output of [
+      readWhole242(`${CUT}\n`),
+      readPage242(CUT, 1),
+      readPage242('', 3),
+      // A page of one empty line, and, from 2.4.3, one that starts on a line
+      // longer than a page holds, of which the model is shown an excerpt the
+      // event does not carry (F360): no `{` to leave open either way.
+      readPage242('', 4600, 4601),
+    ]) {
+      assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, output), host), [], JSON.stringify(output));
+    }
+    for (const output of [{ ...readPage242(CUT, 1), next: '3' }, { ...readPage242(CUT, 1), next: null }, { ...readPage242(CUT, 2), content: 7 }, readPage242(CUT, 0, 3)]) {
+      assert.deepEqual(await postRead(read({ path: 'api.d.ts' }, output), host), [], JSON.stringify(output));
+    }
+  });
+
   // §13 DV9: the count is never made up. A file the bridge cannot count is a
   // failure of the bridge, which afterRuns turns into a line in the log.
   test('a file that cannot be counted, or has fewer lines than the page showed, is a failure, not a guess', async () => {
@@ -1129,7 +1167,7 @@ describe('hostPath on Windows', () => {
 // execute.before and execute.after (F359), and the bridge reads neither; the
 // rest of a call's event is as 2.3.0 delivered it (F26), and so are the
 // results of every tool but read, whose output changed (the post-read block
-// above, F358). Each payload of a call is the same from either version's
+// above, F358, F360). Each payload of a call is the same from either version's
 // event, as long as engines.opencode takes 2.3.0.
 describe("Open Code 2.3.0's calls make the payloads 2.4.1's do", () => {
   const HOME = join(tmpdir(), 'home');

@@ -440,7 +440,7 @@ runs, and no new design among them has run on a real model yet.
 | `/pd:resume` | Two runs on one issue, each from the checkpoint it takes first; the second journaled the conflicts of its rebase by kind. It dispatched `pd-conflict-analyst` once, and no conflict is journaled from that run. Three later checkpoints of it came without the command, in a session started for `/pd:pr-sync`, where the person asked in their own words for two rebases on upstream and a squash |
 | A review round in podman-desktop | `/pd:pr-sync` on an open pull request: a reviewer's posted run of upstream's review read back by `pdkit pr refresh`, two amendments and their tasks, the review above, then a push on consent and a reply token spent on the body, a comment and a review request. It came before `pdkit pr decisions` existed, and kept no decisions |
 | Three more commands, and two skills by meaning | `/pd:reset`, with its dry run first, `/pd:sync` twice and `/pd:editor`, on a DeepSeek model. The model loaded `pd:upstream-rules` on its own seven times, and `pd:worktree-kit` once |
-| The hooks that add | In the session records: `session-start`'s summary in the session's context, four times right after a compaction; `prompt-submit`'s note on nineteen commands typed outside the issue's tree; `post-bash`'s rule on 437 windowed shell outputs that ended inside an open block; `post-read`'s on 48 cut searches, and on 137 reads of part of a file on Open Code 2.3.0 — on 2.4, which reshaped what the read tool reports, the bridge handed it no read until it learned the new shape; `post-claim` three times and `post-write` once |
+| The hooks that add | In the session records: `session-start`'s summary in the session's context, four times right after a compaction; `prompt-submit`'s note on nineteen commands typed outside the issue's tree; `post-bash`'s rule on 437 windowed shell outputs that ended inside an open block; `post-read`'s on 48 cut searches, and on 137 reads of part of a file on Open Code 2.3.0 — on 2.4, whose read tool reports in the shape 2.3.1 brought, the bridge handed it no read until it learned the new shape; `post-claim` three times and `post-write` once |
 | Compactions | Six, all automatic, on the `claude-agent` provider. Three came while a command ran, and each session went on to that command's next steps. No task was running at any of them, so `pre-compact` wrote nothing |
 
 Not run in Open Code, or not on a real model:
@@ -488,8 +488,8 @@ Not run in Open Code, or not on a real model:
   `post-write`'s reminder for a schema file, or `prompt-submit` for a tree on
   another branch than its pull request's. `post-read` after a read of part of
   a file has been seen on Open Code 2.3.0 alone: on 2.4 the bridge read none
-  of the read tool's reports until it learned their new shape, which has run
-  there on a scripted model only.
+  of the read tool's reports until it learned their new shape, and 2.4.2
+  reshaped them again; both shapes have run on a scripted model only.
 - **Windows, beyond CI.** On a Windows 11 machine, on a scripted model, the
   plugin loaded, `pdkit` ran from PowerShell, cmd.exe and Git Bash, and the gate
   refused what it must. No issue has been worked on Windows.
