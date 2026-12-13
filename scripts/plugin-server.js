@@ -33,11 +33,15 @@
 //
 // What each check asks once the plugin is up is its own: check-plugin-load.js
 // reads the registries, no model and no credentials; check-receipt-gate.js
-// runs a subagent on a model, with the provider's key from the environment.
-// The server's environment is the caller's minus every OPENCODE_* variable,
-// so a provider key the caller holds reaches the server, and nothing else
-// configures it. Free models are off: a check that asks for a model gets the
-// one it names or none, never a stand-in.
+// runs a subagent on a model, with the provider's key from the environment;
+// check-hooks.js drives every hook on a scripted model of its own.
+// The server's environment is the caller's minus every OPENCODE_* and PDKIT_*
+// variable, so a provider key the caller holds reaches the server, and nothing
+// else configures it: run from a session of Open Code, the caller's shell
+// carries what the plugin of that session says of itself (PDKIT_HOOKS,
+// PDKIT_OPENCODE_VERSION), which is no fact about the server started here.
+// Free models are off: a check that asks for a model gets the one it names or
+// none, never a stand-in.
 //
 // Runs on Linux and macOS, with `opencode`, `npm` and `git` on PATH.
 
@@ -111,7 +115,20 @@ export function reporter() {
   };
 }
 
-function freePort() {
+/**
+ * What the server keeps of the caller's environment: all of it but the
+ * variables that configure Open Code or describe a plugin of the caller's own
+ * session — OPENCODE_* and PDKIT_*.
+ *
+ * @param {Record<string, string|undefined>} env
+ * @returns {Record<string, string|undefined>}
+ */
+export function callerEnvironment(env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('OPENCODE_') && !name.startsWith('PDKIT_')));
+}
+
+/** A loopback port nothing listens on, for a server to take. */
+export function freePort() {
   return new Promise((done, fail) => {
     const probe = createServer();
     probe.on('error', fail);
@@ -184,6 +201,8 @@ export const location = (directory) => new URLSearchParams({ 'location[directory
  * @param {object} [options.config]  the server's global opencode.json, when there is one to give
  * @param {(server: Pick<Server, 'work'|'project'|'pdkitHome'>) => Promise<void>} [options.prepare]
  *   before the server starts, once the project is a repository
+ * @param {(server: Pick<Server, 'work'|'project'|'pdkitHome'>) => Record<string, string>} [options.env]
+ *   variables the server's environment gets on top of the rest, once prepare has run
  * @param {boolean} [options.keep]
  * @param {boolean} [options.printLog]
  * @param {(server: Server) => Promise<void>} steps
@@ -259,10 +278,11 @@ export async function withPluginServer(options, steps) {
     run('git', ['init', '-q'], { cwd: project });
     await options.prepare?.({ work, project, pdkitHome });
 
-    // A clean environment: no OPENCODE_* from the caller, a fresh HOME and XDG
-    // tree (no config, credentials or background service), a PDKIT_HOME of its
-    // own, and no free models to fall back on should anything ask for a model.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('OPENCODE_')));
+    // A clean environment: the caller's, cleaned (callerEnvironment), a fresh
+    // HOME and XDG tree (no config, credentials or background service), a
+    // PDKIT_HOME of its own, and no free models to fall back on should anything
+    // ask for a model.
+    const env = callerEnvironment(process.env);
     Object.assign(env, {
       HOME: home,
       XDG_CONFIG_HOME: join(home, '.config'),
@@ -272,6 +292,7 @@ export async function withPluginServer(options, steps) {
       PDKIT_HOME: pdkitHome,
       OPENCODE_SERVER_PASSWORD: randomBytes(16).toString('hex'),
       OPENCODE_DISABLE_FREE_MODELS: '1',
+      ...options.env?.({ work, project, pdkitHome }),
     });
 
     // The log goes to a file, not a pipe: a check that waits on a model for

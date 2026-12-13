@@ -68,7 +68,9 @@ newer version, and that commit also:
   update Open Code;
 - moves "tested on" to the new version in README.md, in the Requirements table
   and in Status and limitations, and the requirement in CONTRIBUTING.md;
-- has passed the receipt gate's check by hand on the new version (next section).
+- has passed the receipt gate's check by hand on the new version (next section),
+  and `node scripts/check-hooks.js` on it, which CI's `hooks` job then runs as
+  its `minimum`.
 
 ### The receipt gate stands on an experimental hook
 
@@ -143,9 +145,11 @@ npm test
 
 # 5. The package, packed as npm will ship it, loads in Open Code: the script
 #    installs the tarball into a throwaway Open Code server and reads back
-#    from the server the plugin's state, its commands and its agents.
-#    Linux and macOS; CI runs it again at the minimum and the latest Open Code.
+#    from the server the plugin's state, its commands and its agents. Then
+#    every hook answers in such a server, driven by a scripted model.
+#    Linux and macOS; CI runs both again at the minimum and the latest Open Code.
 node scripts/check-plugin-load.js
+node scripts/check-hooks.js
 
 # 6. The gate, against a real podman-desktop fork. This is the only check that
 #    answers "is the gate actually on"; the suite stays green without it.
@@ -196,7 +200,8 @@ loaded the release with `claude --plugin-dir . -p "/pd:doctor"` to invoke one
 skill. In Open Code every `/pd:` command runs on a model, and `opencode run`
 does not execute a plugin's command at all — the text goes to the model, which
 can imitate the answer from the plugin's source. The check that takes a model
-through the plugin is CI's `receipt-gate`, read at step 8. None of this
+through the plugin is CI's `receipt-gate`, read at step 8; `hooks` takes a
+scripted one through every hook, at step 5 and again in CI. None of this
 replaces use. In Open Code the routes have reached a pull request on real
 models only against a private copy of podman-desktop; on podman-desktop itself
 two issues have been worked through the plugin, and no pull request has been
@@ -217,14 +222,15 @@ If step 8 is red, fix it on `main`, push, and wait for green again. Do not move
 the release commit to the fix: the version bump and the fix are two commits,
 and the tag goes on whichever is newest once CI passes.
 
-Step 8 reads each job because of the `minimum` legs of `plugin-load` and
-`receipt-gate`. They are a condition of the release — the minimum is the version
-the package promises to load and hold on — but not yet of a merge: they run with
-`continue-on-error` until a record of green runs shows they are reliable enough
-to stop one, and until then a red leg leaves the run green. The `latest` legs
-never block: a red one says a newer Open Code changed something, a reason to run
-the hand check above, not to hold a release that promises nothing about that
-version. If `receipt-gate` was skipped — the run had no key — run the check by
+Step 8 reads each job because of the `minimum` legs of `plugin-load`, `hooks`
+and `receipt-gate`. They are a condition of the release — the minimum is the
+version the package promises to load, answer and hold on — but not yet of a
+merge: they run with `continue-on-error` until a record of green runs shows
+they are reliable enough to stop one, and until then a red leg leaves the run
+green. The `latest` legs never block: a red one says a newer Open Code changed
+something, a reason to run that job's check by hand on that version — as
+above, with `node scripts/check-hooks.js` for `hooks` — not to hold a release
+that promises nothing about that version. If `receipt-gate` was skipped — the run had no key — run the check by
 hand on the minimum before the tag. The publish workflow reads the jobs the same
 way, and warns that it cannot tell whether a skipped check was run by hand.
 
@@ -246,8 +252,8 @@ order:
 
 1. the tag is `v` and the version `package.json` carries;
 2. CI's run for the push of this commit to `main` has finished, and each job
-   passed: the suite on all three systems, `plugin-load` and `receipt-gate` at
-   the minimum, `receipt-gate-key`. The `latest` legs are listed and never
+   passed: the suite on all three systems, `plugin-load`, `hooks` and
+   `receipt-gate` at the minimum, `receipt-gate-key`. The `latest` legs are listed and never
    block; a skipped `receipt-gate` is a warning, as above. A job missing from
    the run fails it, so a job renamed in `ci.yml` is renamed there too;
 3. whether npm has this version already. If it has — the first release,

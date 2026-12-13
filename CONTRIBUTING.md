@@ -26,7 +26,7 @@ appended to a neighbor.
 | Required | Why |
 |---|---|
 | Node.js >= 22.13 | `pdkit` is zero-dependency ESM and uses the built-in test runner; `pdkit cost` reads Open Code's session database with `node:sqlite`, which needs no flag from 22.13 |
-| Open Code 2, >= 2.3.0 | to load your working copy, and for `scripts/check-plugin-load.js` — see the [README](README.md#requirements) for installing it |
+| Open Code 2, >= 2.3.0 | to load your working copy, and for `scripts/check-plugin-load.js` and `scripts/check-hooks.js` — see the [README](README.md#requirements) for installing it |
 | `git` | branch, worktree, and history primitives |
 | [`gh`](https://cli.github.com/), authenticated | issues, pull requests, review threads |
 | `pnpm` | only for exercising the plugin against a real podman-desktop fork |
@@ -36,6 +36,7 @@ git clone git@github.com:vzhukovs/opencode-pdkit.git
 cd opencode-pdkit
 npm test                            # no install step: there are no dependencies
 node scripts/check-plugin-load.js   # does the packed package load in Open Code
+node scripts/check-hooks.js         # does every hook answer in Open Code (a scripted model, no key)
 ```
 
 There is no build. `lib/` is what runs: under plain Node, in `pdkit` and in the
@@ -98,14 +99,14 @@ a `recommendation` field, that is the boundary being crossed.
 | a `pdkit` command | `lib/commands/<command>.js` (its handler and the flags it reads), its `REGISTRY` row and usage text in `lib/cli.js`, and the module that does the work | the module's own `test/<module>.test.js`; `test/invariants.test.js` and `test/flags.test.js` for the table |
 | a deterministic rule | the owning module in `lib/` | same |
 | a hook's behavior | `lib/hooks/<handler>.js`; the event map in `lib/hooks/events.js`, the deny rules as data in `lib/hooks/rules.js` | `test/rules.test.js`, `test/dispatch.test.js`, the event's `test/opencode-*.test.js`, and **`pdkit doctor --gate-selftest`** |
-| where a hook stands in Open Code | `WIRING` in `opencode/bridge/hooks.js`; the payload it builds in `opencode/bridge/payload.js`, what Open Code makes of the answer in `opencode/bridge/answer.js` | `test/opencode-wiring.test.js`, `test/opencode-payload.test.js`, `test/opencode-answer.test.js`, and the gate self-test |
+| where a hook stands in Open Code | `WIRING` in `opencode/bridge/hooks.js`; the payload it builds in `opencode/bridge/payload.js`, what Open Code makes of the answer in `opencode/bridge/answer.js` | `test/opencode-wiring.test.js`, `test/opencode-payload.test.js`, `test/opencode-answer.test.js`, on the events of `test/helpers/opencode-events.js`; the gate self-test; **`node scripts/check-hooks.js`** for what a real Open Code delivers |
 | how the plugin loads | `opencode/server.js`, whose order is the point of it; the registrars `opencode/agents.js`, `opencode/commands.js`, and beside them `access.js`, `allowed.js`, `environment.js`, `prompts.js` | their `test/opencode-*.test.js`; `test/invariants.test.js` for what of `lib/` the server may load; **`node scripts/check-plugin-load.js`** |
 | a preflight check | one file under `lib/preflight/checks/` (exporting `needsBody` if it reads the body), its id added to `CHECK_IDS` in `lib/preflight/index.js` | `test/preflight.test.js`, `test/preflight-body.test.js` if it reads the body |
 | an artefact's shape | `templates/*.md`, registered in `TEMPLATES` in `lib/render.js` | `test/render.test.js` |
 | what a skill does | `skills/<name>/SKILL.md`, and the files beside it its body points to | `test/invariants.test.js` checks that every `pdkit` command and every `/pd:*` a skill names exists, that plugin files are reached through `${CLAUDE_PLUGIN_ROOT}/`, and that every file beside a `SKILL.md` is one its body points to and names no plugin file; `test/opencode-commands.test.js` for what the frontmatter registers |
 | what an agent does | `agents/pd-<name>.md` | the same `${CLAUDE_PLUGIN_ROOT}/` check; `test/opencode-agents.test.js` for its tools and its model |
 | a default model | `model:` of the skill or the agent | `DEFAULTS` in `test/opencode-commands.test.js`, `EXPECTED` in `test/opencode-agents.test.js`; a model no default named before also goes into `SHIPPED`, the catalog both `test/opencode-commands.test.js` and `test/doctor.test.js` check the defaults against; and a line in the CHANGELOG — see below |
-| a check CI runs on a real Open Code | `scripts/`, which the package does not ship; the jobs in `.github/workflows/ci.yml` | `test/check-plugin-load.test.js`, `test/check-receipt-gate.test.js` |
+| a check CI runs on a real Open Code | `scripts/`, which the package does not ship; the jobs in `.github/workflows/ci.yml` | `test/check-plugin-load.test.js`, `test/check-hooks.test.js`, `test/check-receipt-gate.test.js` |
 | the shipped knowledge base | `knowledge/*.md` | `pdkit knowledge check` |
 | the documentation | `docs/<area>/`, one file per section, part or scenario; the four root files | `test/invariants.test.js` checks every `/pd:*` named in `docs/` and `README.md` |
 
@@ -284,6 +285,11 @@ Neither proves that Open Code calls a new point: it takes a hook under any name
 and calls only the ones it has, so a misspelled or renamed point registers
 without a word and stays idle. Only a session that reaches the point shows it;
 the doctor's `hooks` line does not, since the registration stood.
+`scripts/check-hooks.js` is such a session for every hook, on a model of its
+own that makes the calls a script names: a new hook gets its check there — a
+row of `EXPECTED` for a hook on a tool call, a step of `drive` for any other —
+and `test/check-hooks.test.js` holds what the check looks for to what the
+handler says.
 
 ## Testing
 
@@ -309,7 +315,9 @@ running the thing against live upstream. What the suite does is stop those
 findings coming back, and hold the invariants that have no runtime symptom. Write
 the test that would have failed, and say in a comment what it is protecting.
 
-Two checks the suite cannot replace, both required before you send a change:
+Three checks the suite cannot replace, each required before you send a change
+it covers (the list under [Commits and pull requests](#commits-and-pull-requests)
+says which):
 
 ```bash
 pdkit doctor --gate-selftest --repo <a real podman-desktop fork>
@@ -342,7 +350,23 @@ not accept shows only as a plugin that did not load — and a plugin that does
 not load leaves the session running without the gate, every CLI command still
 exiting 0. It needs `opencode` and `npm` on PATH, on Linux or macOS.
 
-A third needs a model and a provider key, and CI runs it where the key is set:
+```bash
+node scripts/check-hooks.js
+```
+
+Loads the package as `check-plugin-load.js` does, and drives every hook in it
+on a model of its own: `scripts/scripted-model.js`, a loopback endpoint that
+makes the tool calls a script names and records every request it gets. Each
+hook is judged by what it did — what reached the model, what the journal
+holds, what a session keeps. The suite drives the bridge on events shaped as a
+probe of one version saw them, and cannot notice an Open Code that reshapes
+one: Open Code 2.3.1 reshaped what its read tool reports, and `post-read` said
+nothing for weeks while every test passed. This check runs on the Open Code on
+PATH; CI runs it on the minimum and the latest. No provider key, no network but
+loopback. It needs `opencode`, `npm` and `git` on PATH, on Linux or macOS;
+`npm test` runs it when `opencode` is there, and skips it, saying so, when not.
+
+A fourth needs a model and a provider key, and CI runs it where the key is set:
 `node scripts/check-receipt-gate.js --model <provider/model>` has a real
 implementer stop without a receipt and checks that the gate holds it. Open Code
 calls the hook the receipt gate stands on only after a model's step, so nothing
@@ -403,9 +427,11 @@ file the kernel will not execute.
   [section 13](docs/specification/13-status.md), with the journal entry or
   artefact that proves it, and the summary in the README with it.
 - Run `npm test`; the gate self-test for anything under `lib/hooks/` or
-  `opencode/`, or in `bin/pdkit`; and `node scripts/check-plugin-load.js` for
-  anything that changes what the plugin registers or how it loads. Say in the
-  pull request what you ran.
+  `opencode/`, or in `bin/pdkit`; `node scripts/check-plugin-load.js` for
+  anything that changes what the plugin registers or how it loads; and
+  `node scripts/check-hooks.js` for anything under `lib/hooks/` or
+  `opencode/bridge/` — `npm test` runs it when `opencode` is on PATH. Say in
+  the pull request what you ran.
 
 ## When you find that nothing owns something
 

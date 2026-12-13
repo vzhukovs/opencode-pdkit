@@ -125,7 +125,7 @@ jobs:
           done <<<"$jobs"
 
           for required in 'test (ubuntu-latest)' 'test (macos-latest)' 'test (windows-latest)' \
-            'plugin-load (minimum' 'receipt-gate-key'; do
+            'plugin-load (minimum' 'hooks (minimum' 'receipt-gate-key'; do
             if ! grep -qF -- "$required" <<<"$jobs"; then
               echo "::error::ci run $id has no job named ${required}…: a release is made on it. If ci.yml renamed it, rename it here too"
               failed=1

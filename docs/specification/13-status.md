@@ -29,11 +29,16 @@ point at.
 **In CI, on every change.** The test suite runs on Linux, macOS and Windows,
 and all three block. The CI job `plugin-load` packs the plugin, loads it into a
 real Open Code — the minimum version and the latest — and checks that it is
-active and has registered its agents, commands and skills. The CI job
-`receipt-gate`, where the repository has a provider key, runs a real
-implementer on a real model with no receipt, and checks from the session
-records, the journal and `pdkit doctor` that the gate held it. Both jobs are in
-`.github/workflows/ci.yml`, and neither blocks a change yet.
+active and has registered its agents, commands and skills. The CI job `hooks`
+loads it the same way, on the same two versions, and drives each of the ten
+hooks on a scripted model, a local endpoint that makes the tool calls a script
+names: each hook is judged by what reached the model, the journal or the
+session. The CI job `receipt-gate`, where the repository has a provider key,
+runs a real implementer on a real model with no receipt, and checks from the
+session records, the journal and `pdkit doctor` that the gate held it. The
+three jobs are in `.github/workflows/ci.yml`, and none blocks a change yet;
+`hooks` has run on 2.3.0, 2.3.1, 2.4.1, 2.4.2 and 2.5.1 on one machine, not yet
+on a runner.
 
 **Live, against a copy of podman-desktop.** On macOS, in Open Code 2.3.0, on
 real models of the three providers the defaults name, with the plugin in the

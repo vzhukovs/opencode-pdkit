@@ -97,6 +97,49 @@ jobs:
       - name: Load the packed plugin
         run: node scripts/check-plugin-load.js
 
+  hooks:
+    # Does every hook still answer in a real Open Code? The suite drives the
+    # hook bridge with a stand-in for the host, on events shaped as one
+    # version delivered them, and nothing in it notices a version that
+    # reshapes one: Open Code 2.3.1 reshaped what its read tool reports, and
+    # post-read said nothing for weeks while every job above was green.
+    # scripts/check-hooks.js loads the packed plugin as plugin-load does and
+    # drives all ten hooks on a model of its own, a loopback endpoint that
+    # makes the calls a script names (scripts/scripted-model.js), then judges
+    # each hook by what reached the model, what the journal holds and what a
+    # session keeps. No provider, no secrets, no network but loopback.
+    #
+    # plugin-load's two legs, for the same reasons: `minimum` is the version a
+    # release must work on, and `latest`, a signal that never blocks, says a
+    # new Open Code changed a hook. `minimum` is a signal too for now, as
+    # plugin-load's is: this job has not run on a runner yet. Set it to false
+    # once it has been green for a few pull requests.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - opencode: minimum
+            signal-only: true
+          - opencode: latest
+            signal-only: true
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.signal-only }}
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: ./.github/actions/install-opencode
+        with:
+          channel: ${{ matrix.opencode }}
+
+      - name: Drive every hook on a scripted model
+        run: node scripts/check-hooks.js
+
   receipt-gate-key:
     # The receipt gate's check below runs a model, and the model takes the
     # provider's key from the repository's secrets. A pull request from a fork
