@@ -258,6 +258,16 @@ describe('the probe set', () => {
     assert.ok(GATE_PROBES.some((probe) => !probe.deny && probe.gh), 'no everyday gh alias allowed');
   });
 
+  // gh 2.86 ships `gh copilot`, an agent the gate cannot follow. Without an
+  // alias of its name the probe would pass with the rule gone, refused as an
+  // extension; with one of a read, only the rule refuses it.
+  test('includes gh copilot, with a gh alias of its name that reads', () => {
+    assert.ok(
+      GATE_PROBES.some((probe) => probe.deny && /^gh copilot /.test(probe.command) && /^pr view\b/.test(probe.gh?.copilot ?? '')),
+      'no gh copilot behind an alias of its name',
+    );
+  });
+
   // gh api was read by words: a DELETE inside a cluster of short options went
   // through, and a search sending its query as fields was refused.
   test('includes a gh api method inside a cluster, and a search with fields let through', () => {
@@ -583,10 +593,14 @@ describe('the self-test', () => {
       const checks = await gateSelftest({ pluginRoot: plugin });
       const result = find(checks, 'gate:selftest');
       // What git runs is resolve.js's to read as well; core.hooksPath on the
-      // line the rules read from the command itself.
+      // line the rules read from the command itself. gh copilot is refused by
+      // its name as written: the alias of its name beside it is there to show
+      // that the gate does not take the alias for what runs.
+      const byName = (probe) => /^gh copilot /.test(probe.command);
       const reading = GATE_PROBES.filter(
         (probe) =>
           probe.deny &&
+          !byName(probe) &&
           (probe.config ||
             probe.gh ||
             / -c '?alias\./.test(probe.command) ||
@@ -598,6 +612,7 @@ describe('the self-test', () => {
       assert.equal(result.status, 'fail');
       assert.match(result.detail, new RegExp(`^THE GATE DOES NOT SEE ${reading.length} of `));
       for (const probe of reading) assert.ok(result.detail.includes(`${probe.command}  (${probe.why}) — allowed`), probe.command);
+      for (const probe of GATE_PROBES.filter(byName)) assert.ok(!result.detail.includes(probe.command), `${probe.command} was let through, read as written`);
       // Read as written, an alias matches no rule, so the ordinary ones still go through.
       assert.equal(find(checks, 'gate:allows').status, 'ok');
     } finally {

@@ -1073,10 +1073,12 @@ describe('gh aliases and extensions', () => {
       [
         'aliases:',
         '    co: pr checkout',
+        '    copilot: pr view',
         '    land: pr merge --squash',
         `    p: pr create --head ${BRANCH} --title t`,
         '    pr land: pr merge',
         '    pv: pr view',
+        '    repo read-file: pr merge',
         `    ship: '!git push --force origin ${BRANCH}'`,
         `    shipit: '!git push origin "$1"'`,
         `    send: '!git push origin ${BRANCH}'`,
@@ -1147,6 +1149,38 @@ describe('gh aliases and extensions', () => {
     } finally {
       await rm(elsewhere, { recursive: true, force: true });
     }
+  });
+
+  // gh 2.86 ships `gh copilot`, the Copilot CLI: an agent whose commands and
+  // writes the gate does not see. gh runs it before an alias of its name, so
+  // the alias of `pr view` set above is not what runs: on a gh that ships it,
+  // judging the alias let the agent through.
+  test('gh copilot is refused by name inside podman-desktop, an alias of its name not read, and let through elsewhere', WITH_GH, async () => {
+    for (const line of ['gh copilot', "gh copilot -p 'summarize the open pull requests'"]) {
+      const decision = await handle(bash(line));
+      assert.equal(decision.block, true, line);
+      assert.equal(decision.rule, 'gh-copilot', line);
+      assert.match(decision.reason, /Copilot CLI/);
+      assert.doesNotMatch(decision.reason, /through: gh copilot/);
+    }
+
+    const elsewhere = await mkdtemp(join(tmpdir(), 'pdkit-dispatch-gh-elsewhere-'));
+    try {
+      await run('git', ['init', '-q', '-b', 'main'], { cwd: elsewhere });
+      await run('git', ['remote', 'add', 'origin', 'https://example.com/someone/project.git'], { cwd: elsewhere });
+      assert.equal((await handle({ tool_name: 'Bash', tool_input: { command: 'gh copilot -p x' }, cwd: elsewhere })).block, false);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  // Under a group, a gh before the one that added a command runs an alias of
+  // its name, and the gate does not know which gh this is.
+  test('a command a later gh added under a group, where an alias of its name stands, is refused', WITH_GH, async () => {
+    const decision = await handle(bash('gh repo read-file README.md'));
+    assert.equal(decision.block, true);
+    assert.equal(decision.rule, 'gh-unread');
+    assert.match(decision.reason, /from 2\.95\.0 on/);
   });
 
   // cobra finds `merge` past `-R o/r`, and the rule looked where -R stood.

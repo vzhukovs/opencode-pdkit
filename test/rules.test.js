@@ -110,6 +110,8 @@ describe('coverage of section 6', () => {
     'gh-pr-branch',
     'gh-repo-delete',
     'gh-release-write',
+    'gh-copilot',
+    'gh-newer-command',
     'shell-alias-gh-write',
     'git-runs-gh-write',
     'config-write',
@@ -1092,5 +1094,59 @@ describe('gh commands that write a branch without a push', () => {
     for (const line of ['gh api -H "Accept: application/json" repos/o/r', 'gh api --jq -XDELETE repos/o/r', 'gh api -q -fx repos/o/r', 'gh api -i repos/o/r']) {
       assert.equal(fired(line), null, line);
     }
+  });
+});
+
+// gh 2.86 ships `gh copilot`, which starts the GitHub Copilot CLI: an agent
+// that runs commands and writes to GitHub with the person's credentials, none
+// of it through the gate. Unlisted, it was refused as an extension on a gh
+// that ships it, and an alias named copilot was judged by its expansion while
+// gh ran the agent. Listed with no rule, it would have been let through, and
+// so would every other command a later gh added at the top, each refused as
+// an extension before.
+describe('gh commands a later gh added', () => {
+  test('gh copilot is refused by name, however it is given its arguments', () => {
+    for (const line of [
+      'gh copilot',
+      "gh copilot -p 'summarize this week' --allow-tool 'shell(git)'",
+      'gh copilot -- --help',
+      'gh copilot --remove',
+      'gh -R o/r copilot',
+      'timeout 60 gh copilot -p x',
+    ]) {
+      assert.equal(fired(line), 'gh-copilot', line);
+    }
+    assert.match(RULES.find((rule) => rule.id === 'gh-copilot').reason, /agent/);
+  });
+
+  test('every other command a later gh added at the top is refused, as it was as an extension, and the refusal says which gh added it', () => {
+    for (const line of [
+      'gh licenses',
+      'gh skill install o/r x',
+      'gh skills list',
+      'gh skill publish',
+      'gh discussion create --title x --body y',
+      'gh discussion view 1',
+      'gh event listen',
+      'gh event subscription create',
+    ]) {
+      assert.equal(fired(line), 'gh-newer-command', line);
+    }
+    const [hit] = selectAll('gh discussion comment 1 --body x');
+    assert.equal(hit.rule.detail(hit.command), 'gh discussion is a command gh 2.94.0 added');
+  });
+
+  // Under a group gh runs no extension: such a word was judged by the rules
+  // as written, and still is.
+  test('one a later gh added under a group is judged by the rules as written, as before', () => {
+    for (const line of ['gh repo read-file README.md', 'gh repo read-dir src', 'gh extension uninstall o/gh-x', 'gh issue artifact list 12']) {
+      assert.equal(fired(line), null, line);
+    }
+  });
+
+  test('an alias or a setting that would run one is not written', () => {
+    assert.equal(fired("gh alias set c 'copilot -p x'"), 'gh-alias-write');
+    assert.equal(fired("gh alias set d 'discussion create --title x'"), 'gh-alias-write');
+    assert.equal(fired("git config alias.c '!gh copilot -p x'"), 'config-write');
   });
 });

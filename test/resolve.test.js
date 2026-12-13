@@ -406,12 +406,16 @@ describe('a gh command read as gh runs it', () => {
     "a: b",
     "b: pr merge --squash",
     "co: pr checkout",
+    "copilot: pr view",
+    "discussion: pr view",
     "e: pr view $1 --json title",
+    "extension uninstall: pr merge",
     "issue mine: issue list --mention @me",
     "loop1: loop2",
     "loop2: loop1",
     "p: pr create --head DESKTOP-1/x",
     "pr m: pr merge",
+    "repo read-file: pr merge",
     "ship: '!git push --force \"$1\" main'",
     "sync: '!git fetch && gh pr view 1'",
     '',
@@ -485,6 +489,32 @@ describe('a gh command read as gh runs it', () => {
     const [command] = await reading('gh pr frobnicate');
     assert.equal(shape(command), 'gh pr frobnicate');
     assert.equal(command.unread, undefined);
+  });
+
+  // A command a later gh added runs before an alias of its name on a gh that
+  // ships it, and the alias runs on a gh before it. At the top a rule refuses
+  // it either way, and nothing is read. Under a group an older gh runs the
+  // alias, and the gate does not know which gh this is.
+  test('a command a later gh added at the top reads nothing, an alias of its name aside', async () => {
+    const gh = ghSays(ALIASES);
+    const commands = await reading("gh copilot -p 'x' && gh discussion view 1", gh);
+    assert.deepEqual(gh.calls, []);
+    assert.deepEqual(commands.map(shape), ['gh copilot -p x', 'gh discussion view 1']);
+    assert.ok(commands.every((command) => command.unread === undefined && command.via === undefined));
+  });
+
+  test('one under a group is read as gh ships it, and unread where an alias of its name stands, by any name of the group', async () => {
+    const gh = ghSays(ALIASES);
+    const [plain] = await reading('gh repo read-dir src', gh);
+    assert.equal(shape(plain), 'gh repo read-dir src');
+    assert.equal(plain.unread, undefined);
+    assert.equal(gh.calls.length, 1, 'the aliases are read, once');
+    const [shadowed] = await reading('gh repo read-file README.md');
+    assert.equal(shape(shadowed), 'gh repo read-file README.md');
+    assert.match(shadowed.unread, /gh repo read-file is a command gh ships from 2\.95\.0 on, and gh's configuration sets an alias of that name/);
+    assert.match((await reading('gh ext uninstall o/gh-x'))[0].unread, /from 2\.94\.0 on/);
+    // What cannot be read of the aliases refuses it, as it refused a name gh did not ship.
+    assert.match((await reading('gh repo read-dir src', ghSays('', Object.assign(new Error('gone'), { code: 1 }))))[0].unread, /could not be read/);
   });
 
   test('what cannot be read is unread', async () => {

@@ -920,12 +920,27 @@ providers needs new entries.
   - Failing closed: a gh command whose subcommand the shell fills in, or
     whose aliases cannot be read, is refused, saying why. A command gh ships
     never is.
+  - A command gh added after 2.83, the gh the table of its commands was read
+    from, is in the table with the version that added it, and listing it
+    widens nothing. `gh copilot`, which gh ships from 2.86, starts the GitHub
+    Copilot CLI: an agent that runs commands of its own and writes to GitHub
+    with the person's gh credentials, none of it through the gate. Unlisted,
+    it was refused unread as an extension on a gh that ships it, and an alias
+    named `copilot` was judged by its expansion while gh ran the agent; it is
+    refused by name now, whatever alias stands, with that reason. The other
+    commands gh added at the top — `gh licenses`, `gh skill`,
+    `gh discussion`, `gh event` — stay refused, as commands the gate has not
+    been taught. One added under a group — `gh repo read-file`,
+    `gh issue artifact`, `gh extension uninstall` — is judged by the rules as
+    written, as an unknown word there was, and refused where an alias of its
+    name stands, which an older gh runs instead.
   - The cost, measured on macOS with gh 2.83: nothing for a command gh ships;
     one `gh alias list`, 31 ms end to end, for a name it does not.
   - `pdkit doctor --gate-selftest` drives a gh alias of a merge, one under
-    `pr`, a shell alias of a forced push with a token open, an extension, a
-    merge behind `-R`, and a gh alias write through the hook, and lets an
-    everyday gh alias and its write through.
+    `pr`, a shell alias of a forced push with a token open, an extension,
+    `gh copilot` past a gh alias of its name, a merge behind `-R`, and a gh
+    alias write through the hook, and lets an everyday gh alias and its write
+    through.
 - **A push whose push URL was podman-desktop went past the gate from a tree
   that fetches from elsewhere.** The gate stands aside where a command is
   proven to act outside podman-desktop, and it read where a tree is by the

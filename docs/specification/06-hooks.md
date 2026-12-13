@@ -76,6 +76,8 @@ The rules the handlers apply:
 | `pre-bash` | a gh alias, at the top or under a group (`gh pr m`), in gh's configuration | judged as what it runs, by these same rules: an alias of `pr merge` is refused, an alias of `pr create` asks for the push token, `gh co` runs. A shell alias is the line `sh -c` runs, its arguments at `$1` and on ([below](#what-gh-reads-besides-the-line)) |
 | `pre-bash` | a push, or a `gh` write a token would answer, inside a `!` alias of git or a shell alias of gh that reads its arguments (`"$@"`, `$1`) | deny always: which branch or pull request it writes to is the shell's to say, so no token answers for it |
 | `pre-bash` | a gh command whose name is neither one gh ships nor an alias — an extension — and `gh extension exec` | deny: gh runs an extension's program, which the gate cannot read |
+| `pre-bash` | `gh copilot`, which gh ships from 2.86 | **deny always**: it starts the GitHub Copilot CLI, an agent that runs commands of its own and writes to GitHub with the person's gh credentials, none of it through the gate. Refused by name: an alias named `copilot`, which such a gh does not run in its place, changes nothing |
+| `pre-bash` | any other command gh added at the top after 2.83 — `licenses`, `skill`, `discussion`, `event` — which the table of what gh ships carries with the version that added it ([below](#what-gh-reads-besides-the-line)) | deny: the gate has not been taught what it reads or writes, and on an older gh its name runs an extension or an alias; each was refused as an extension before the table listed it. One added under a group — `repo read-file`, `issue artifact`, `extension uninstall` — is judged by the rules as written, and refused, unread, where an alias of its name stands, which a gh before it runs instead |
 | `pre-bash` | a gh command whose subcommand the shell fills in, or whose aliases the gate cannot read | deny: what it runs could be a write, and the gate cannot read it. gh's configuration is read with what is in front of the command; a variable the line sets for the commands after it, a value the shell fills in, a chain past eight, a gh that cannot be run or cannot read it, refuse it. A command gh ships is never refused for this |
 | `pre-bash` | `gh alias set` writing an alias that runs a command the gate refuses or holds to a token, or one out of its sight — from standard input, filled in by the shell, starting with a name gh does not ship; `gh alias import` | deny always: the gate reads an alias when it runs, but the alias outlives the session, and the person's own gh, where no gate stands, would run it as it says |
 | `pre-bash` | a `git push` with a word the shell fills in when it runs — a variable, a substitution, arithmetic, a pattern — or with arguments `xargs`, `parallel` or `find -exec` add | deny always: which branch it sends, or how, is not on the line, and no token answers for it. `git push -u origin "$(git branch --show-current)"` among them: the refusal shows it with the branch spelled out ([below](#what-another-program-runs-and-what-the-shell-fills-in)) |
@@ -527,10 +529,12 @@ with `lib/hooks/gh-aliases.js` and `gh-config.js`:
   o/r 1`. Which commands gh ships, and which of them run nothing of their own —
   groups, such as `pr` or `repo autolink`, where an alias may stand — is a
   table of gh 2.83's commands, with gh's other names for them (`pr co`,
-  `release new`, `ext`), held by `test/gh-aliases.test.js` to the gh the suite
-  runs on, both ways: a command missing from it would be refused as an
-  extension, and a name it lists that an older gh lacks is an alias of that
-  name the gate does not read on that gh.
+  `release new`, `ext`), and of those gh added up to 2.107, each with the
+  version that added it (`copilot@2.86.0`, `repo read-file@2.95.0`), held by
+  `test/gh-aliases.test.js` to the gh the suite runs on, both ways, a name a
+  later gh added only from that version on: a command missing from it would
+  be refused as an extension, and a name it lists with no version that an
+  older gh lacks is an alias of that name the gate does not read on that gh.
 - **A command gh ships is read as written**, and reads nothing: gh runs one
   before an alias of its name, and installs no alias or extension under one,
   so `gh pr view` and `gh api` cost nothing.
@@ -568,6 +572,17 @@ with `lib/hooks/gh-aliases.js` and `gh-config.js`:
   the gate stands aside, as for every rule. Under a group there is no
   extension: a word that is neither is a command a later gh ships, or one gh
   says it does not know, and it is let be.
+- **A command a later gh added is not taken on trust.** The gate does not ask
+  gh its version, so it reads a name the table carries with one as a gh that
+  has it runs it: before an alias of its name. At the top, `gh copilot` — the
+  GitHub Copilot CLI, an agent that runs commands and writes to GitHub where
+  the gate cannot see — is refused by name, and every other command added
+  there (`licenses`, `skill`, `discussion`, `event`) as one the gate has not
+  been taught, as each was refused as an extension before the table listed
+  it. Under a group such a command is judged by the rules as written, as an
+  unknown word there was; where gh's configuration sets an alias of its name,
+  which a gh before it runs instead, it is refused, unread, at the cost of one
+  `gh alias list`.
 
 **Failing closed.** Where the gate needs gh's configuration and cannot read it
 — gh cannot be run, cannot read its configuration, or prints what the gate does

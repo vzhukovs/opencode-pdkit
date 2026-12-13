@@ -63,7 +63,8 @@ sends there ([section 6](../specification/06-hooks.md#what-git-reads-besides-the
 And what gh reads: a gh alias, at the top or under a group, is judged as what
 it runs, the words that name a gh command are read past the options in front
 of them, and an extension, a program the gate cannot read, is refused inside
-podman-desktop
+podman-desktop, as are `gh copilot`, which starts an agent the gate cannot
+follow, and the other commands a later gh added at the top
 ([section 6](../specification/06-hooks.md#what-gh-reads-besides-the-line)).
 And what git itself runs: an `--exec` of a rebase, a bisect's `run`, a
 submodule's `foreach`, a pager, an editor or an ssh command given on the line

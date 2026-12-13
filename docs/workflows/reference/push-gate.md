@@ -170,6 +170,15 @@ Refused **always**, token or not:
   and `gh extension exec`: an extension is a program the gate cannot read. Run
   it yourself, outside the session, if it is yours to run; installing one is not
   refused
+- `gh copilot`, which starts the GitHub Copilot CLI: an agent that runs
+  commands and writes to GitHub where the gate cannot see. Do the work in the
+  session; Copilot CLI is yours to run, outside it
+- any other command gh added at the top after 2.83 — `gh licenses`, `gh
+  skill`, `gh discussion`, `gh event` — which the gate has not been taught:
+  `gh api` reads what you need
+- a command gh added under a group after 2.83 — `gh repo read-file`, `gh issue
+  artifact` — while gh's configuration sets an alias of its name, which an
+  older gh runs instead
 - a gh command whose subcommand the shell fills in (`gh pr "$SUB" 1`), or
   whose aliases cannot be read — a `GH_CONFIG_DIR` the shell fills in, or
   exported for the commands after it

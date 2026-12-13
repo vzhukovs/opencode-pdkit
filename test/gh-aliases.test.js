@@ -23,7 +23,9 @@
 // The table of what gh ships is held to the gh the suite runs on: a command
 // it ships that the table lacks would be refused as an extension, and a name
 // the table lists that gh does not ship would be an alias the gate never
-// read.
+// read. A name a later gh added carries that gh's version, and is held to a
+// gh at or above it: the suite runs on one gh here and on a newer one in CI,
+// and the table has to hold for both.
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,7 +36,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { parse } from '../lib/hooks/command-parse.js';
-import { aliasFor, commandPath, expandPlain, isGroup, shipped, splitWords } from '../lib/hooks/gh-aliases.js';
+import { addedIn, aliasFor, commandPath, expandPlain, isGroup, shipped, splitWords } from '../lib/hooks/gh-aliases.js';
 
 const run = promisify(execFile);
 
@@ -73,7 +75,26 @@ async function isolatedGh() {
       return { code: error.code, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
     }
   };
-  return { gh, done: () => rm(scratch, { recursive: true, force: true }) };
+  // `gh version 2.83.1 (2025-11-13)`: which names of the table this gh has.
+  const said = await gh('--version');
+  const version = /^gh version (\d+\.\d+\.\d+)/m.exec(said.out)?.[1];
+  assert.ok(version, `gh --version said: ${said.out}`);
+  return { gh, version, done: () => rm(scratch, { recursive: true, force: true }) };
+}
+
+/**
+ * Whether version `a` comes before version `b`: `2.83.1` before `2.86.0`.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+function earlier(a, b) {
+  const [x, y] = [a, b].map((version) => version.split('.').map(Number));
+  for (let index = 0; index < Math.max(x.length, y.length); index += 1) {
+    if ((x[index] ?? 0) !== (y[index] ?? 0)) return (x[index] ?? 0) < (y[index] ?? 0);
+  }
+  return false;
 }
 
 /**
@@ -106,8 +127,10 @@ function listed(reference) {
 }
 
 describe('the commands gh ships, held to the gh the suite runs on', () => {
-  test('every command and other name the reference lists is in the table, and each group is one gh nests an alias under', WITH_GH, async () => {
-    const { gh, done } = await isolatedGh();
+  // A name the table says a later gh added is one this gh may list only if
+  // it is that gh or a newer one: listed by an older gh, the version is wrong.
+  test('every command and other name the reference lists is in the table, no later than this gh, and each group is one gh nests an alias under', WITH_GH, async () => {
+    const { gh, version, done } = await isolatedGh();
     try {
       const reference = await gh('help', 'reference');
       assert.equal(reference.code, 0, reference.out);
@@ -117,7 +140,12 @@ describe('the commands gh ships, held to the gh the suite runs on', () => {
       const paths = [...commands.keys()];
       for (const [path, names] of commands) {
         const parent = path.split(' ').slice(0, -1);
-        for (const name of names) assert.ok(shipped([...parent, name]), `${[...parent, name].join(' ')} is not in the table`);
+        for (const name of names) {
+          const named = [...parent, name];
+          assert.ok(shipped(named), `${named.join(' ')} is not in the table`);
+          const since = addedIn(named);
+          assert.ok(since === null || !earlier(version, since), `${named.join(' ')}: the table says gh ${since} added it, and gh ${version} lists it`);
+        }
         // gh accepts an alias under a command only where it runs nothing of
         // its own; asked of every command at the top and every one with
         // commands under it, the others being commands that run.
@@ -134,20 +162,60 @@ describe('the commands gh ships, held to the gh the suite runs on', () => {
     }
   });
 
-  test('every name in the table is a command gh ships, hidden ones included', WITH_GH, async () => {
-    const { gh, done } = await isolatedGh();
+  // A name a later gh added is asked of a gh at or above that version only:
+  // an older one does not have it, and is not wrong. Each name left unasked
+  // is said, with the version it waits for.
+  test('every name in the table is a command gh ships, hidden ones included, a name a later gh added from that gh on', WITH_GH, async (t) => {
+    const { gh, version, done } = await isolatedGh();
     try {
       const reference = listed((await gh('help', 'reference')).out);
       const known = new Set([...reference].flatMap(([path, names]) => names.map((name) => [...path.split(' ').slice(0, -1), name].join(' '))));
+      const unasked = [];
       for (const path of shipped()) {
+        const since = addedIn(path);
+        if (since !== null && earlier(version, since)) {
+          unasked.push(`${path.join(' ')} (${since})`);
+          continue;
+        }
         if (known.has(path.join(' '))) continue;
         // Not in the reference: hidden. gh still has help for it.
         const help = await gh('help', ...path);
         assert.doesNotMatch(help.out, /Unknown help topic|unknown command/, `${path.join(' ')} is not a command of this gh`);
       }
+      if (unasked.length > 0) t.diagnostic(`gh ${version} predates, and was not asked for: ${unasked.join(', ')}`);
     } finally {
       await done();
     }
+  });
+});
+
+// A name a later gh added: the table carries the version that added it, and
+// a name under it takes the newest version of the names above.
+describe('addedIn: which gh added a name', () => {
+  test('a name gh 2.83 had carries none, by any of its names', () => {
+    assert.equal(addedIn(['pr', 'view']), null);
+    assert.equal(addedIn(['ext', 'remove']), null);
+    assert.equal(addedIn(['api']), null);
+    assert.equal(addedIn([]), null);
+    assert.equal(addedIn(['frobnicate']), null);
+  });
+
+  test('a command a later gh added, every name under it, and what follows a command that runs something itself', () => {
+    assert.equal(addedIn(['copilot']), '2.86.0');
+    assert.equal(addedIn(['copilot', '-p', 'x']), '2.86.0');
+    assert.equal(addedIn(['licenses']), '2.87.0');
+    assert.equal(addedIn(['skills', 'install']), '2.90.0');
+    assert.equal(addedIn(['discussion', 'create']), '2.94.0');
+    assert.equal(addedIn(['repo', 'read-file']), '2.95.0');
+    assert.equal(addedIn(['issue', 'artifact', 'new']), '2.103.0');
+    assert.equal(addedIn(['event', 'subscription', 'ls']), '2.105.0');
+  });
+
+  test('another name a later gh gave a command it had, and a name added under a later command later still', () => {
+    assert.equal(addedIn(['extension', 'uninstall']), '2.94.0');
+    assert.equal(addedIn(['ext', 'uninstall']), '2.94.0');
+    assert.equal(addedIn(['skill', 'list']), '2.94.0');
+    assert.equal(addedIn(['skill', 'ls']), '2.94.0');
   });
 });
 
@@ -169,6 +237,10 @@ describe('commandPath: where gh finds the command, as cobra finds it', () => {
     assert.deepEqual(at('gh repo autolink list'), { path: ['repo', 'autolink', 'list'], next: null, stop: 'shipped' });
     // A command that runs something of its own takes whatever follows as its own.
     assert.deepEqual(at('gh codespace ports zzq'), { path: ['codespace', 'ports'], next: null, stop: 'shipped' });
+    // So does one a later gh added: gh runs it before an alias of its name.
+    assert.deepEqual(at("gh copilot -p 'summarize' --allow-tool 'shell(git)'"), { path: ['copilot'], next: null, stop: 'shipped' });
+    assert.deepEqual(at('gh discussion create --title x'), { path: ['discussion', 'create'], next: null, stop: 'shipped' });
+    assert.deepEqual(at('gh issue artifact create 12'), { path: ['issue', 'artifact', 'create'], next: null, stop: 'shipped' });
   });
 
   // cobra skips the options in front of a subcommand, each but --help with
@@ -189,6 +261,7 @@ describe('commandPath: where gh finds the command, as cobra finds it', () => {
   test('a group with nothing after it shows its help', () => {
     assert.deepEqual(at('gh pr'), { path: ['pr'], next: null, stop: 'group' });
     assert.deepEqual(at('gh pr -R o/r'), { path: ['pr'], next: null, stop: 'group' });
+    assert.deepEqual(at('gh skill'), { path: ['skill'], next: null, stop: 'group' });
   });
 
   test('a word the shell fills in where gh looks for the command', () => {
