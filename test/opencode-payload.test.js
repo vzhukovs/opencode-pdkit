@@ -30,9 +30,13 @@ import { join, resolve, win32 } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import {
+  automationCreate,
+  automationCreateInCodeMode,
   childRecord,
+  codeAutomation,
   compactionEvent,
   idleEvent,
+  promptAutomation,
   promptEvent,
   ran,
   readDirectory,
@@ -46,7 +50,10 @@ import {
   readWhole230,
   readWhole242,
   results,
+  scheduleCreate230,
   sessionRecord,
+  shellAutomation,
+  shellSchedule230,
   toolCall,
   toolCall230,
 } from './helpers/opencode-events.js';
@@ -59,6 +66,7 @@ import {
   postWrite,
   preBash,
   preCompact,
+  preSchedule,
   preWrite,
   promptSubmit,
   sessionStart,
@@ -123,6 +131,78 @@ describe('pre-bash', () => {
       assert.equal(preBash(call({ command: 'git push', workdir: 'relative' }), directory).cwd, undefined);
     }
     assert.equal(preBash(call({ command: 'git push', workdir: DIRECTORY }), undefined).cwd, DIRECTORY);
+  });
+});
+
+// The calls that schedule a shell command for later, as each Open Code that
+// has one delivers it (F363). The host runs the command itself when it falls
+// due, with no tool call and no hook (F361), so the gate judges it here, at
+// the call that creates it, marked as scheduled (lib/hooks/deferred.js).
+describe('pre-bash, on a command an automation would run later', () => {
+  /** What pre-bash is given for one command: Claude Code's PreToolUse on Bash for the line, with where it was found. */
+  const payload = (command, scheduled, cwd = DIRECTORY) => ({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: { command, scheduled },
+    cwd,
+    session_id: 'ses_test',
+  });
+
+  // Open Code 2.4.1 and 2.5.1 deliver the call alike, made by the model or by
+  // Code Mode (F363).
+  test("an automation's shell action, called directly or from Code Mode: the command, the session's directory and the session", () => {
+    for (const make of [automationCreate, automationCreateInCodeMode]) {
+      assert.deepEqual(preSchedule(make(shellAutomation('gh issue comment 1 --body x')), DIRECTORY), [payload('gh issue comment 1 --body x', "the automation's shell action")]);
+    }
+  });
+
+  // Open Code 2.3.0, behind its `schedules` flag (F363): either check runs
+  // its `run` in a shell.
+  test("a schedule's shell check of Open Code 2.3.0, `until` or `if`", () => {
+    assert.deepEqual(preSchedule(scheduleCreate230(shellSchedule230('until', 'test -f done')), DIRECTORY), [payload('test -f done', "the schedule's `until` check")]);
+    assert.deepEqual(preSchedule(scheduleCreate230(shellSchedule230('if', 'git fetch')), DIRECTORY), [payload('git fetch', "the schedule's `if` check")]);
+    // The host refuses a schedule with both; the gate reads both all the same.
+    const both = { ...shellSchedule230('until', 'a'), if: { run: 'b' } };
+    assert.deepEqual(
+      preSchedule(scheduleCreate230(both), DIRECTORY).map((each) => each.tool_input.command),
+      ['b', 'a'],
+    );
+  });
+
+  // The tool's input names no directory, and the host runs the command in the
+  // directory of the session that made the automation, whatever a field said
+  // (F363): the session's, the one this plugin instance was loaded for.
+  test("the command is judged in the session's directory, and no directory is no directory", () => {
+    assert.equal(preSchedule(automationCreate(shellAutomation('x', { directory: '/elsewhere' })), DIRECTORY)[0].cwd, DIRECTORY);
+    for (const directory of [undefined, '']) assert.equal(preSchedule(automationCreate(shellAutomation('x')), directory)[0].cwd, undefined);
+  });
+
+  // A handler that cannot decide denies: a shell action whose command the
+  // gate cannot read is no payload to build, and the bridge refuses the call
+  // in runHook's words for a failure of its own.
+  test('a shell action or a check whose command is no string cannot be read, and says so', () => {
+    for (const command of [7, null, ['git', 'push'], undefined]) {
+      assert.throws(() => preSchedule(automationCreate(shellAutomation(command)), DIRECTORY), /^Error: the automation's shell action holds no command line the gate can read: /, JSON.stringify(command));
+    }
+    assert.throws(() => preSchedule(scheduleCreate230({ name: 'w', until: { run: 7 }, prompt: 'p' }), DIRECTORY), /^Error: the schedule's `until` check holds no command line the gate can read: 7$/);
+  });
+
+  test('nothing a shell runs later is no payload', () => {
+    for (const event of [
+      automationCreate(promptAutomation('Comment on 17221.')),
+      automationCreate(codeAutomation('return;')),
+      // Open Code 2.3.1 and 2.3.2, behind their `automations` flag: a prompt
+      // or Code Mode, no shell action (from the source of 2.3.1).
+      toolCall230('opencode_automation_create', codeAutomation('return;')),
+      scheduleCreate230({ name: 'w', until: { code: 'return true;' }, prompt: 'p' }),
+      toolCall('automation_pause', { id: 'aut_1' }),
+      toolCall('shell', { command: 'gh issue comment 1 --body x' }),
+      toolCall('write', { path: 'a.md', content: 'until' }),
+      toolCall('example', undefined),
+      toolCall('example', { action: 'shell', until: 'x' }),
+    ]) {
+      assert.deepEqual(preSchedule(event, DIRECTORY), [], JSON.stringify(event.input));
+    }
   });
 });
 

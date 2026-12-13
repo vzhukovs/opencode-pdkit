@@ -62,6 +62,7 @@ import {
   readPage,
   results,
   sessionRecord,
+  shellAutomation,
   toolCall,
 } from './helpers/opencode-events.js';
 
@@ -149,6 +150,9 @@ const CALLS = [
   { point: 'tool execute.before', what: 'a shell command', event: () => tool('shell', { command: 'git status' }), runs: ['pre-bash'] },
   // §13 DV5: every call that carries a command, not only the shell tool's.
   { point: 'tool execute.before', what: "another tool's command", event: () => tool('example_exec', { command: 'git status' }), runs: ['pre-bash'] },
+  // F363: the command of an automation the host will run in a shell later, read
+  // where the call that creates it holds it.
+  { point: 'tool execute.before', what: "an automation's shell command", event: () => tool('automation_create', shellAutomation('git status')), runs: ['pre-bash'] },
   { point: 'tool execute.before', what: 'a write', event: () => tool('write', { path: 'a.ts', content: 'a' }), runs: ['pre-write'] },
   { point: 'tool execute.after', what: 'a write that ran', event: () => tool('write', { path: 'a.ts', content: 'a' }, ran(results.write('a.ts'))), runs: ['post-write'] },
   // post-claim looks at markdown alone.

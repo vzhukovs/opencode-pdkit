@@ -64,7 +64,7 @@ import { DIRECTORY_HEADER, NOT_RUNNING } from '../lib/opencode-api.js';
 import { modelText } from '../lib/opencode-models.js';
 import { unavailableSummary } from '../lib/opencode-version.js';
 import { create } from '../lib/worktree.js';
-import { preBash, preWrite } from '../opencode/bridge/payload.js';
+import { preBash, preSchedule, preWrite } from '../opencode/bridge/payload.js';
 
 let plugin;
 
@@ -290,6 +290,23 @@ describe('the probe set', () => {
     assert.ok(GATE_PROBES.some((probe) => probe.deny && /^git config core\.pager "git push /.test(probe.command)), 'no pager that pushes, written');
     assert.ok(GATE_PROBES.some((probe) => probe.deny && probe.token && Object.keys(probe.config ?? {}).includes('core.sshCommand')), 'no configured ssh command that pushes');
   });
+
+  // What an automation would run later, which Open Code runs with no hook
+  // (F361), is judged when the automation is created, with no token counted
+  // (lib/hooks/deferred.js). The push and the pull request run with a token
+  // open: the gate lets the same push through now and spends it, and refused
+  // without a token, the probe would pass with the rule gone.
+  test('includes what an automation would run later: writes refused with a token open, and ordinary work', () => {
+    const scheduled = GATE_PROBES.filter((probe) => probe.scheduled);
+    const push = scheduled.find((probe) => probe.deny && probe.token && /^git push /.test(probe.command));
+
+    assert.ok(push, 'no push refused with the token open');
+    assert.ok(GATE_PROBES.some((probe) => !probe.scheduled && !probe.deny && probe.token && probe.command === push.command), 'the same push is not one the gate lets through now with its token');
+    assert.ok(scheduled.some((probe) => probe.deny && probe.token && /^gh pr create /.test(probe.command)), 'no pull request with the token open');
+    assert.ok(scheduled.some((probe) => probe.deny && /^gh issue comment /.test(probe.command)), 'no tracker write');
+    assert.ok(scheduled.some((probe) => !probe.deny && !probe.outside), 'no ordinary work');
+    assert.ok(scheduled.some((probe) => !probe.deny && probe.outside), 'no push outside podman-desktop');
+  });
 });
 
 describe('the self-test', () => {
@@ -442,10 +459,16 @@ describe('the self-test', () => {
         GATE_PROBES.map((probe) => probe.command),
       );
       shell.forEach(({ here, payload }, index) => {
-        const event = { tool: 'shell', sessionID: SESSION.OPENCODE_SESSION_ID, input: { command: GATE_PROBES[index].command } };
-        assert.deepEqual(payload, json(preBash(event, payload.cwd)));
-        assert.equal(basename(payload.cwd), GATE_PROBES[index].outside ? 'elsewhere' : 'podman-desktop');
-        assert.equal(here, true, `${GATE_PROBES[index].command} ran outside ${payload.cwd}`);
+        const { command, scheduled, outside } = GATE_PROBES[index];
+        // A command the model runs now, or one an automation of Open Code 2.4
+        // and later would run, as the bridge reads it from the call that
+        // creates the automation (F363).
+        const expected = scheduled
+          ? preSchedule({ tool: 'automation_create', sessionID: SESSION.OPENCODE_SESSION_ID, input: { name: 'n', trigger: { type: 'at', at: 'in 1 minute' }, action: { type: 'shell', command } } }, payload.cwd)
+          : [preBash({ tool: 'shell', sessionID: SESSION.OPENCODE_SESSION_ID, input: { command } }, payload.cwd)];
+        assert.deepEqual([payload], json(expected));
+        assert.equal(basename(payload.cwd), outside ? 'elsewhere' : 'podman-desktop');
+        assert.equal(here, true, `${command} ran outside ${payload.cwd}`);
       });
 
       const writes = runs.filter((run) => run.event.join(' ') === 'hook pre-write');

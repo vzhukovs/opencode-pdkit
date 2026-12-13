@@ -90,6 +90,7 @@ import {
   postWrite as postWritePayloads,
   preBash as preBashPayload,
   preCompact as preCompactPayloads,
+  preSchedule as preSchedulePayloads,
   preWrite as preWritePayloads,
   promptSubmit as promptSubmitPayloads,
   sessionStart as sessionStartPayloads,
@@ -185,8 +186,9 @@ const rows = (...list) => Object.freeze(list.map((row) => Object.freeze(row)));
  * - pre-bash is the entry point's (`entry`). It registers the gate on
  *   execute.before itself, first, before it loads this module, and calls
  *   preBash for every call that carries a command — not only the shell
- *   tool's (§13 DV5; opencode/server.js). An event that fails closed has to
- *   be registered where nothing can fail before it; register() leaves it be.
+ *   tool's (§13 DV5; opencode/server.js) — or schedules one for later. An
+ *   event that fails closed has to be registered where nothing can fail
+ *   before it; register() leaves it be.
  * - pre-write stands on the same point, after the gate.
  * - the four post hooks share one callback after a tool, which adds what they
  *   have for the model to the call's result once, in the order of
@@ -283,7 +285,7 @@ async function linesOf(file) {
  * @param {object} ctx the plugin context setup() received
  * @param {{root: string, settings: {models: Readonly<Record<string, string>>}, log: (line: string) => void}} plugin
  * @returns {{
- *   preBash: (event: {tool?: string, sessionID?: string, input: {command: string, workdir?: unknown}}) => Promise<void>,
+ *   preBash: (event: {tool?: string, sessionID?: string, input?: unknown}) => Promise<void>,
  *   preWrite: (event: {tool?: string, sessionID?: string, input?: unknown}) => Promise<void>,
  *   postWrite: (event: {tool?: string, sessionID?: string, status?: string, input?: unknown}) => Promise<import('./answer.js').Answer>,
  *   postClaim: (event: {tool?: string, sessionID?: string, status?: string, input?: unknown}) => Promise<import('./answer.js').Answer>,
@@ -569,8 +571,11 @@ export function createBridge(ctx, plugin) {
 
   const bridge = {
     /**
-     * pre-bash, for one call that carries a command. Throwing refuses it; the
-     * message is what the model and the person see.
+     * pre-bash, for one call that carries a command, or schedules one for
+     * later (payload.js preSchedule): a run for each, what it schedules first
+     * — no token answers for that, and none is spent on it — then what it runs
+     * now, which may spend one; the first refusal is the call's. Throwing
+     * refuses it; the message is what the model and the person see.
      *
      * Everything up to the decision is inside one try: a payload that cannot
      * be built, a runner that throws, an answer that cannot be read — none of
@@ -579,16 +584,27 @@ export function createBridge(ctx, plugin) {
      * already made under FAIL_CLOSED.
      */
     async preBash(event) {
-      let decision;
-      let answered;
+      const decisions = [];
+      const dropped = [];
+      let refused;
       try {
-        decision = await invoke(PRE_BASH, preBashPayload(event, ctx.location?.directory), { root: plugin.root });
-        answered = answer(PRE_BASH, decision);
+        const directory = ctx.location?.directory;
+        const payloads = [...preSchedulePayloads(event, directory), ...(typeof event?.input?.command === 'string' ? [preBashPayload(event, directory)] : [])];
+        for (const payload of payloads) {
+          const decision = await invoke(PRE_BASH, payload, { root: plugin.root });
+          const answered = answer(PRE_BASH, decision);
+          decisions.push(decision);
+          dropped.push(...answered.dropped);
+          if (answered.action.kind === 'refuse') {
+            refused = answered.action.text;
+            break;
+          }
+        }
       } catch (error) {
         throw new Error(refusal(PRE_BASH, `failed in the hook bridge (${reason(error)})`));
       }
-      report(PRE_BASH, [decision], answered.dropped);
-      if (answered.action.kind === 'refuse') throw new Error(answered.action.text);
+      report(PRE_BASH, decisions, dropped);
+      if (refused !== undefined) throw new Error(refused);
     },
 
     /**

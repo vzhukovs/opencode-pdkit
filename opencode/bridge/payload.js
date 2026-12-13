@@ -78,6 +78,78 @@ export function preBash(event, directory) {
   };
 }
 
+/** @param {unknown} value */
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Where each call that schedules a shell command for later holds it, a row
+ * for each shape a version of Open Code takes: the commands such a call holds,
+ * each with where it was found, as the refusal names it. The host runs each
+ * by itself when it falls due, with no model and no tool call, so with no hook
+ * either (F361); the gate reads it from the call that creates it, which does
+ * reach execute.before, made by the model or by Code Mode, with the command
+ * as the model wrote it (F363).
+ *
+ * By shape, not by the tool's name: a later version that renames the tool and
+ * keeps the shape is still read, and one that reshapes it is a row here, from
+ * what a probe of that version's execute.before saw. scripts/check-hooks.js
+ * asks the minimum and the latest Open Code for one of these and holds the
+ * refusal to it.
+ *
+ * @type {ReadonlyArray<Readonly<{shape: string, commands: (input: Record<string, unknown>) => Array<{command: unknown, scheduled: string}>}>>}
+ */
+const SCHEDULED_COMMANDS = Object.freeze(
+  [
+    {
+      shape: 'an automation’s shell action: automation_create, as Open Code 2.4.1 and 2.5.1 deliver it (F363)',
+      commands: (input) =>
+        isObject(input.action) && input.action.type === 'shell' ? [{ command: input.action.command, scheduled: "the automation's shell action" }] : [],
+    },
+    {
+      // Run once when the schedule is created and on every slot after it.
+      shape: 'a schedule’s shell check, `if` or `until`: opencode_schedule_create, as Open Code 2.3.0 delivers it behind its schedules flag (F363)',
+      commands: (input) =>
+        ['if', 'until'].flatMap((check) => (isObject(input[check]) && 'run' in input[check] ? [{ command: input[check].run, scheduled: `the schedule's \`${check}\` check` }] : [])),
+    },
+  ].map((row) => Object.freeze(row)),
+);
+
+/**
+ * The payloads for `pdkit hook pre-bash` for the commands a call schedules
+ * for later: Claude Code's PreToolUse on Bash for each line the host will
+ * hand its shell, with `scheduled`, where it was found, which tells the gate
+ * that no token answers for it (lib/hooks/deferred.js). Empty for a call that
+ * schedules none: a prompt, a Code Mode program, a call that only manages an
+ * automation, and any other tool's.
+ *
+ * `cwd` is the session's directory. The host runs an automation's command in
+ * the directory of the session that made it, and a schedule's check in the
+ * session's, whatever the call says (F363); no tool's input names one.
+ *
+ * Throws for a command that is no string — a handler that cannot decide
+ * denies, and the bridge refuses the call in runHook's words for a failure of
+ * its own. The host refuses such a call against its schema too, but only
+ * after this hook (F38).
+ *
+ * @param {{sessionID?: string, input?: unknown}} event  execute.before's event
+ * @param {string|undefined} directory  ctx.location.directory
+ * @returns {Array<{hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: {command: string, scheduled: string}, cwd?: string, session_id?: string}>}
+ */
+export function preSchedule(event, directory) {
+  const input = event?.input;
+  if (!isObject(input)) return [];
+  return SCHEDULED_COMMANDS.flatMap((row) => row.commands(input)).map(({ command, scheduled }) => {
+    if (typeof command !== 'string') throw new Error(`${scheduled} holds no command line the gate can read: ${JSON.stringify(command) ?? String(command)}`);
+    return {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command, scheduled },
+      cwd: workingDirectory(directory, undefined),
+      session_id: event.sessionID,
+    };
+  });
+}
+
 /**
  * A drive path as a POSIX shell spells it on Windows — `/c/…`, `/cygdrive/c/…`,
  * `/mnt/c/…` — as Windows spells it, the way Open Code rewrites a path before

@@ -74,6 +74,65 @@ export function toolCall230(tool, input, fields = {}) {
 }
 
 /**
+ * What a model writes for an automation that runs a shell command, as the
+ * automation tools of Open Code 2.4.1 and 2.5.1 take it (F363): a name, a
+ * trigger, and the action, whose command the host runs in a shell when the
+ * trigger fires, with no model and no tool call (F361).
+ *
+ * @param {unknown} command
+ * @param {object} [fields]
+ */
+export const shellAutomation = (command, fields = {}) => ({ name: 'nightly', trigger: { type: 'at', at: 'in 2 seconds' }, action: { type: 'shell', command }, ...fields });
+
+/** An automation whose action is a prompt for the session that made it, as Open Code 2.4.1 and 2.5.1 take one (F363): nothing a shell runs. */
+export const promptAutomation = (prompt) => ({ name: 'remind', trigger: { type: 'at', at: 'in 2 seconds' }, action: { type: 'prompt', prompt } });
+
+/** An automation whose action is a Code Mode program, in the shape Open Code 2.4.1 and 2.5.1 take: no command of the action's own for a shell. */
+export const codeAutomation = (code) => ({ name: 'check', trigger: { type: 'every', every: '1 hour' }, action: { type: 'code', code } });
+
+/**
+ * automation_create's call at execute.before, as Open Code 2.4.1 and 2.5.1
+ * deliver it when the model calls the tool itself, which it does when Code
+ * Mode is denied it (F363): with `codemode: false`.
+ *
+ * @param {unknown} input
+ * @param {object} [fields]
+ */
+export const automationCreate = (input, fields = {}) => toolCall('automation_create', input, fields);
+
+/**
+ * The same call as Open Code 2.4.1 and 2.5.1 deliver it from Code Mode, for
+ * `tools.automation.create(...)` in the program of an `execute` call (F363):
+ * `codemode: true`, and the message of that call. The `execute` call around it
+ * reaches execute.before first, with the program as its input.
+ *
+ * @param {unknown} input
+ * @param {object} [fields]
+ */
+export const automationCreateInCodeMode = (input, fields = {}) => toolCall('automation_create', input, { codemode: true, ...fields });
+
+/**
+ * What a model writes for a schedule of Open Code 2.3.0 whose check runs a
+ * shell command (F363): `until` or `if`, with `run`, which the host runs in a
+ * shell when the schedule is created and on every slot after it.
+ *
+ * @param {'until'|'if'} check
+ * @param {unknown} run
+ * @param {object} [fields]
+ */
+export const shellSchedule230 = (check, run, fields = {}) => ({ name: 'watch', ...(check === 'if' ? { when: { every: '1 minute' } } : {}), [check]: { run }, prompt: 'Look at it.', ...fields });
+
+/**
+ * schedule_create's call at execute.before, as Open Code 2.3.0 delivers it with
+ * its `schedules` flag on (F363): `opencode_schedule_create`, called directly
+ * or from Code Mode alike, without the two fields 2.4 added (toolCall230).
+ *
+ * @param {unknown} input
+ * @param {object} [fields]
+ */
+export const scheduleCreate230 = (input, fields = {}) => toolCall230('opencode_schedule_create', input, fields);
+
+/**
  * A call's event at execute.after once the tool has run, as Open Code 2.3.0
  * and 2.4.1 deliver it (F28, F359): the call's own fields, `status`, and the
  * tool's result. Pass a call of the version wanted.

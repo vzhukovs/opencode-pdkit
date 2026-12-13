@@ -147,6 +147,29 @@ Stated here rather than discovered later.
     unconfirmed, with no token spent: the gate makes that a deliberate act
     rather than a slip, and no more.
 
+15. **An automation is read once, when it is created, and only for its shell
+    command.** Open Code runs that command later with no hook, so the gate
+    judges it at the call that creates it
+    ([section 6](06-hooks.md#a-command-an-automation-runs-later)). Nothing
+    else of an automation is verified:
+
+    - **A code action's tool calls.** A probe of 2.4.1 and 2.5.1 with full
+      Code Mode on saw each reach `execute.before` when it ran, and the gate
+      refuse `gh issue comment` there, and `gh pr create` for want of a token.
+      A token open at that moment would count; nothing more was tried.
+    - **A prompt action.** In the same probe, the session it steered ran its
+      shell call through the gate, which refused it. Nothing more was tried.
+    - **A change after creation.** Neither the tools nor the server's routes of
+      2.4.1 and 2.5.1 edit an automation's action: pause, resume and 2.5's run
+      only stop or start it. Nothing beyond that list was looked at.
+    - **pdkit's own writes.** `pdkit publish`, `pdkit gate open` and
+      `pdkit pr create`, `reply` and `supersede` check or issue a token
+      themselves, so the gate lets them through, scheduled or not: an
+      automation that ran one later would write with nobody consenting then.
+    - **An automation made another way.** Created through the server's HTTP
+      API from a shell command, it is a command line the gate reads, not the
+      automation it sends.
+
 ---
 
 **In brief** — [`architecture/`](../architecture/README.md): [7 · Known weaknesses](../architecture/07-known-weaknesses.md)

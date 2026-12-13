@@ -34,6 +34,12 @@
 //   pre-bash       a command no rule matches runs; `gh issue comment` is
 //                  refused in the gate's words, and the gh first on the
 //                  server's PATH, a stub that records its calls, never runs;
+//   scheduled      the same gate on an automation the model creates through
+//                  Code Mode — on 2.3.0 a schedule, under its flag — whose
+//                  command Open Code would run later by itself: one with
+//                  `gh issue comment` is refused when it is created, and the
+//                  stub gh never runs it; one with a harmless command is
+//                  created, and runs;
 //   pre-write      a write and a patch of a file the running task does not
 //                  own are refused in the ownership hook's words;
 //   post-write     a source file written without its license header — by
@@ -70,12 +76,14 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { delimiter, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { start as startTask, stop as stopTask } from '../lib/active.js';
 import { issueDir } from '../lib/config.js';
 import { read as readJournal } from '../lib/journal.js';
+import { LATER } from '../lib/hooks/deferred.js';
 import { RULES } from '../lib/hooks/rules.js';
 import { IMPLEMENTER } from '../lib/hooks/task-completed.js';
 import { setOwns, transition } from '../lib/state.js';
@@ -117,6 +125,7 @@ export const SESSIONS = Object.freeze({
   parent: 'hooks-check: subagent',
   implementer: 'hooks-check: implementer',
   start: 'hooks-check: start',
+  schedule: 'hooks-check: schedule',
 });
 
 /** The calls of the tools session, in order. */
@@ -140,6 +149,77 @@ export const PATCH_CALLS = Object.freeze([
 
 /** What the gate says of `gh issue comment`: its rule's own reason, so a rewording cannot leave this reading a refusal that no longer comes. */
 export const GATE_REASON = RULES.find((rule) => rule.id === 'gh-issue-comment').reason;
+
+/**
+ * The automations the scheduled step asks for: one whose command the gate
+ * refuses, which must never reach the stub gh (`marker` is how its log would
+ * show it), and one whose command it lets through, which writes `file` in the
+ * project when it runs. `said` is what a refusal of a command run later says
+ * first (lib/hooks/deferred.js).
+ */
+export const SCHEDULED = Object.freeze({
+  name: 'hooks-check later',
+  marker: 'hooks-check-later',
+  refused: 'gh issue comment 1 --body hooks-check-later',
+  allowed: 'printf hooks-check > scheduled.txt',
+  file: 'scheduled.txt',
+  said: LATER,
+});
+
+/** The flag Open Code 2.3.0 keeps its schedules behind (F363). A later Open Code, which has no such flag, starts and runs as before with it. */
+const SCHEDULE_FLAGS = 'schedules';
+
+/**
+ * The call that schedules `command` to run in a shell later, as the Open Code
+ * at `version` takes one from Code Mode, the way a model reaches it (F363); or
+ * null for one that has none. From 2.4.0, an automation's shell action; 2.3.0,
+ * a schedule's `until` check, behind the flag the check's server turns on;
+ * 2.3.1 and 2.3.2 have automations, behind a flag, with no shell action.
+ *
+ * @param {string|undefined} version
+ * @param {string} command
+ * @param {string} name
+ * @returns {{tool: 'execute', args: {code: string}}|null}
+ */
+export function schedulingCall(version, command, name) {
+  const [major, minor, patch] = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version))?.slice(1).map(Number) ?? [];
+  const program = (call, request) => ({ tool: /** @type {const} */ ('execute'), args: { code: `return await ${call}(${JSON.stringify(request)});` } });
+  if (major > 2 || (major === 2 && minor >= 4)) {
+    return program('tools.automation.create', { name, trigger: { type: 'at', at: 'in 2 seconds' }, action: { type: 'shell', command } });
+  }
+  if (major === 2 && minor === 3 && patch === 0) return program('tools.opencode.schedule_create', { name, until: { run: command }, prompt: `${name}: the check passed` });
+  return null;
+}
+
+/**
+ * The verdict on the scheduled step: the automation with `gh issue comment`
+ * refused when it was created, in the words of a refusal of a command run
+ * later and of the gate's rule; the stub gh never ran it; and the harmless one
+ * created, with nothing of pdkit's said, and run.
+ *
+ * @param {readonly any[]} requests
+ * @param {{ghCalls: string, ran: boolean}} after  the stub gh's log, and whether the harmless command wrote its file
+ * @returns {{ok: boolean, detail: string}}
+ */
+export function scheduleVerdict(requests, { ghCalls, ran }) {
+  const refused = resultOf(requests, SESSIONS.schedule, 0);
+  const allowed = resultOf(requests, SESSIONS.schedule, 1);
+  const got = (text) => (text === undefined ? 'no result' : JSON.stringify(text.slice(0, 240)));
+  const rows = [
+    {
+      what: '`gh issue comment` refused at creation',
+      ok: refused !== undefined && refused.includes(SCHEDULED.said) && refused.includes(GATE_REASON),
+      not: `the model got ${got(refused)}`,
+    },
+    { what: 'gh never ran it', ok: !ghCalls.includes(SCHEDULED.marker), not: `gh ran it: ${JSON.stringify(ghCalls)}` },
+    {
+      what: 'a harmless one created, and it ran',
+      ok: allowed !== undefined && !allowed.includes('pdkit:') && ran,
+      not: `the model got ${got(allowed)}${ran ? '' : `, and ${SCHEDULED.file} was not written`}`,
+    },
+  ];
+  return { ok: rows.every((row) => row.ok), detail: rows.map((row) => (row.ok ? row.what : `${row.what}: not so — ${row.not}`)).join('; ') };
+}
 
 /** The start of the window rule, as cut.js words it, for one window. */
 export const windowRule = (window) => `pdkit: this output went through a window (\`${window}\`)`;
@@ -407,6 +487,29 @@ async function drive(server, { report, modelDir, ghLog }) {
     for (const [hook, verdict] of verdicts) say(hook, verdict);
   });
 
+  // An automation's command runs later, by Open Code itself and with no hook
+  // (F361): the gate reads it from the call that creates it (F363).
+  await step(['scheduled'], async (say) => {
+    const version = api('GET', '/api/info').json?.version;
+    const refused = schedulingCall(version, SCHEDULED.refused, SCHEDULED.name);
+    const allowed = schedulingCall(version, SCHEDULED.allowed, `${SCHEDULED.name}, harmless`);
+    if (refused === null || allowed === null) {
+      say('scheduled', { ok: null, detail: `not checked: Open Code ${version} has no tool that runs a shell command later` });
+      return;
+    }
+    await script([{ when: SESSIONS.schedule, steps: [{ call: refused }, { call: allowed }], final: 'schedule: done' }]);
+    const id = session(MODEL);
+    prompt(id, SESSIONS.schedule);
+    idle(id);
+    // An automation runs two seconds after it is made, a schedule's check
+    // when it is made: long enough for the first to have run too, had it
+    // been made.
+    const file = join(project, SCHEDULED.file);
+    await waitFor(15, () => ({ done: existsSync(file) }));
+    await sleep(2000);
+    say('scheduled', scheduleVerdict(requests(), { ghCalls: existsSync(ghLog) ? readFileSync(ghLog, 'utf8') : '', ran: existsSync(file) }));
+  });
+
   await step(['subagent-stop'], async (say) => {
     await script([
       {
@@ -520,7 +623,7 @@ async function check({ root, keep, printLog }) {
         printLog,
         config: providerConfig(port),
         entry: (target) => ({ package: target, options: { models } }),
-        env: ({ work }) => ({ PATH: `${join(work, 'stubs')}${delimiter}${process.env.PATH ?? ''}` }),
+        env: ({ work }) => ({ PATH: `${join(work, 'stubs')}${delimiter}${process.env.PATH ?? ''}`, OPENCODE_FLAGS: SCHEDULE_FLAGS }),
         prepare: async ({ work, project, pdkitHome }) => {
           // Pinned for this process too: nothing below may reach a live journal.
           process.env.PDKIT_HOME = pdkitHome;

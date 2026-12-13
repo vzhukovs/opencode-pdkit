@@ -38,7 +38,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import plugin from '../opencode/server.js';
 import { HOOK_HANDLERS } from '../lib/hooks/events.js';
 import { minimumVersion, unavailableSummary } from '../lib/opencode-version.js';
-import { compactionEvent, promptEvent, ran as ranCall, readPage, readWhole, results, toolCall } from './helpers/opencode-events.js';
+import { automationCreate, compactionEvent, promptAutomation, promptEvent, ran as ranCall, readPage, readWhole, results, shellAutomation, toolCall } from './helpers/opencode-events.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -331,6 +331,9 @@ describe('on a supported Open Code', () => {
     await gate(shell('git status'));
     await gate(write());
     await assert.rejects(gate(shell('git add -A')), /List the paths explicitly/);
+    // And on the command an automation would run later (lib/hooks/deferred.js).
+    await gate(automationCreate(shellAutomation('git status')));
+    await assert.rejects(gate(automationCreate(shellAutomation('git add -A'))), /would run this later[\s\S]*List the paths explicitly/);
   });
 
   // pre-write's rules are test/opencode-owns.test.js's; this is that the
@@ -645,6 +648,10 @@ describe('a plugin that cannot load refuses every command', () => {
         return true;
       });
       await assert.rejects(gate(toolCall('terminal_run', { command: 'git status' })), /cannot run: the opencode-pdkit plugin failed to load/);
+      // The command an automation would run later is refused the same way
+      // (F363); a call that schedules none is not read.
+      await assert.rejects(gate(automationCreate(shellAutomation('git status'))), /pdkit: hook "pre-bash" cannot run: the opencode-pdkit plugin failed to load \(.+\)\./);
+      await gate(automationCreate(promptAutomation('Look at the build.')));
       await gate(write());
       assert.equal(log().length, 1);
       assert.match(log()[0], /failed to load .*every command is refused/);

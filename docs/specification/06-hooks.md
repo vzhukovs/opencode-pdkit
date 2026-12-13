@@ -26,7 +26,7 @@ change: what changed is the host, not the rules.
 
 | Event | Where it stands in Open Code | What it looks at | Under Claude Code |
 |---|---|---|---|
-| `pre-bash` | `execute.before`, registered first, by the entry point | every call whose input has a string `command`: `shell`, and any other tool with such a field | `PreToolUse` on `Bash` |
+| `pre-bash` | `execute.before`, registered first, by the entry point | every call whose input has a string `command`: `shell`, and any other tool with such a field; and the command a call schedules for Open Code to run later ([below](#a-command-an-automation-runs-later)) | `PreToolUse` on `Bash` |
 | `pre-write` | `execute.before`, after the gate | `write`, `edit`, `patch`: one run per file the call would touch | `PreToolUse` on `Write\|Edit` |
 | `post-write` | `execute.after` | the same tools, a call that completed: each file it left on disk | `PostToolUse` on `Write\|Edit` |
 | `post-claim` | `execute.after` | the same, markdown files only, with the text the call wrote | `PostToolUse` on `Write\|Edit` |
@@ -89,6 +89,7 @@ The rules the handlers apply:
 | `pre-bash` | `git add -A`, `git add .` | deny always, with a hint to list paths |
 | `pre-bash` | `git rebase -i` | deny, hint `git reset --soft <base>` — husky's `commit-msg` appends `Signed-off-by` and then rejects the duplicate it created. A rebase that is not interactive runs no `commit-msg` hook, `--exec` or not, and `git rebase --exec "npm test" <base>` runs |
 | `pre-bash` | `git commit --no-verify` | deny |
+| `pre-bash` | a command an automation would run later — an automation's shell action (Open Code 2.4.0 and later), a schedule's `if` or `until` check (2.3.0, behind its `schedules` flag) — read from the call that creates it | deny what a rule above would deny or let through only on a token, whatever tokens are open: Open Code runs it by itself, with no hook, and a token is consent to a write now. No token is spent. Every other command is let through, and outside podman-desktop, where proven, any is ([below](#a-command-an-automation-runs-later)) |
 | `pre-write` | a path outside the active task's `Owns` | deny |
 | `pre-write` | the active task's `Owns` is recorded and **empty** | deny every path: the plan made it a verification, and a verification writes nothing. Empty is not missing |
 | `pre-write` | no `Owns` recorded for the active task | allow with a message naming `pdkit task sync` — nobody has synced the plan, so nothing is known rather than nothing is owned |
@@ -182,6 +183,40 @@ ordinary command passes only when it was let through.
 Two consequences of the rules living in code rather than in JSON: they are
 versioned with the plugin, and they are unit-tested. For a circuit where a
 mistake costs public noise in somebody else's repository, that is not a luxury.
+
+## A command an automation runs later
+
+Open Code can run a shell command by itself, later: from 2.4.0 an
+automation's shell action, at a time, on an interval, on a cron or on an MCP
+server's event; in 2.3.0, behind its `schedules` flag, a schedule's `if` or
+`until` check, once when the schedule is made and on every slot after. When
+the command runs there is no model and no tool call, so no hook either: the
+gate never sees it run. In a probe, a `gh issue comment` scheduled this way
+reached the stub `gh` first on the server's PATH.
+
+What the gate does see is the call that creates it, which reaches
+`execute.before` whether the model makes it or Code Mode does, with the
+command as the model wrote it. So the entry point hands the bridge every call
+whose input holds a command one level down, and the bridge reads it where a
+shape it knows keeps it — `SCHEDULED_COMMANDS` in
+`opencode/bridge/payload.js`, a row per shape, by shape rather than by the
+tool's name — and gives it to `pre-bash` marked `scheduled`, with where it was
+found. `lib/hooks/deferred.js` is the rule: the command is read as any line
+is, aliases, configuration and scope included, and judged with no token
+counted. A token is consent to a write now, and nobody is there to consent
+when the automation runs, so what a rule would deny, and what it would let
+through only on a token, is refused whatever tokens are open, and no token is
+spent; every other command is let through. The refusal says why, with the
+rule's own reason, and what to do instead: schedule a prompt that asks for the
+write when it is due, so that a session asks for consent then, or make the
+write now. The journal files it as `denied` under `scheduled: <rule>`.
+
+A command there that the gate cannot read — not a string — is refused by the
+bridge, as any failure of its own is. `pdkit doctor --gate-selftest` sends such
+commands the way the bridge does, a push and a pull request with a token open
+among them, and `scripts/check-hooks.js` has a model create one through Code
+Mode on the minimum and the latest Open Code. What else an automation does is
+not read: [section 11](11-known-weaknesses.md).
 
 ## Two kinds of token
 

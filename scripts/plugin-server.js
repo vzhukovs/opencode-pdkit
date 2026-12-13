@@ -98,18 +98,22 @@ export function run(command, args, options) {
  * One line per step, and the steps that failed.
  *
  * `report(step, ok, seconds, detail)` prints the line; `result()` prints the
- * verdict and returns the exit code.
+ * verdict and returns the exit code. `ok` null is a step not checked, `detail`
+ * saying why: neither a pass nor a failure, and the verdict names it.
  */
 export function reporter() {
   const failures = [];
+  const unchecked = [];
   return {
     failures,
     report(step, ok, seconds, detail) {
-      if (!ok) failures.push(step);
-      console.log(`${step.padEnd(8)} ${ok ? 'ok  ' : 'FAIL'} ${seconds.toFixed(2).padStart(6)}s  ${detail}`);
+      if (ok === null) unchecked.push(step);
+      else if (!ok) failures.push(step);
+      console.log(`${step.padEnd(8)} ${ok === null ? 'skip' : ok ? 'ok  ' : 'FAIL'} ${seconds.toFixed(2).padStart(6)}s  ${detail}`);
     },
     result() {
-      console.log(`result: ${failures.length === 0 ? 'PASS' : `FAIL (${failures.join(', ')})`}`);
+      const skipped = unchecked.length > 0 ? `; not checked: ${unchecked.join(', ')}` : '';
+      console.log(`result: ${failures.length === 0 ? 'PASS' : `FAIL (${failures.join(', ')})`}${skipped}`);
       return failures.length === 0 ? 0 : 1;
     },
   };

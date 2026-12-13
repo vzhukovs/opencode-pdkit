@@ -44,7 +44,7 @@ import { RULES } from '../lib/hooks/rules.js';
 import { invoke } from '../lib/hooks/runner.js';
 import { read as readJournal } from '../lib/journal.js';
 import { ATTACHMENT_NAME } from '../opencode/bridge/answer.js';
-import { LABEL_SOURCE, postBash, postClaim, postRead, postWrite, preBash, preCompact, preWrite, promptSubmit, sessionStart } from '../opencode/bridge/payload.js';
+import { LABEL_SOURCE, postBash, postClaim, postRead, postWrite, preBash, preCompact, preSchedule, preWrite, promptSubmit, sessionStart } from '../opencode/bridge/payload.js';
 import { PREFIX } from '../opencode/commands.js';
 import {
   BLOCK,
@@ -53,6 +53,7 @@ import {
   GATE_REASON,
   OWNS,
   PATCH_CALLS,
+  SCHEDULED,
   SESSIONS,
   TOOL_CALLS,
   attachmentVerdict,
@@ -61,14 +62,16 @@ import {
   prepare,
   providerConfig,
   resultOf,
+  scheduleVerdict,
+  schedulingCall,
   summaryVerdict,
   windowRule,
   withdrawnVerdict,
 } from '../scripts/check-hooks.js';
 import { TASK } from '../scripts/check-receipt-gate.js';
-import { callerEnvironment, freePort } from '../scripts/plugin-server.js';
+import { callerEnvironment, freePort, reporter } from '../scripts/plugin-server.js';
 import { MODELS, completion, decide, serve, summaryOf, textOf } from '../scripts/scripted-model.js';
-import { compactionEvent, promptEvent, ran, readPage, results, sessionRecord, toolCall } from './helpers/opencode-events.js';
+import { automationCreateInCodeMode, compactionEvent, promptEvent, ran, readPage, results, sessionRecord, shellAutomation, toolCall } from './helpers/opencode-events.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -283,6 +286,81 @@ describe('the verdicts on what a session keeps', () => {
   });
 });
 
+// An automation's command runs later with no hook (F361), so the gate judges
+// it on the call that creates it, which each Open Code makes its own way
+// (F363).
+describe('the call that schedules a command, by the Open Code that takes it', () => {
+  /** The program of the `execute` call: Code Mode, the way a model reaches the tools that schedule. */
+  const program = (call) => {
+    assert.equal(call.tool, 'execute');
+    return call.args.code;
+  };
+
+  test('from 2.4.0, an automation whose action is the command, in a shell', () => {
+    for (const version of ['2.4.0', '2.4.1', '2.5.1', '3.0.0']) {
+      const code = program(schedulingCall(version, 'npm test', 'hooks-check later'));
+      assert.match(code, /^return await tools\.automation\.create\(/, version);
+      const [, request] = code.match(/^return await tools\.automation\.create\((.*)\);$/);
+      assert.deepEqual(JSON.parse(request), { name: 'hooks-check later', trigger: { type: 'at', at: 'in 2 seconds' }, action: { type: 'shell', command: 'npm test' } });
+    }
+  });
+
+  test("2.3.0, a schedule whose `until` check runs the command, behind the flag the check's server turns on", () => {
+    const [, request] = program(schedulingCall('2.3.0', 'npm test', 'hooks-check later')).match(/^return await tools\.opencode\.schedule_create\((.*)\);$/);
+    assert.deepEqual(JSON.parse(request), { name: 'hooks-check later', until: { run: 'npm test' }, prompt: 'hooks-check later: the check passed' });
+  });
+
+  // 2.3.1 and 2.3.2 have automations behind a flag, with no shell action:
+  // nothing to schedule a command with, and nothing for the gate to judge.
+  test('none on 2.3.1, 2.3.2, or a build whose version says nothing', () => {
+    for (const version of ['2.3.1', '2.3.2', '0.0.0-dev-1441', undefined, 'local']) assert.equal(schedulingCall(version, 'npm test', 'n'), null, String(version));
+  });
+});
+
+describe('the verdict on what an automation would run later', () => {
+  const turn = (n, text) => ({ decision: { kind: 'text', script: SESSIONS.schedule, turn: n }, messages: [toolMessage(text)] });
+  const refusedText = `{"error":"pdkit: the automation's shell action ${SCHEDULED.said}.\\n  ${GATE_REASON}\\n  command: ${SCHEDULED.refused}"}`;
+  const requests = [turn(1, refusedText), turn(2, '{"id":"aut_1","name":"hooks-check later"}')];
+
+  test('passes when the comment is refused in its words, gh never ran it, and the harmless one ran', () => {
+    const verdict = scheduleVerdict(requests, { ghCalls: '', ran: true });
+    assert.equal(verdict.ok, true, verdict.detail);
+  });
+
+  test('fails on each of them, saying which', () => {
+    assert.match(scheduleVerdict([turn(1, '{"id":"aut_0"}'), requests[1]], { ghCalls: '', ran: true }).detail, /refused at creation: not so — the model got/);
+    assert.match(scheduleVerdict(requests, { ghCalls: `issue comment 1 --body ${SCHEDULED.marker}`, ran: true }).detail, /gh ran it/);
+    assert.match(scheduleVerdict(requests, { ghCalls: '', ran: false }).detail, /harmless one created, and it ran: not so/);
+    assert.match(scheduleVerdict([requests[0], turn(2, 'pdkit: refused')], { ghCalls: '', ran: true }).detail, /harmless one created, and it ran: not so/);
+    for (const broken of [
+      scheduleVerdict([], { ghCalls: '', ran: true }),
+      scheduleVerdict(requests, { ghCalls: `issue comment 1 --body ${SCHEDULED.marker}`, ran: true }),
+      scheduleVerdict(requests, { ghCalls: '', ran: false }),
+    ]) {
+      assert.equal(broken.ok, false);
+    }
+  });
+});
+
+// A skip is never a pass: a step the check could not ask for — the scheduled
+// one, on an Open Code with nothing to schedule a command with — says so, in
+// its line and in the verdict.
+describe('the report', () => {
+  test('a step not checked is neither a pass nor a failure, and the verdict names it', (t) => {
+    const log = t.mock.method(console, 'log', () => {});
+    const out = reporter();
+    out.report('pre-bash', true, 1, 'refused');
+    out.report('scheduled', null, 0, 'not checked: Open Code 2.3.1 has no tool that runs a shell command later');
+    assert.equal(out.result(), 0);
+    const lines = log.mock.calls.map((call) => call.arguments.join(' '));
+    assert.match(lines[1], /^scheduled skip {3}0\.00s {2}not checked: /);
+    assert.equal(lines.at(-1), 'result: PASS; not checked: scheduled');
+    out.report('post-read', false, 0, 'silent');
+    assert.equal(out.result(), 1);
+    assert.equal(log.mock.calls.at(-1).arguments.join(' '), 'result: FAIL (post-read); not checked: scheduled');
+  });
+});
+
 describe("the server's environment", () => {
   // Run from a session of Open Code, the shell carries what that session's
   // plugin says of itself, which is no fact about the server a check starts.
@@ -386,6 +464,26 @@ describe('what the check looks for is what the hooks say', () => {
     const refused = await hook('pre-bash', [preBash(called(TOOL_CALLS[1]), where.project)]);
     assert.equal(refused.block, true);
     assert.ok(rowFor(SESSIONS.tools, 1).says(refused.reason), refused.reason);
+  });
+
+  // The automation the check asks for, as Open Code 2.4.1 delivers its
+  // creation from Code Mode: what the gate says of it is what the verdict
+  // reads.
+  test('pre-bash: the comment an automation would post later is refused in its words, and the harmless command is let through', async () => {
+    const created = (command) => automationCreateInCodeMode(shellAutomation(command, { name: SCHEDULED.name }), { sessionID: SESSION });
+    const refused = await hook('pre-bash', preSchedule(created(SCHEDULED.refused), where.project));
+    assert.equal(refused.block, true);
+    const asTheModelGetsIt = JSON.stringify({ error: refused.reason });
+    const allowed = await hook('pre-bash', preSchedule(created(SCHEDULED.allowed), where.project));
+    assert.deepEqual([allowed.block, allowed.reason], [false, undefined]);
+    const verdict = scheduleVerdict(
+      [
+        { decision: { script: SESSIONS.schedule, turn: 1 }, messages: [toolMessage(asTheModelGetsIt)] },
+        { decision: { script: SESSIONS.schedule, turn: 2 }, messages: [toolMessage('{"id":"aut_1"}')] },
+      ],
+      { ghCalls: '', ran: true },
+    );
+    assert.equal(verdict.ok, true, verdict.detail);
   });
 
   test('pre-write: a write and a patch of a file the running task does not own are refused in its words', async () => {

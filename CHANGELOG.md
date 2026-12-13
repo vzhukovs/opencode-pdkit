@@ -1454,6 +1454,23 @@ and their links go into the repository they were released from.
   now says so: `close` and `pdkit worktree remove` printed an empty reason for
   it, and `reset` printed `undefined`.
 
+### Security
+
+- **An automation could write upstream later, past the gate.** From Open Code
+  2.4.0 a model can create an automation that runs a shell command by itself —
+  at a time, on an interval, on a cron — and Open Code 2.3.0 has the same in a
+  schedule's `if` or `until` check, behind its `schedules` flag. When such a
+  command runs there is no model and no tool call, so no hook: in a probe, a
+  `gh issue comment` scheduled this way reached the `gh` it was given. The
+  gate now reads the command from the call that creates the automation, which
+  each of these versions hands the plugin, and judges it as it judges any
+  line, with no token counted: what a rule would deny, or let through only on
+  a token, is refused whatever tokens are open, since a token is consent to a
+  write now. Every other command is let through, as is anything outside
+  podman-desktop. The refusal says what to do instead: schedule a prompt that
+  asks for the write when it is due. Nothing else an automation does is read;
+  section 11 of the specification lists what is not verified.
+
 ## [0.18.0] - 2026-11-30
 
 ### Upgrading

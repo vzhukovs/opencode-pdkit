@@ -137,6 +137,24 @@ async function load(ctx) {
   }
 }
 
+/**
+ * Whether a call's input may hold a command one level down, where a call
+ * that schedules one for later holds it: an automation's shell action
+ * (`action.command`), a schedule's shell check (`until.run`, `if.run`) — which
+ * Open Code then runs by itself, with no hook (F361, F363). Which of them is
+ * one is the bridge's to read (bridge/payload.js preSchedule); here it is
+ * enough that there may be one, so that a plugin that failed to load refuses
+ * it too. Written here, not loaded: nothing may fail before the gate's
+ * callback can.
+ *
+ * @param {unknown} input
+ * @returns {boolean}
+ */
+function schedulesCommand(input) {
+  if (input === null || typeof input !== 'object') return false;
+  return Object.values(input).some((value) => value !== null && typeof value === 'object' && ('command' in value || 'run' in value));
+}
+
 /** engines.opencode from package.json, or undefined when it cannot be read. */
 async function minimumRange() {
   try {
@@ -164,13 +182,15 @@ export default {
     // another plugin can take a command too, and Claude Code's gate, which
     // matched on its Bash tool alone, never saw those. Checking them is
     // stricter than it was, and harmless where the command is not one the gate
-    // has a rule for.
+    // has a rule for. And every call that schedules a command for later: Open
+    // Code runs it by itself when it falls due, where no hook sees it (F361),
+    // so the gate reads it from the call that creates it.
     //
     // pre-bash's row in the bridge's table of points (WIRING in
     // bridge/hooks.js) names this callback as the entry point's; the bridge
     // registers every other event.
     await ctx.tool.hook('execute.before', async (event) => {
-      if (typeof event?.input?.command !== 'string') return;
+      if (typeof event?.input?.command !== 'string' && !schedulesCommand(event?.input)) return;
       const loaded = await loading;
       if (loaded.failure !== undefined) throw new Error(refusal(loaded.failure));
       await loaded.bridge.preBash(event);

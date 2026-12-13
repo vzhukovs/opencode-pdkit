@@ -33,12 +33,14 @@ active and has registered its agents, commands and skills. The CI job `hooks`
 loads it the same way, on the same two versions, and drives each of the ten
 hooks on a scripted model, a local endpoint that makes the tool calls a script
 names: each hook is judged by what reached the model, the journal or the
-session. The CI job `receipt-gate`, where the repository has a provider key,
+session. It has the gate judge an automation the model creates as well, whose
+command Open Code would run later with no hook: refused at creation, and the
+stub `gh` never runs it. The CI job `receipt-gate`, where the repository has a provider key,
 runs a real implementer on a real model with no receipt, and checks from the
 session records, the journal and `pdkit doctor` that the gate held it. The
 three jobs are in `.github/workflows/ci.yml`, and none blocks a change yet;
 `hooks` has run on 2.3.0, 2.3.1, 2.4.1, 2.4.2 and 2.5.1 on one machine, not yet
-on a runner.
+on a runner, and its automation step on 2.3.0, 2.4.1 and 2.5.1.
 
 **Live, against a copy of podman-desktop.** On macOS, in Open Code 2.3.0, on
 real models of the three providers the defaults name, with the plugin in the
