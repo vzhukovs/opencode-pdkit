@@ -14,7 +14,19 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-13
+
 ### Upgrading
+
+```bash
+opencode plugin update
+```
+
+Then, in the fork:
+
+```bash
+pdkit doctor --gate-selftest
+```
 
 - **With fewer than the three providers, map the diagnosis too.** `/pd:diagnose`
   defaults to `openai/gpt-6.1-sol#high`, as `/pd:triage` does, and
@@ -65,6 +77,12 @@ and their links go into the repository they were released from.
   --slice <i>`, then `--force` again. On the issues with a pull request open
   when this changed, that took the branch to one commit, or one per group,
   on the commit it forks from, each file as it was, its pull request kept.
+
+MINOR rather than PATCH because the moves to `planned` for a new bug and to
+`audited`, preflight's `e2e-stability` and `pdkit slice materialize --force`
+start refusing what they used to accept; `debug-tags` is a new blocking
+preflight check; `/pd:plan-review` is gone; and a model map without all three
+providers needs new entries.
 
 ### Added
 
@@ -5269,7 +5287,8 @@ found by a unit test.
   gate strips wrapper programs because hooks on the Bash tool are global, not
   because any particular tool exists.
 
-[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.16.0...v0.17.0
