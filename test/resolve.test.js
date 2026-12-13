@@ -23,6 +23,10 @@
 // read — files, includes, -c, GIT_CONFIG_* — and a fake would only confirm
 // what the fake believes. The person's own configuration stays out: every
 // read here gets a global file of the suite's and no system one.
+//
+// A path goes into a command line through sh(): the gate reads a line as a
+// POSIX shell does, where a backslash escapes, and a Windows path written
+// bare — C:\Users\… — names another place, which does not exist.
 
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +37,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { expansions, resolve } from '../lib/hooks/resolve.js';
-import { cleanup, git, initRepo } from './helpers/repo-fixture.js';
+import { cleanup, git, initRepo, sh } from './helpers/repo-fixture.js';
 
 const run = promisify(execFile);
 
@@ -110,14 +114,14 @@ describe('where an alias is defined', () => {
 
   test('the repository’s configuration, and one -C points at', async () => {
     assert.equal(shape((await reading('git p origin x', { cwd: other }))[0]), 'git push origin x');
-    assert.equal(shape((await reading(`git -C ${other} p origin x`))[0]), 'git push origin x');
+    assert.equal(shape((await reading(`git -C ${sh(other)} p origin x`))[0]), 'git push origin x');
     assert.equal(shape((await reading('git p origin x'))[0]), 'git p origin x');
   });
 
   test('a global file the line names', async () => {
     const file = join(scratch, 'elsewhere.gitconfig');
     await writeFile(file, '[alias]\n\tp = push --force\n');
-    assert.equal(shape((await reading(`GIT_CONFIG_GLOBAL=${file} git p origin x`))[0]), 'git push --force origin x');
+    assert.equal(shape((await reading(`GIT_CONFIG_GLOBAL=${sh(file)} git p origin x`))[0]), 'git push --force origin x');
   });
 
   test('GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS in front of the command', async () => {
@@ -261,10 +265,10 @@ describe('a command another program runs', () => {
   });
 
   test('a wrapper that runs it in another directory', async () => {
-    const commands = await reading(`env -C ${other} git p origin x`);
+    const commands = await reading(`env -C ${sh(other)} git p origin x`);
     assert.match(commands.find((command) => command.program === 'git').unread, /directory/);
     // A builtin reads nothing, there as anywhere.
-    assert.equal((await reading(`env -C ${other} git status`)).find((command) => command.program === 'git').unread, undefined);
+    assert.equal((await reading(`env -C ${sh(other)} git status`)).find((command) => command.program === 'git').unread, undefined);
   });
 });
 
@@ -357,13 +361,15 @@ describe('what git runs from its options and settings', () => {
 // names and holds them to one answer.
 describe('a line that changes directory', () => {
   test('the same configuration in each: read once in each, and expanded', async () => {
-    const commands = await reading(`cd ${join(repo, '.git')} && git st`);
+    const commands = await reading(`cd ${sh(join(repo, '.git'))} && git st`);
     assert.equal(shape(commands.find((command) => command.program === 'git')), 'git status');
   });
 
+  // Said as the two answers, not only as a move: "changes directory" alone
+  // is also what a move to a directory that does not exist says.
   test('an alias defined in only one of them', async () => {
-    const commands = await reading(`cd ${other} && git p origin x`);
-    assert.match(commands.find((command) => command.program === 'git').unread, /changes directory/);
+    const commands = await reading(`cd ${sh(other)} && git p origin x`);
+    assert.match(commands.find((command) => command.program === 'git').unread, /changes directory, and git p is no alias in one directory and push in another/);
   });
 
   test('a directory the gate cannot name', async () => {
@@ -576,11 +582,11 @@ describe('the configuration a push is sent with', () => {
     await git(['config', '--unset', 'remote.origin.push'], pushing);
     await git(['worktree', 'add', '-q', '-b', 'other-branch', tree], pushing);
     try {
-      const named = await resolve(`cd ${tree} && git push origin other-branch`, { cwd: pushing, env });
+      const named = await resolve(`cd ${sh(tree)} && git push origin other-branch`, { cwd: pushing, env });
       const push = named.find((command) => command.program === 'git');
       assert.equal(push.unread, undefined, push.unread);
 
-      const plain = await resolve(`cd ${tree} && git push`, { cwd: pushing, env });
+      const plain = await resolve(`cd ${sh(tree)} && git push`, { cwd: pushing, env });
       assert.match(plain.find((command) => command.program === 'git').unread, /lands on main from .* and on other-branch from /);
     } finally {
       await git(['worktree', 'remove', '--force', tree], pushing);
@@ -594,7 +600,7 @@ describe('the configuration a push is sent with', () => {
   });
 
   test('read where -C points', async () => {
-    const [command] = await reading(`git -C ${pushing} push`);
+    const [command] = await reading(`git -C ${sh(pushing)} push`);
     assert.equal(command.push.branch, 'feature');
   });
 
