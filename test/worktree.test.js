@@ -32,7 +32,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { access, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -394,9 +394,12 @@ describe('remove', () => {
     await git(['worktree', 'add', '-q', '--detach', other, 'main'], repo);
     await symlink(trees, alias, 'junction');
     // The second registration made to name the first tree, through the alias.
+    // Written as git writes it, `/` between the parts on Windows too: git
+    // strips the `/.git` a gitdir ends with, and a `\.git` it keeps, which
+    // made the registration name the tree's .git rather than the tree.
     const gitdir = join(repo, '.git', 'worktrees', 'wt-twice-other', 'gitdir');
     const was = await readFile(gitdir, 'utf8');
-    await writeFile(gitdir, `${join(alias, 'wt-twice', '.git')}\n`);
+    await writeFile(gitdir, `${join(alias, 'wt-twice', '.git').split(sep).join('/')}\n`);
     const entries = async () => (await list(repo)).map((tree) => tree.path).filter((path) => basename(path) === 'wt-twice').sort();
 
     try {
