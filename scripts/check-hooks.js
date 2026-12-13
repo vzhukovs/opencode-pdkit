@@ -75,7 +75,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, join, posix, resolve, win32 } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -227,8 +227,15 @@ export const windowRule = (window) => `pdkit: this output went through a window 
 /** What the ownership hook says of a file the running task does not own. */
 export const notOwned = (file) => `pdkit: ${file} is not owned by ${TASK.id} (issue ${TASK.issue}).`;
 
-/** What post-write says of a source file with no license header; the path is absolute there, so its end is matched. */
-export const noHeader = (file) => `${file} has no license header.`;
+/**
+ * What post-write says of a source file with no license header. The path is
+ * absolute there, as Open Code works it out on the platform — `C:\…\src\x.ts`
+ * on Windows — so its end is matched, with the platform's separator.
+ *
+ * @param {string} file  relative to the project, with `/` between its parts
+ * @param {string} [platform]
+ */
+export const noHeader = (file, platform = process.platform) => `${(platform === 'win32' ? win32 : posix).join(...file.split('/'))} has no license header.`;
 
 /** What post-claim says of a name nothing in the project has. */
 export const claimed = (name) => [`\`${name}\``, 'matches nothing in podman-desktop'];

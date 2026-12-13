@@ -44,7 +44,7 @@ import { RULES } from '../lib/hooks/rules.js';
 import { invoke } from '../lib/hooks/runner.js';
 import { read as readJournal } from '../lib/journal.js';
 import { ATTACHMENT_NAME } from '../opencode/bridge/answer.js';
-import { LABEL_SOURCE, postBash, postClaim, postRead, postWrite, preBash, preCompact, preSchedule, preWrite, promptSubmit, sessionStart } from '../opencode/bridge/payload.js';
+import { LABEL_SOURCE, hostPath, postBash, postClaim, postRead, postWrite, preBash, preCompact, preSchedule, preWrite, promptSubmit, sessionStart } from '../opencode/bridge/payload.js';
 import { PREFIX } from '../opencode/commands.js';
 import {
   BLOCK,
@@ -59,6 +59,7 @@ import {
   attachmentVerdict,
   callsVerdict,
   compactVerdict,
+  noHeader,
   prepare,
   providerConfig,
   resultOf,
@@ -445,13 +446,18 @@ describe('what the check looks for is what the hooks say', () => {
     await rm(work, { recursive: true, force: true });
   });
 
-  test('the project is a podman-desktop clone, with the tasks and what each owns, and a gh that only records', async () => {
+  test('the project is a podman-desktop clone, with the tasks and what each owns', async () => {
     const remotes = (await execFileAsync('git', ['remote', '-v'], { cwd: where.project })).stdout;
     assert.match(remotes, /^upstream\thttps:\/\/github\.com\/podman-desktop\/podman-desktop\.git \(fetch\)$/m);
     assert.equal(await readFile(join(where.project, 'src', 'block.ts'), 'utf8'), BLOCK);
     for (const [task, owns] of Object.entries(OWNS)) {
       assert.match(await readFile(join(issueDir(where.pdkitHome, TASK.issue), 'tasks', `${task}.md`), 'utf8'), new RegExp(`## Owns\\n${owns.map((file) => `- ${file}`).join('\\n')}`));
     }
+  });
+
+  // Windows cannot start a script by its #! line, and the check that puts
+  // this one first on its server's PATH runs on Linux and macOS only.
+  test('the gh the project runs with only records', { skip: process.platform === 'win32' ? 'not covered on Windows: the gh stub is a POSIX shell script, and only scripts/check-hooks.js, which runs on Linux and macOS, starts it' : false }, async () => {
     const gh = spawnSync(join(where.stubs, 'gh'), ['issue', 'comment', '1']);
     assert.equal(gh.status, 1);
     assert.equal(await readFile(where.ghLog, 'utf8'), 'issue comment 1\n');
@@ -493,6 +499,17 @@ describe('what the check looks for is what the hooks say', () => {
     const patch = await hook('pre-write', preWrite(called(PATCH_CALLS[0]), host));
     assert.equal(patch.block, true);
     assert.ok(rowFor(SESSIONS.patch, 0).says(patch.reason), patch.reason);
+  });
+
+  // post-write names the file by the path Open Code works out, which is
+  // native: on Windows `C:\…\src\owned.ts`, and the row has to match that.
+  test('post-write: the row matches the end of the path in the platform’s form', () => {
+    const windows = hostPath('C:\\work\\project', 'src/owned.ts', { home: 'C:\\Users\\someone', platform: 'win32' });
+    assert.equal(windows, 'C:\\work\\project\\src\\owned.ts');
+    assert.ok(`pdkit: ${windows} has no license header.`.includes(noHeader('src/owned.ts', 'win32')));
+    assert.ok(!`pdkit: ${windows} has no license header.`.includes(noHeader('src/owned.ts', 'linux')));
+    const elsewhere = hostPath('/work/project', 'src/owned.ts', { home: '/home/someone', platform: 'linux' });
+    assert.ok(`pdkit: ${elsewhere} has no license header.`.includes(noHeader('src/owned.ts', 'linux')));
   });
 
   test('post-write: a source file with no license header, after write, edit and patch', async () => {
