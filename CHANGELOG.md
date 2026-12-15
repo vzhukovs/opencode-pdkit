@@ -14,6 +14,8 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-15
+
 ### Changed
 
 - **A public API change can ship with its implementation.** `slice set`
@@ -5313,7 +5315,8 @@ found by a unit test.
   gate strips wrapper programs because hooks on the Bash tool are global, not
   because any particular tool exists.
 
-[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.0...v0.17.1
