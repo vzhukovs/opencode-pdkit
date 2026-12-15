@@ -470,6 +470,36 @@ describe('build', () => {
       });
 
       assert.ok(result.problems.some((problem) => problem.check === 'extension-api' && problem.detail.includes(EXEC)));
+      assert.ok(result.problems.some((problem) => problem.detail.includes('whyApiWithImplementation')));
+    });
+
+    test('with its implementation and a reason: a warning, and the reason is kept on the slice', () => {
+      const reason = 'main implements the new member, and neither half builds without the other';
+      const result = build({
+        proposal: proposal([
+          { slug: 'a', files: [API, EXEC], baseSlice: null, whyApiWithImplementation: `  ${reason} ` },
+          { slug: 'b', files: [THEME, SPEC], baseSlice: null },
+        ]),
+      });
+
+      assert.equal(
+        result.problems.some((problem) => problem.check === 'extension-api'),
+        false,
+      );
+      assert.ok(result.warnings.some((warning) => warning.check === 'extension-api' && warning.detail.includes(EXEC) && warning.detail.endsWith(reason)));
+      assert.equal(result.graph.slices[0].whyApiWithImplementation, reason);
+      assert.equal('whyApiWithImplementation' in result.graph.slices[1], false);
+    });
+
+    test('a reason does not waive going first', () => {
+      const result = build({
+        proposal: proposal([
+          { slug: 'ui', files: [THEME, SPEC], baseSlice: null },
+          { slug: 'api', files: [API, EXEC], baseSlice: null, whyApiWithImplementation: 'main implements it' },
+        ]),
+      });
+
+      assert.ok(result.problems.some((problem) => problem.check === 'extension-api' && problem.detail.includes('merges after')));
     });
 
     test('merging after another slice: refused', () => {

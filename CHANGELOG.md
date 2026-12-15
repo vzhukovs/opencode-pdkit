@@ -14,6 +14,17 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+### Changed
+
+- **A public API change can ship with its implementation.** `slice set`
+  refused every slice that held `extension-api.d.ts` with any other file, so a
+  new member that the main process implements in the same change had no cut at
+  all: the declaration alone fails main's typecheck, and the implementation
+  alone does not build. A slice may now give `whyApiWithImplementation`; the
+  refusal becomes a warning carrying that reason, the reason is kept on the
+  slice and shown in `slices.md`, and a re-cut or a join keeps it. The API
+  change still merges first.
+
 ## [0.19.0] - 2026-12-13
 
 ### Upgrading

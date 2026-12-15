@@ -131,6 +131,15 @@ no slice, an existing IPC channel whose two ends are in different slices
 spanning layers, going over the size threshold, a deviation from the plan with
 its reason — are conversations, not refusals.
 
+A public API change goes alone, with one exception: a new member that the
+main process implements in the same change, where the object implementing it
+is typed by the declaration. The declaration alone leaves main failing its
+typecheck, and the implementation alone does not build, so no cut leaves main
+working. That slice carries the API change and its implementation, nothing
+else, and states why in `"whyApiWithImplementation"`; the refusal becomes a
+warning the person approving the cut reads. It still merges first. A reason
+that is only "different reviewers would slow it down" is not this case.
+
 A refusal says where to go, and the proposal is not edited until it passes.
 **Two slices sharing a file** is not something re-cutting fixes when the work
 really has to change that file in two pull requests, one after the other. A
