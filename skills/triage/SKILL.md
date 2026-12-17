@@ -306,7 +306,11 @@ On the yes, and in this order:
    from `triaged` to itself: accepted there because the route was cleared,
    and what records the one chosen again. On an answered issue, for the
    product work the answer implied, it is from `answered` to `triaged`, with
-   the same two flags. Until it is made, `pdkit next` names this command, and
+   the same two flags. On an issue whose earlier part landed (`part-merged`),
+   it is from there, with the same two flags: the requirements and the route
+   are the next part's, and the part that landed is not triaged again —
+   `pdkit state <n>` lists its R-IDs under `landed`, and its pull requests are
+   among the ones dedup finds merged. Until it is made, `pdkit next` names this command, and
    the move to `planned` refuses the issue. On a `triaged` issue whose route is
    on record and whose R-IDs alone were missing there is no move: the route
    stands, and step 1 is what the move to `planned` waited for.

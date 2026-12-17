@@ -14,6 +14,22 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+### Added
+
+- **An issue can land in parts.** Upstream carries some issues over several
+  pull requests that are not one change set — an epic's part merges and the
+  issue stays open for the next, and the pull request that closes it may not
+  be ours. `pdkit close <n> --part` checks every pull request of the part
+  merged, archives the part's record (plan, tasks, cut, pull requests,
+  validation) under `archive/<n>/` and moves the issue to the new state
+  `part-merged`, keeping the state record and the trees. The landed R-IDs move
+  to `requirements.landed`, shown by `pdkit state`, and the numbering goes on
+  after them. From `part-merged`, `/pd:triage <n>` starts the next part, and
+  `pdkit close <n> --finish` ends the issue once upstream closed it, with
+  nothing of ours left on record. The Claude Code version 0.15 no longer
+  reads an issue in `part-merged`: it knows neither the state nor
+  `requirements.landed`.
+
 ## [0.19.1] - 2026-12-15
 
 ### Changed

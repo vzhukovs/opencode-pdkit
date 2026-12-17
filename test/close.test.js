@@ -34,7 +34,7 @@
 import { test, describe, beforeEach, afterEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -199,11 +199,15 @@ describe('close: the human output', () => {
   });
 
   // The look back moved to /pd:retro, and is best taken before --finish takes
-  // the trees: said after the facts, as one line more, and not once --finish
-  // is asked for.
-  test('names /pd:retro before --finish, and not on the way to it', async () => {
-    assert.match(await pdkit('close', String(ISSUE)), /^ {2}before --finish: \/pd:retro 4650 looks back over this record while it is whole\n$/m);
+  // the trees, or --part archives the part's record: said after the facts, as
+  // one line more, and not once either is asked for.
+  test('names /pd:retro before --finish or --part, and not on the way to either', async () => {
+    assert.match(
+      await pdkit('close', String(ISSUE)),
+      /^ {2}before --finish or --part: \/pd:retro 4650 looks back over this record while it is whole\n$/m,
+    );
     assert.doesNotMatch((await refused('close', String(ISSUE), '--finish')).stdout, /\/pd:retro/);
+    assert.doesNotMatch((await refused('close', String(ISSUE), '--part')).stdout, /\/pd:retro/);
   });
 });
 
@@ -483,5 +487,82 @@ describe('close: the trees it takes are the issue\'s own', () => {
 
     assert.deepEqual(said, NAMES(123).map((name) => `  removed ${join(trees, name)}`).sort());
     assert.deepEqual(left, NAMES(1234).map((name) => join(trees, name)).sort());
+  });
+});
+
+// Upstream carries some issues over several pull requests that are not one
+// change set: a part lands, and the issue stays open for the next. `merged`
+// claimed the issue was done and took its trees; a reset forgot the part had
+// landed. --part says what happened: the part's record goes to the archive,
+// the state record and the trees stay, and the next part starts at triage.
+describe('close --part: a part of the issue landed', () => {
+  let repo;
+  let trees;
+
+  beforeEach(async () => {
+    repo = await initRepo('pdkit-close-part-');
+    trees = join(dirname(repo), `${basename(repo)}-trees`);
+    await writeFiles(repo, { 'README.md': 'a fixture\n', '.gitignore': '.pdkit.yaml\n' });
+    await commitAll(repo, 'chore: seed');
+    await writeFile(join(repo, '.pdkit.yaml'), `worktrees:\n  root: ${trees}\n`);
+    await writeFile(join(home, 'config.yaml'), 'repo:\n  upstream: ""\n');
+    await git(['worktree', 'add', '-q', '-b', 'DESKTOP-321/part-one', join(trees, 'DESKTOP-321'), 'main'], repo);
+
+    await transition(321, 'triaged', { home, route: 'quickfix' });
+    await transition(321, 'quickfix', { home });
+    await preflightGreen(321, { home });
+    await transition(321, 'preflight-green', { home });
+    await transition(321, 'pr-open', { home });
+    await register({ issue: 321, number: 9321, branch: 'DESKTOP-321/part-one', home });
+  });
+
+  afterEach(async () => {
+    await cleanup(repo, trees);
+  });
+
+  test('refused while the part has not landed, and nothing moves', async () => {
+    const result = await refused('close', '321', '--part', '--repo', repo);
+
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /this part of DESKTOP-321 has not landed — #9321/);
+    assert.equal(JSON.parse(await pdkit('state', '321', '--json')).state, 'pr-open');
+  });
+
+  test('moves to part-merged, archives the part\'s record and keeps the trees', async () => {
+    await markMerged({ issue: 321, number: 9321, home });
+    await writeFile(join(home, 'issues', '321', 'plan.md'), '# the first part\n');
+
+    const out = await pdkit('close', '321', '--part', '--repo', repo);
+
+    assert.match(out, /^DESKTOP-321 is part-merged/m);
+    assert.match(out, /next: \/pd:triage 321 for the next part/);
+    const record = JSON.parse(await pdkit('state', '321', '--json'));
+    assert.equal(record.state, 'part-merged');
+    assert.equal(record.route, null);
+
+    const left = (await list(repo)).filter((tree) => !tree.main).map((tree) => basename(tree.path));
+    assert.deepEqual(left, ['DESKTOP-321']);
+
+    const archives = join(home, 'archive', '321');
+    const [stamp] = await readdir(archives);
+    assert.equal(await readFile(join(archives, stamp, 'plan.md'), 'utf8'), '# the first part\n');
+    await access(join(archives, stamp, 'prs.json'));
+    await assert.rejects(access(join(home, 'issues', '321', 'plan.md')));
+    await assert.rejects(access(join(home, 'issues', '321', 'prs.json')));
+  });
+
+  test('--finish after a part ends the issue with no pull request of its own on record', async () => {
+    await markMerged({ issue: 321, number: 9321, home });
+    await pdkit('close', '321', '--part', '--repo', repo);
+
+    const out = await pdkit('close', '321', '--finish', '--repo', repo);
+
+    assert.match(out, /^DESKTOP-321 is merged$/m);
+  });
+
+  test('--finish and --part together are refused', async () => {
+    const result = await refused('close', '321', '--part', '--finish', '--repo', repo);
+
+    assert.match(result.stderr, /give one/);
   });
 });

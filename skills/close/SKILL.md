@@ -1,6 +1,6 @@
 ---
 name: close
-description: "Close out a merged issue: check every pull request landed, then clean up worktrees. What it taught is /pd:retro's, before the finish."
+description: "Close out a merged issue, or a part of one that landed while the issue stays open: check every pull request landed, then clean up worktrees or archive the part. What it taught is /pd:retro's, before the finish."
 argument-hint: "<issue-number>"
 disable-model-invocation: true
 model: deepseek/deepseek-flash#low
@@ -73,6 +73,35 @@ model: deepseek/deepseek-flash#low
    `worktrees.root`. Say which trees were kept and why, and leave one outside
    the root to the person.
 
+## When what merged is a part of the issue
+
+Some issues are carried over several pull requests that are not one change
+set: an epic cut into parts, each triaged and planned on its own, and the
+issue closed by the last of them — which may not be ours. When the pull
+requests of this cycle merged and the issue stays open for the next part, the
+end is not `--finish`:
+
+```
+pdkit close <issue> --part
+```
+
+It refuses while a pull request of the part is open or closed unmerged, as
+`--finish` does. Then it archives the part's record — plan, tasks, cut, pull
+requests, validation — under `$PDKIT_HOME/archive/<issue>/`, keeps the state
+record and the trees, and moves the issue to `part-merged`. The landed part's
+R-IDs leave the set the next part traces, and the numbering goes on after
+them. Offer `/pd:retro <issue>` before it, as before `--finish`: the archive
+is where nothing reads.
+
+Say which it is before running either: `--finish` when the issue is done,
+`--part` when it is not. Asked whether the issue is done, the issue on GitHub
+answers: open, with work left in it, is a part.
+
+Next: `/pd:triage <issue>` for the next part, **in a new session**. When the
+issue ends later — the last part of ours merged, or somebody else's pull
+request closed it — `pdkit close <issue> --finish` from `part-merged` moves it
+to `merged` and removes the trees then.
+
 ## When the issue was answered rather than changed
 
 An issue in `answered` finished differently: the deliverable was a reproduction,
@@ -105,7 +134,8 @@ when the pull request merges.
 
 ## Next
 
-Nothing, for this issue: `merged` is terminal, and so is `resolved`. The next
+Nothing, for this issue: `merged` is terminal, and so is `resolved`. After
+`--part`, the next part: `/pd:triage <issue>`, in a new session. The next
 issue starts with `/pd:triage` **in a new session**. Nothing of this one needs to
 be in it — what it taught that is worth keeping went, through `/pd:retro`, to
 the plugin's own repository, which every later issue reads from, and the rest

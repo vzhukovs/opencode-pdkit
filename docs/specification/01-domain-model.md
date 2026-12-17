@@ -53,6 +53,13 @@ pr-open ────────────────────────
  ▼ pdkit close --finish                   │ pdkit close --finish
 merged ◄──────────────────────────────────┘
 
+     a part of the issue landed, and the issue goes on
+     pr-open ───────────┐
+     review-in-progress ┴─► part-merged ─┬► triaged   /pd:triage, the next part
+                       pdkit close --part ├► merged    pdkit close --finish,
+                                          │            once the issue ended
+                                          └► abandoned by hand, with its reason
+
      back to triaged
      pr-open ───────────┐
      review-in-progress ┴─► triaged   a rework: pdkit issue rework
@@ -81,7 +88,8 @@ merged ◄───────────────────────�
      new ───────────────┐
      triaged ───────────┤
      pr-open ───────────┼─► abandoned
-     review-in-progress ┘
+     review-in-progress ┤
+     part-merged ───────┘
 
      [diagnose]   /pd:diagnose, a bug's diagnosis: no state of its own,
                   and what a new bug needs before planned
@@ -129,18 +137,23 @@ edge itself; the section it links to says why.
 | `pr-open` | `review-in-progress` | `pdkit pr decisions`, in `/pd:pr-sync` once every row of the round is decided | — |
 | `pr-open` | `sliced` | a re-cut, as from `slices-approved` | a reason ([re-cut](#the-re-cut-edge)) |
 | `pr-open` | `triaged` | `pdkit issue rework`, from `/pd:pr-sync` when the reviewer rejected the approach | a reason ([rework](#the-rework-edge)) |
+| `pr-open` | `part-merged` | `pdkit close --part`, in `/pd:close`, once every pull request of the part has merged and the issue stays open | made by `close --part` alone, which archives the part's record ([part](#a-part-of-the-issue-landed-and-the-issue-goes-on)) |
 | `pr-open` | `merged` | `pdkit close --finish`, in `/pd:close`, once every pull request has merged | — |
 | `pr-open` | `abandoned` | no phase; only a move typed by hand — the person: `pdkit state <n> --to abandoned --reason "…"` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 | `review-in-progress` | `preflight-green` | `pdkit publish --pr`, the push of `/pd:pr-sync` | preflight's record for this commit ([the hard rule](#the-hard-rule)) |
 | `review-in-progress` | `pr-open` | `/pd:pr-sync`'s last step, when the round pushed nothing: `pdkit state <n> --to pr-open --reason "…"`; and `pdkit rollback` of the round, which makes the move itself | — |
 | `review-in-progress` | `sliced` | a re-cut, as from `slices-approved` | a reason ([re-cut](#the-re-cut-edge)) |
 | `review-in-progress` | `triaged` | `pdkit issue rework`, as from `pr-open` | a reason ([rework](#the-rework-edge)) |
+| `review-in-progress` | `part-merged` | `pdkit close --part`, as from `pr-open` | as from `pr-open` ([part](#a-part-of-the-issue-landed-and-the-issue-goes-on)) |
 | `review-in-progress` | `merged` | `pdkit close --finish`, as from `pr-open` | — |
 | `review-in-progress` | `abandoned` | no phase; only a move typed by hand, as from `pr-open` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 | `answered` | `resolved` | `pdkit close --finish --confirmed "…"`, in `/pd:close`, once the reporter or a maintainer confirmed | — |
 | `answered` | `planned` | `/pd:plan`, once the plan for the product work the answer implied is written, on a record that holds the R-IDs it traces — an answer given after a triage allocated them; or the person: `pdkit state <n> --to planned` | on `redo`, the last attempt looked up ([redo](04-contracts/triage.md#the-redo-route)); R-IDs on record, and not the quickfix route — otherwise refused, naming `/pd:triage` ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `answered` | `triaged` | `/pd:triage`'s record step, when the answer implied product work: `pdkit state <n> --to triaged --route <route> --reason "…"`, after the R-IDs are allocated | `--route` and `--reason` ([answer](#the-answered-branch--an-issue-whose-deliverable-is-not-a-diff)) |
 | `answered` | `abandoned` | no phase; only a move typed by hand — the person, when nobody answers: `pdkit state <n> --to abandoned --reason "…"` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
+| `part-merged` | `triaged` | `/pd:triage`'s record step, for the next part: `pdkit state <n> --to triaged --route <route> --reason "…"`, after the R-IDs are allocated | `--route` and `--reason` ([part](#a-part-of-the-issue-landed-and-the-issue-goes-on)) |
+| `part-merged` | `merged` | `pdkit close --finish`, in `/pd:close`, once upstream closed the issue and nothing of ours is open | — |
+| `part-merged` | `abandoned` | no phase; only a move typed by hand — the person, when the rest of the issue is dropped: `pdkit state <n> --to abandoned --reason "…"` | a reason ([abandoned](#the-move-to-abandoned-takes-its-reason)) |
 
 Two commands write or remove a record without taking an edge, and neither is
 a row. `pdkit issue adopt` writes the state it finds work already in, from
@@ -303,6 +316,38 @@ and is this edge's, through `/pd:slice`
 For the same reason it does not run in `sliced`: the graph there is a cut
 nobody has approved yet, and the branches that exist were cut from the one
 before it.
+
+## A part of the issue landed, and the issue goes on
+
+Upstream carries some issues over several pull requests that are not one
+change set: an epic cut into parts, each triaged, planned and reviewed on its
+own, and the issue closed by the last of them — which may not be ours. Neither
+end the machine had fits a part. `merged` claims the issue is done and removes
+its trees. `pdkit reset` forgets that the part ever landed, and the next part
+starts from `new` as if nothing had.
+
+`pdkit close <n> --part` is the third end, and the only way into
+`part-merged`. It reads every pull request of the part merged, as `--finish`
+does, then archives the part's record — the plan, the tasks, the cut, the pull
+requests, the validation — under `archive/<n>/`, as a reset archives it. Two
+things stay. The state record, because the issue's history is what says a
+part landed; a copy goes into the archive with the rest. And the trees,
+because the next part is worked in the same one.
+
+On the move the record lets go of the landed part: its R-IDs move from `ids`
+to `requirements.landed`, and its route, approvals and ownership are cleared.
+The numbering goes on — the next part's first requirement is the one after the
+last part's, since an R-ID means one thing forever — and `ids` holds only what
+the next part traces, so its audit and its cut find no requirement of the
+landed part without a task.
+
+`part-merged` is not terminal: the rest of the issue is waiting on us.
+`pdkit next` names `/pd:triage <n>` for the next part, whose record step takes
+the edge to `triaged` with its route and reason, as from `answered`. When the
+issue ends — by a pull request of ours or of somebody else's, or a maintainer
+closing it — `pdkit close <n> --finish` moves it to `merged` with nothing of its
+own on record, and removes the trees then. The journal keeps every entry, so a
+deferral made on a landed part's pull request is still named at that close.
 
 ## The move to `abandoned` takes its reason
 

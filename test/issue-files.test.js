@@ -92,6 +92,7 @@ const NO_NAME_OF_THEIR_OWN = {
   'lib/evidence.js': "the means: a receipt's path is the one its caller names",
   'lib/commands/render.js': '`pdkit render --path` writes the path a skill names; that skill is the row\'s writer',
   'lib/reset.js': 'moves the whole directory into the archive',
+  'lib/part.js': 'moves the landed part\'s record into the archive, every name but the state record, which it copies',
   'lib/checkpoint.js': 'copies the whole directory out, and back',
   'lib/cost.js': 'writes under cost/; it only reads under an issue',
   'lib/review.js': "writes under reviews/: a review of somebody else's pull request is about no issue of ours",

@@ -128,10 +128,10 @@ describe('transition table integrity', () => {
 
 // The conditions for entering a state are a list, in the order their refusals
 // are reported. What each one refuses is covered where the rule is exercised;
-// this only holds the shape a fifteenth rule has to take.
+// this only holds the shape a seventeenth rule has to take.
 describe('the conditions for entering a state', () => {
-  test('are fourteen rules, each saying when it applies and what it refuses', () => {
-    assert.equal(ENTRY_RULES.length, 14);
+  test('are sixteen rules, each saying when it applies and what it refuses', () => {
+    assert.equal(ENTRY_RULES.length, 16);
     for (const rule of ENTRY_RULES) {
       assert.equal(typeof rule.applies, 'function');
       assert.equal(typeof rule.refuse, 'function');
@@ -490,8 +490,8 @@ describe('a move to abandoned takes its reason', () => {
     assert.equal(adopted.ok, true, `fixture: ${adopted.error}`);
   }
 
-  test('five states lead to it', () => {
-    assert.deepEqual(INTO, ['new', 'triaged', 'pr-open', 'review-in-progress', 'answered']);
+  test('six states lead to it', () => {
+    assert.deepEqual(INTO, ['new', 'triaged', 'pr-open', 'review-in-progress', 'answered', 'part-merged']);
   });
 
   test('refused from each without a reason, or with a blank one, and nothing is written', async () => {
@@ -1924,7 +1924,7 @@ describe('a review round has a state of its own', () => {
   test('a round that pushes still goes through preflight-green, which is earned', () => {
     assert.equal(canTransition('review-in-progress', 'preflight-green'), true);
     assert.equal(canTransition('preflight-green', 'pr-open'), true);
-    assert.deepEqual(movesFrom('review-in-progress'), ['preflight-green', 'pr-open', 'sliced', 'triaged', 'merged', 'abandoned']);
+    assert.deepEqual(movesFrom('review-in-progress'), ['preflight-green', 'pr-open', 'sliced', 'triaged', 'part-merged', 'merged', 'abandoned']);
   });
 
   test('pr-open waits on the reviewer: /pd:pr-status, and a round is not read there', () => {
@@ -2742,5 +2742,61 @@ describe('amending a frozen requirement set', () => {
     test('the freeze still holds against everything else', async () => {
       assert.equal((await allocateRequirement(ISSUE, { home })).ok, false);
     });
+  });
+});
+
+describe('a part of the issue landed, and the issue goes on', () => {
+  /** An issue whose first part has an open pull request, R1 and R2 traced. */
+  async function partOpen(issue) {
+    assert.equal((await adopt(issue, { home, state: 'pr-open', reason: 'the first part of an epic, opened before' })).ok, true);
+    await allocateRequirement(issue, { home });
+    await allocateRequirement(issue, { home });
+    await setOwns(issue, 'T1', ['packages/main/src/a.ts'], { home });
+  }
+
+  test('part-merged is not terminal, and its exits are the next part, the end, and a drop', () => {
+    assert.deepEqual(TRANSITIONS['part-merged'], ['triaged', 'merged', 'abandoned']);
+    assert.ok(TRANSITIONS['pr-open'].includes('part-merged'));
+    assert.ok(TRANSITIONS['review-in-progress'].includes('part-merged'));
+  });
+
+  test('only close --part makes the move: typed by hand, it is refused', async () => {
+    await partOpen(97101);
+
+    const moved = await transition(97101, 'part-merged', { home, reason: 'by hand' });
+
+    assert.equal(moved.ok, false);
+    assert.match(moved.error, /pdkit close 97101 --part makes this move/);
+  });
+
+  test('the landed part leaves the record: its R-IDs, route, ownership and approvals', async () => {
+    await partOpen(97102);
+
+    const moved = await transition(97102, 'part-merged', { home, landed: true, reason: '#1 merged' });
+
+    assert.equal(moved.ok, true);
+    const record = await read(97102, { home });
+    assert.equal(record.route, null);
+    assert.deepEqual(record.requirements, { ids: [], next: 3, frozen: false, landed: ['R1', 'R2'] });
+    assert.deepEqual(record.owns, {});
+    assert.deepEqual(record.approvals, {});
+  });
+
+  test('the next part continues the numbering and takes its route at triage', async () => {
+    await partOpen(97103);
+    await transition(97103, 'part-merged', { home, landed: true, reason: '#1 merged' });
+
+    assert.equal((await allocateRequirement(97103, { home })).value, 3);
+    assert.match((await transition(97103, 'triaged', { home, reason: 'the second part' })).error, /--route <route> is required/);
+    assert.match((await transition(97103, 'triaged', { home, route: 'standard' })).error, /--reason is required/);
+
+    const moved = await transition(97103, 'triaged', { home, route: 'standard', reason: 'the second part, planned' });
+    assert.equal(moved.ok, true);
+    assert.deepEqual((await read(97103, { home })).requirements.ids, ['R3']);
+  });
+
+  test('the next step names triage, and the close for an issue that ended', () => {
+    assert.equal(nextSkill({ issue: 97105, state: 'part-merged', route: null }), 'triage');
+    assert.match(nextStep({ issue: 97105, state: 'part-merged', route: null }), /^\/pd:triage 97105 — the next part of the issue; \/pd:close 97105 once upstream closed the issue$/);
   });
 });
