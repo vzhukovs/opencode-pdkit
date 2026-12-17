@@ -14,6 +14,8 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-17
+
 ### Added
 
 - **An issue can land in parts.** Upstream carries some issues over several
@@ -5331,7 +5333,8 @@ found by a unit test.
   gate strips wrapper programs because hooks on the Bash tool are global, not
   because any particular tool exists.
 
-[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.2...HEAD
+[0.19.2]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.17.1...v0.18.0
