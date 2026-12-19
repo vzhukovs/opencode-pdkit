@@ -354,7 +354,9 @@ describe('a slice of a stack pushed with no pull request, the slice below merged
     assert.equal(await forkHead(w, upper), pushed);
     assert.equal((await state.read(ISSUE, { home: w.home })).state, 'preflight-green');
 
-    // The session ends, and the next one's start revokes every token.
+    // The session ends, and its token goes: its TTL ends it, or the next
+    // session's start in the issue's tree revokes it. What is left of the
+    // push is the journal's.
     await gate.revokeAll({ home: w.home });
 
     // Upstream squash-merges slice #1, and the record reads it.

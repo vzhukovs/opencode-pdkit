@@ -3,9 +3,10 @@
 `pdkit publish` stopped after the gate let its push through, and the pull
 request did not open: GitHub refused it, or the commands were typed one at a
 time and stopped there. In the session it stopped in, step 9 finishes it with
-the `pdkit pr create` it printed. In a later one the token is gone — every
-session start revokes it — and `pdkit next <n>` reads the stop from the
-journal, which keeps the spend. Its line says whose publish it is and names
+the `pdkit pr create` it printed. In a later one the token cannot be counted
+on — its TTL ends it, and a session started in the issue's tree revokes it
+sooner — and `pdkit next <n>` reads the stop from the journal, which keeps
+the spend. Its line says whose publish it is and names
 its branch — `slice #<i>'s publish is under way` under a graph, `its publish
 is under way` on an issue with no graph, the quickfix route's among them —
 that the gate let the push through, and that no pull request on record opens

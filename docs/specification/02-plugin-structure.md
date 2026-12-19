@@ -106,7 +106,7 @@ not resolve.
 | `gh.js` | `gh` wrappers (REST + GraphQL), read-only by default; the aliases gh's configuration defines, read by gh itself for the push gate, and what `gh alias list` prints, taken apart |
 | `git.js` | the one way git is run: `options.exec` for tests, one function per result shape the callers rely on |
 | `program.js` | where a program npm installs is on PATH, and how to start it without a shell: on Windows, as the shell looks for it, and what the `.cmd` of npm, pnpm or corepack starts — for the doctor's `opencode` and `pnpm`, and `opencode-api.js` |
-| `gate.js` | issues, verifies and revokes consent tokens; TTL; token kind; which branches' push token is half spent — its push let through, its pull request not — read back from the journal, since every session start revokes the token itself |
+| `gate.js` | issues, verifies and revokes consent tokens — one issue's, for a session start in its tree, a reset or a part that landed, or every one, for `pdkit gate revoke`; TTL; token kind; which branches' push token is half spent — its push let through, its pull request not — read back from the journal, since the token itself does not last: its TTL ends it, and a session started in the issue's tree revokes it sooner |
 | `duration.js` | `10m`, `30s`, `1h` from the config; shared by `gate.js` and validation |
 | `journal.js` | append-only, sliced by month |
 | `render.js` | `templates/*.md` → text |

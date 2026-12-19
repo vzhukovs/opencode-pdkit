@@ -32,7 +32,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEFAULT_TTL_MS, close, halfSpent, open, parseDuration, revokeAll, verify } from '../lib/gate.js';
+import { DEFAULT_TTL_MS, close, halfSpent, open, parseDuration, revokeAll, revokeFor, verify } from '../lib/gate.js';
 import { paths } from '../lib/config.js';
 import { RESET_EVENT, append as appendJournal, read as readJournal } from '../lib/journal.js';
 import { transition } from '../lib/state.js';
@@ -302,8 +302,8 @@ describe('spending', () => {
 });
 
 describe('revoking', () => {
-  // A token that survives a crash into the next session undoes the TTL: the
-  // whole point is that consent cannot be accumulated.
+  // `pdkit gate revoke`, for a token that was issued and should not have
+  // been: every consent taken back at once, whatever issue it was for.
   test('revokeAll drops every outstanding token and reports how many', async () => {
     await readyIssue(1030);
     await open({ issue: 1030, branch: 'DESKTOP-1030/1-one', home });
@@ -316,6 +316,30 @@ describe('revoking', () => {
 
   test('revoking nothing is not an error', async () => {
     assert.equal(await revokeAll({ home }), 0);
+  });
+
+  // What a session start revokes, and a reset and `close --part`: one issue's
+  // tokens, found by the issue in the record, since a reply token's key names
+  // a pull request. Another issue's belongs to a session that may still be
+  // running, and a file whose record does not parse cannot be said to be
+  // this issue's.
+  test("revokeFor drops one issue's tokens, push and reply, and leaves every other", async () => {
+    await readyIssue(1033);
+    await open({ issue: 1033, branch: 'DESKTOP-1033/1-one', home });
+    assert.equal((await transition(1033, 'pr-open', { home })).ok, true);
+    await open({ issue: 1033, pr: 2033, kind: 'reply', home });
+    await readyIssue(1034);
+    await open({ issue: 1034, branch: 'DESKTOP-1034/1-one', home });
+    await writeFile(join(paths(home).gates, 'unreadable.json'), 'not a token\n');
+
+    assert.deepEqual((await revokeFor(1033, { home })).sort(), ['push:DESKTOP-1033/1-one', 'reply:pr-2033']);
+    assert.equal((await verify({ branch: 'DESKTOP-1033/1-one', home })).valid, false);
+    assert.equal((await verify({ pr: 2033, kind: 'reply', home })).valid, false);
+    assert.equal((await verify({ branch: 'DESKTOP-1034/1-one', home })).valid, true);
+    assert.deepEqual(
+      (await readdir(paths(home).gates)).filter((f) => f.endsWith('.json')).sort(),
+      [`${encodeURIComponent('push:DESKTOP-1034/1-one')}.json`, 'unreadable.json'],
+    );
   });
 });
 
@@ -330,9 +354,10 @@ describe('the journal', () => {
     assert.ok(events.includes('gate-spent'), 'gate-spent was not journaled');
   });
 
-  // A publish that stopped after its push is finished in a later session, and
-  // its token does not live that long: every session start revokes it. The
-  // journal keeps the spend, and `pdkit next` reads it from there.
+  // A publish that stopped after its push is finished in a later session,
+  // which cannot count on its token: the TTL ends it, and a session started
+  // in the issue's tree revokes it sooner. The journal keeps the spend, and
+  // `pdkit next` reads it from there.
   test('a token half spent, its push used and its pull request not, is read back from the journal once the token is gone', async () => {
     await readyIssue(1041);
     const branch = 'DESKTOP-1041/2-two';

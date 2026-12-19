@@ -104,16 +104,25 @@ after(async () => {
   for (const dir of [home, repo, dirname(linked)]) await rm(dir, { recursive: true, force: true });
 });
 
-/** Consent tokens, as `pdkit gate open` leaves them: two outstanding. */
+/** An issue with a session of its own elsewhere, whose token no start in these trees may take. */
+const OTHER = 4690;
+
+/** The token of that issue, as the file it is kept in. */
+const ELSEWHERE = `DESKTOP-${OTHER}__fix-other.json`;
+
+/** Consent tokens, as `pdkit gate open` leaves them: two of the trees' issue outstanding, and one of another. */
 async function tokens() {
   await mkdir(paths(home).gates, { recursive: true });
-  for (const name of ['DESKTOP-4610__1-one', 'pr-1234']) {
-    await writeFile(join(paths(home).gates, `${name}.json`), `${JSON.stringify({ token: name, issue: ISSUE, expiresAt: '2999-01-01T00:00:00.000Z' })}\n`);
+  for (const [name, issue] of [['DESKTOP-4610__1-one', ISSUE], ['pr-1234', ISSUE], [ELSEWHERE.slice(0, -'.json'.length), OTHER]]) {
+    await writeFile(join(paths(home).gates, `${name}.json`), `${JSON.stringify({ token: name, issue, expiresAt: '2999-01-01T00:00:00.000Z' })}\n`);
   }
 }
 
 /** The tokens still outstanding. */
-const outstanding = async () => (await readdir(paths(home).gates).catch(() => [])).filter((name) => name.endsWith('.json'));
+const outstanding = async () => (await readdir(paths(home).gates).catch(() => [])).filter((name) => name.endsWith('.json')).sort();
+
+/** Every token tokens() leaves, as outstanding() lists them. */
+const ALL = ['DESKTOP-4610__1-one.json', ELSEWHERE, 'pr-1234.json'].sort();
 
 // The sessions' records, as ctx.session.get gives them in Open Code 2.3.0 and
 // 2.4.1 (test/helpers/opencode-events.js).
@@ -312,12 +321,23 @@ describe("the rules of 06-hooks.md for session-start, on a session's first promp
     assert.match(put.value, /pdkit task unblock/);
   });
 
-  test('HK-36: every consent token is revoked', async (t) => {
+  // Every session on the machine shares $PDKIT_HOME: a start that revoked
+  // every token refused the rest of a review round answering in another tree.
+  test("HK-36: the consent tokens of the issue whose task runs here are revoked, and no other issue's", async (t) => {
     await tokens();
     const { prompt } = await loaded(t, { sessions: { [PERSON]: fresh() } });
 
     await prompt(PERSON);
-    assert.deepEqual(await outstanding(), []);
+    assert.deepEqual(await outstanding(), [ELSEWHERE]);
+  });
+
+  test('HK-36: between phases, those of the issue the branch names, and no other', async (t) => {
+    await stopTask({ worktree: repo, home });
+    await tokens();
+    const { prompt } = await loaded(t, { sessions: { [PERSON]: fresh(PERSON, { directory: linked }) } });
+
+    await prompt(PERSON);
+    assert.deepEqual(await outstanding(), [ELSEWHERE]);
   });
 
   test('HK-37: between phases, the issue tree tells the state and what to run', async (t) => {
@@ -329,14 +349,17 @@ describe("the rules of 06-hooks.md for session-start, on a session's first promp
     assert.match(summary, /task {4}: none running/);
   });
 
-  test('HK-37: a tree on no issue\'s branch, with no task, is silence: no entry, and the tokens still go', async (t) => {
+  // The main checkout on its base branch, where a session starts before a
+  // `/pd:` command moves it into the issue's tree: no issue to revoke for, so
+  // every token is left to its TTL.
+  test("HK-37: a tree on no issue's branch, with no task, is silence: no entry, and no token goes", async (t) => {
     await stopTask({ worktree: repo, home });
     await tokens();
     const { prompt, log } = await loaded(t, { sessions: { [PERSON]: fresh() } });
 
     assert.equal(await said(), undefined);
     assert.deepEqual(await prompt(PERSON), [], 'nothing put, and nothing to withdraw on a new session');
-    assert.deepEqual(await outstanding(), []);
+    assert.deepEqual(await outstanding(), ALL);
     assert.deepEqual(log(), []);
   });
 });
@@ -353,7 +376,7 @@ describe('when it runs', () => {
     assert.deepEqual(await prompt(PERSON), []);
     assert.deepEqual(looked, [PERSON], 'one lookup');
     assert.deepEqual(log(), [], 'no process: a broken CLI would have said so');
-    assert.equal((await outstanding()).length, 2);
+    assert.deepEqual(await outstanding(), ALL);
   });
 
   for (const [label, record] of [
@@ -388,13 +411,16 @@ describe('when it runs', () => {
     assert.deepEqual(log(), []);
   });
 
-  test('on a fork: the summary of now replaces the one it carried, and the tokens go', async (t) => {
-    await tokens();
+  // The summary is read first, and the tokens given after it: said() runs the
+  // handler too, and the tokens left are to be the fork's doing.
+  test("on a fork: the summary of now replaces the one it carried, and the tree's issue's tokens go", async (t) => {
     const id = 'ses_fork';
     const { fork, log } = await loaded(t, { sessions: { [id]: forkOf(id) } });
+    const summary = await said();
+    await tokens();
 
-    instructed(await fork(id), id, await said());
-    assert.deepEqual(await outstanding(), []);
+    instructed(await fork(id), id, summary);
+    assert.deepEqual(await outstanding(), [ELSEWHERE]);
     assert.deepEqual(log(), []);
   });
 
@@ -416,10 +442,11 @@ describe('when it runs', () => {
     assert.deepEqual(log(), []);
   });
 
-  test('after a compaction, on the stream: the summary of now, and the tokens go', async (t) => {
-    await tokens();
+  // The tokens are given after said(), for the reason the fork's test gives.
+  test("after a compaction, on the stream: the summary of now, and the tree's issue's tokens go", async (t) => {
     const { compacted, done, streams, log } = await loaded(t, { sessions: { [PERSON]: ran() } });
     const summary = await said();
+    await tokens();
 
     const compactions = streams.find((entry) => entry.options.types?.includes('session.compaction.ended'));
     assert.deepEqual(compactions.options.types, ['session.compaction.ended']);
@@ -427,7 +454,7 @@ describe('when it runs', () => {
     await until(() => done.length > 0);
 
     instructed(done, PERSON, summary);
-    assert.deepEqual(await outstanding(), []);
+    assert.deepEqual(await outstanding(), [ELSEWHERE]);
     assert.deepEqual(log(), []);
   });
 
@@ -448,7 +475,7 @@ describe('when it runs', () => {
     await bridge.startOnCompaction(compactionEnded(PERSON, linked));
     assert.deepEqual(done, []);
     assert.deepEqual(log(), []);
-    assert.equal((await outstanding()).length, 2, 'no process');
+    assert.deepEqual(await outstanding(), ALL, 'no process');
   });
 
   test("not after a subagent's compaction", async (t) => {
@@ -632,7 +659,7 @@ describe('no answer leaves the entry as it was, lets the prompt through, and say
 
     assert.deepEqual(await prompt(PERSON), []);
     allowing(log, 'failed in the hook bridge \\(this Open Code has no session\\.instructions\\.entry, which is experimental\\)');
-    assert.deepEqual(await outstanding(), [], 'the handler ran: the tokens went');
+    assert.deepEqual(await outstanding(), [ELSEWHERE], "the handler ran: the tree's issue's tokens went");
   });
 
   test('a compaction that fails in the bridge says so, and the watch goes on', async (t) => {

@@ -780,13 +780,87 @@ describe('re-anchoring', () => {
   });
 
   // HK-36: a consent token must not outlive the session it was granted in.
-  // The TTL says so already; this is what makes it true after a crash.
-  test('a session start revokes every consent token', async () => {
-    await mkdir(paths(home).gates, { recursive: true });
-    for (const name of ['DESKTOP-4610__1-one', 'pr-1234']) await writeFile(join(paths(home).gates, `${name}.json`), '{}\n');
+  // The TTL says so already; a session start is what makes it true after a
+  // crash — for the issue its tree is for, and no other. Every session on the
+  // machine shares $PDKIT_HOME, and a start that revoked every token refused
+  // the rest of a review round answering in another tree.
+  describe('the consent tokens a session start revokes', () => {
+    const OTHER = 4690;
+    const THIRD = 4691;
 
-    await startSession();
-    assert.deepEqual((await readdir(paths(home).gates)).filter((name) => name.endsWith('.json')), []);
+    /** A token as `pdkit gate open` leaves it: a file per key, the issue in the record. */
+    const grant = async (issue, key) => {
+      await mkdir(paths(home).gates, { recursive: true });
+      await writeFile(
+        join(paths(home).gates, `${encodeURIComponent(key)}.json`),
+        `${JSON.stringify({ token: key, kind: key.split(':')[0], key, issue, expiresAt: '2999-01-01T00:00:00.000Z', spentAt: null })}\n`,
+      );
+    };
+
+    /** The keys of the tokens still on disk. */
+    const outstanding = async () =>
+      (await readdir(paths(home).gates).catch(() => []))
+        .filter((name) => name.endsWith('.json'))
+        .map((name) => decodeURIComponent(name.slice(0, -'.json'.length)))
+        .sort();
+
+    const ELSEWHERE = [`push:DESKTOP-${OTHER}/fix-other`, 'reply:pr-1235'];
+
+    beforeEach(async () => {
+      await rm(paths(home).gates, { recursive: true, force: true });
+      await grant(ISSUE, `push:DESKTOP-${ISSUE}/1-one`);
+      await grant(ISSUE, 'reply:pr-1234');
+      await grant(OTHER, ELSEWHERE[0]);
+      await grant(OTHER, ELSEWHERE[1]);
+    });
+
+    after(async () => {
+      await rm(paths(home).gates, { recursive: true, force: true });
+    });
+
+    test("in the tree an issue's task runs in: that issue's, push and reply, and no other issue's", async () => {
+      await startSession();
+      assert.deepEqual(await outstanding(), ELSEWHERE);
+    });
+
+    test('between phases: those of the issue the branch names, and no other', async () => {
+      await stop({ worktree: WORKTREE, home });
+
+      await execFileAsync('git', ['symbolic-ref', 'HEAD', `refs/heads/DESKTOP-${ISSUE}/short-description`], { cwd: LINKED });
+      try {
+        await startIn(LINKED);
+      } finally {
+        await execFileAsync('git', ['checkout', '-q', '--detach', 'main'], { cwd: LINKED });
+      }
+      assert.deepEqual(await outstanding(), ELSEWHERE);
+    });
+
+    // The main checkout on its base branch is where a session is started
+    // before `/pd:<skill> <n>` moves it into the issue's tree, and the tree of
+    // another project names no issue either. A token there is left to its
+    // TTL, whoever it was granted for.
+    test('a tree that names no issue revokes nothing', async () => {
+      await stop({ worktree: WORKTREE, home });
+
+      const decision = await startSession();
+      assert.equal(decision.message, undefined);
+      assert.deepEqual(await outstanding(), [...ELSEWHERE, `push:DESKTOP-${ISSUE}/1-one`, 'reply:pr-1234'].sort());
+    });
+
+    // The summary names neither as the answer then, and a session of either
+    // may have worked in the tree.
+    test("a task of one issue on another's branch: both issues', and no third's", async () => {
+      await grant(THIRD, 'reply:pr-1236');
+
+      await execFileAsync('git', ['symbolic-ref', 'HEAD', `refs/heads/${ELSEWHERE[0].slice('push:'.length)}`], { cwd: WORKTREE });
+      try {
+        const { message } = await startSession();
+        assert.match(message, new RegExp(`which is issue ${OTHER}'s — the task running here is ${ISSUE}'s`));
+      } finally {
+        await execFileAsync('git', ['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: WORKTREE });
+      }
+      assert.deepEqual(await outstanding(), ['reply:pr-1236']);
+    });
   });
 
   test('the journal is summarized, not injected whole', async () => {

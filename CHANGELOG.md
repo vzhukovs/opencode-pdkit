@@ -14,6 +14,17 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A session start revokes only its own issue's consent tokens.** It revoked
+  every token in `$PDKIT_HOME`, so a session opened for another issue, or in
+  another project, cut short a `/pd:pr-sync` round under way elsewhere: its
+  remaining replies were refused. Now it revokes those of the issue its tree
+  is for — the task running there, the `DESKTOP-<n>/…` branch it stands on —
+  and leaves every other token to its TTL, a crashed session's too when the
+  next one starts outside the issue's tree. `pdkit gate revoke` still drops
+  them all.
+
 ## [0.19.2] - 2026-12-17
 
 ### Added

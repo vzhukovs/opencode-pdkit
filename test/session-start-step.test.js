@@ -894,10 +894,11 @@ const CASES = [
       return ABOVE;
     },
   },
-  // A publish that stopped after its push: the token half spent — the
-  // session start revokes the token itself, and the journal keeps the spend —
-  // and no pull request on record for the slice. Finishing it comes before a
-  // round on the open pull request, whose branch moved here.
+  // A publish that stopped after its push: the token half spent — its TTL
+  // ends the token, or a session start in the issue's tree revokes it, and
+  // the journal keeps the spend — and no pull request on record for the
+  // slice. Finishing it comes before a round on the open pull request, whose
+  // branch moved here.
   {
     name: "pr-open, a second slice's publish under way, the first slice's branch moved: /pd:pr for the publish first",
     rule: new RegExp(

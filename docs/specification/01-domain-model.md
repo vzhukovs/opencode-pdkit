@@ -622,8 +622,9 @@ And a publish can stop between its push and its pull request: `pdkit publish`
 when GitHub refuses the pull request, or a person who typed its commands one
 at a time. The branch is on the fork as pushed, and the issue is
 `preflight-green`, or `pr-open` once another publish has ended; no state says
-it, and the token stops saying it at the next session's start, which revokes
-it. The journal keeps it. The gate journals each use of a push token as it
+it, and the token stops saying it once its TTL ends it, or sooner, when a
+session starts in the issue's tree and revokes it. The journal keeps it. The
+gate journals each use of a push token as it
 spends it, so a token whose push was let through, and whose pull request was
 not — on that token or a later one — reads half spent there, in any session
 (`halfSpent` in `lib/gate.js`). A slice with no pull request on record whose

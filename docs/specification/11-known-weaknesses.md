@@ -174,6 +174,24 @@ Stated here rather than discovered later.
       API from a shell command, it is a command line the gate reads, not the
       automation it sends.
 
+16. **A token can outlive a session that crashed, until its TTL.** A session
+    start revokes the consent tokens of the issue its tree is for, and no
+    other issue's ([section 6](06-hooks.md)): every session on the machine
+    shares `$PDKIT_HOME`, and a start that revoked every token cut short a
+    review round answering in another tree, its remaining replies refused.
+    So a crashed session's tokens are revoked only when the next session
+    starts in the issue's tree. Started anywhere else — in the main checkout,
+    where `opencode` is started and a `/pd:` command moves the session into
+    the issue's tree after its start, or in another issue's tree — it leaves
+    them to `gates.push_ttl`, ten minutes unless the person sets it
+    otherwise, and until then the gate lets through the write each was
+    granted for, in the new session as in the old. The skills ask for a yes
+    again in a new session and open a token of their own, so what such a
+    token lets through unconfirmed is a write made before that.
+    `pdkit gate revoke` drops every token at once. The boundary is the
+    issue, not the session: two sessions of one issue still revoke each
+    other's tokens at their start.
+
 ---
 
 **In brief** — [`architecture/`](../architecture/README.md): [7 · Known weaknesses](../architecture/07-known-weaknesses.md)

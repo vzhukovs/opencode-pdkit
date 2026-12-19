@@ -78,7 +78,8 @@ same way, before this command, which is those states' own step.
 A publish that stopped after its push comes before all of them, from the three
 states: a slice with no pull request on record whose branch's push token is
 half spent — its push let through, its pull request not — as the journal has
-it, since the token itself is revoked at the next session's start. On every
+it, since the token itself does not last: its TTL ends it, and a session
+started in the issue's tree revokes it sooner. On every
 issue: one with a graph of one slice, or none, as on the quickfix route, has
 its one branch read the same way, `slice #1's publish is under way` or `its
 publish is under way`, where nothing was read before and this command started
