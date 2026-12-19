@@ -60,7 +60,7 @@ not resolve.
 |---|---|
 | `cli.js` | argv parsing, the command registry, `pdkit hook`, exit codes |
 | `argv.js` | how argv splits into a command, its arguments and its flags; read by `cli.js`, and by the gate for a pdkit command an automation would run later, so the two read one line one way |
-| `commands/` | `<command>.js`: one command's handler and the flags it reads, registered in `cli.js`; `support.js`: what more than one command handler needs — exit codes, `--json` output, the repository a command works on and where its checkout stands, the refusal that holds a command to its issue's tree |
+| `commands/` | `<command>.js`: one command's handler and the flags it reads, registered in `cli.js`; `support.js`: what more than one command handler needs — exit codes, `--json` output and the version of the [read model](03-commands.md#the-read-model), the repository a command works on and where its checkout stands, the refusal that holds a command to its issue's tree |
 | `doctor.js` | environment checks; separate from `cli.js` so two hundred lines of probes do not live in a command dispatcher |
 | `config.js` | three layers: `defaults/config.yaml` ← `$PDKIT_HOME/config.yaml` ← `<repo>/.pdkit.yaml` |
 | `yaml.js` | a reader for a deliberate subset of YAML (see [section 9](09-configuration.md#the-yaml-subset)) |

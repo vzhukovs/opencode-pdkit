@@ -31,7 +31,7 @@ the previous and next section, and, where they exist, to the matching part of
 | 0 | [What is taken from the references, and what is rejected](00-references.md) | what came from spec-kit, ccpm, flow-next and wshobson/agents, what did not, and the one structural divergence: state outside the repository |
 | 1 | [Domain model](01-domain-model.md) | what an issue is, the state machine, every edge and what takes it, its branches (`answered`, `rework`, `re-cut`, none into `new`), how the next command is named, the hard rule behind the push gate |
 | 2 | [Plugin structure](02-plugin-structure.md) | the plugin tree and what `lib/` holds; 2.1 what planning got wrong; 2.2 state under `$PDKIT_HOME` and the five invariants; 2.3 the journal |
-| 3 | [Commands](03-commands.md) | every `/pd:*` command with its input, output, state, model and gate; the phrase-triggered skills |
+| 3 | [Commands](03-commands.md) | every `/pd:*` command with its input, output, state, model and gate; the phrase-triggered skills; the read model, what `pdkit state` and `pdkit next` print with `--json` for a program, and what its version promises |
 | 4 | [Contracts of the key commands](04-contracts/README.md) | what each command does step by step, what the machine decides and what is left to the model — one file per command, [listed below](#section-4-contracts-of-the-key-commands) |
 | 5 | [Agents and model routing](05-agents.md) | every agent with its model and tools, why `tools:` is the only lever, where models are set, token economics |
 | 6 | [Hooks — where a prompt does not guarantee](06-hooks.md) | the hook table and every rule the handlers apply, command recognition, where the gate stands aside, the two kinds of token, one consent for two writes, receipts |
@@ -92,6 +92,7 @@ last: they say where the rest is weaker than it sounds.
 | the five invariants a change must not break | [2.2 · State, outside the repository](02-plugin-structure.md#22-state-outside-the-repository) |
 | what the journal records, and who writes it | [2.3 · The journal](02-plugin-structure.md#23-the-journal) |
 | what a command takes, produces, and which model runs it | [3 · Commands](03-commands.md) |
+| what a program that only reads pdkit can rely on | [3 · The read model](03-commands.md#the-read-model) |
 | how a route is chosen, and when a quickfix escalates | [`/pd:triage`](04-contracts/triage.md) |
 | what a plan must contain | [`/pd:plan`](04-contracts/plan.md) |
 | what `pass`, `fail` and `unverified` mean for validation | [`/pd:validate`](04-contracts/validate.md) |

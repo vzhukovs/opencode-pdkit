@@ -254,12 +254,19 @@ These are the ones worth typing; `pdkit --help` has the rest.
 ```bash
 pdkit state <n>                    # state, route, requirements, what is next
 pdkit next <n>                     # only what is next, as one line
+pdkit state <n> --json             # for a program: the record, with its schema version
+pdkit next <n> --json              # for a program: step, blockers, whether it is over
 pdkit slice show --issue <n>       # the graph, and what has been verified
 pdkit pr list                      # every registered PR: CI, review, how idle
 pdkit defer list --issue <n>       # what was set aside and never settled
 pdkit journal --issue <n> --since 7d
 pdkit journal --event denied       # what the gate refused, and when
 ```
+
+The two `--json` lines are the read model, the only `--json` that is a
+contract: within a version its fields are only added. The fields, and what
+raises the version, are in
+[section 3](docs/specification/03-commands.md#the-read-model).
 
 **Read the issue**
 

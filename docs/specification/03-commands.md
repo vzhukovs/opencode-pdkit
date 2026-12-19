@@ -71,6 +71,64 @@ picks a skill by. A skill of the same ID in a person's or a project's skills
 directory would replace the plugin's without a word, and `pdkit doctor` looks
 for that.
 
+## The read model
+
+A person reads `pdkit state <n>` and `pdkit next <n>`. A program that only
+reads pdkit — a board over many issues — reads the same two with `--json`, and
+those two documents are a contract, versioned by their `schema` field. No
+other `--json` is: each is shaped for what reads it, a skill mostly, and
+changes with it. Nor is `pdkit state <n> --to <state> --json`, which answers a
+move rather than a read.
+
+A run that exits 0 prints one document on stdout; one that does not prints
+none, and says why on stderr. Reading writes nothing: an issue nothing was
+recorded about reads as `new`, and stays unrecorded.
+
+### `pdkit state <n> --json`
+
+The issue's state record as `lib/state.js` reads it, `schema` first.
+
+| Field | Value |
+|---|---|
+| `schema` | `1`: the version of the read model, not of `state.json`, which carries none |
+| `issue` | the issue number |
+| `state` | where the issue stands in the [machine](01-domain-model.md#the-state-machine) |
+| `route` | `standard`, `quickfix`, `multi-slice` or `redo`; `null` until triage records one, and after a move back that cleared it |
+| `createdAt`, `updatedAt` | when the record was first and last written, ISO 8601; `null` while nothing is recorded |
+| `adopted` | `null`, or `{at, state, reason, pr, branch}` for work that predates the plugin, taken in at `state` by `pdkit issue adopt`: the states before it were not passed, and their artefacts do not exist |
+| `approvals` | the person's approvals, keyed by the state each let the issue into: `{at, by}` |
+| `requirements` | `ids`, the R-IDs the current work traces; `frozen`, whether the set is frozen, as the plan's approval leaves it; and once a part of the issue merged, `landed`, the R-IDs of the parts that landed |
+| `history` | every move, oldest first: `{at, from, to, reason}`, `reason` `null` where none was given |
+
+The record also carries what the machine keeps for itself — `counters`,
+`owns`, `withdrawn`, and `next` and `amendments` in `requirements`. It is
+printed as it is kept and promises nothing: it can change within a version.
+
+### `pdkit next <n> --json`
+
+What `pdkit next <n>` tells a person, as fields.
+
+| Field | Value |
+|---|---|
+| `schema` | `1`, as above |
+| `issue` | the issue number |
+| `state` | as in `state --json` |
+| `step` | the line `pdkit next <n>` prints: the command to run, mostly with why after ` — `; `null` where nothing follows from the state |
+| `waits` | what the issue waits on (`pdkit issue block`), each `{by, reason}`: `by` the upstream issue that must land first, `reason` as the person gave it; empty when it waits on nothing. A wait does not clear `step`: what does not depend on the blocker can still move |
+| `terminal` | `true` when the machine has no move out of `state`: the work on the issue is over |
+
+### What a version promises
+
+- Within a version fields are only added, and a consumer ignores one it does
+  not know.
+- A value that names a state or a route can be a new one within a version:
+  the machine gains states. A consumer shows a value it does not know rather
+  than failing on it.
+- `step` is a sentence for a person, and its wording changes within a version:
+  show it, do not parse it.
+- Removing a field, renaming one, or changing its type or what it means raises
+  `schema`, and this section then says what the new version holds.
+
 ---
 
 ← [2 · Plugin structure](02-plugin-structure.md) · [Contents](README.md) · [4 · Contracts of the key commands](04-contracts/README.md) →

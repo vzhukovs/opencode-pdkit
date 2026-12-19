@@ -14,6 +14,18 @@ pdkit journal --issue 12345   # why it got there
 than branched from main" is recoverable six months later only from the journal, which
 is append-only and never rewritten.
 
+A program reads neither file. It reads the same two answers a person does, as JSON:
+
+```
+pdkit state 12345 --json      # the record, with the version of the contract
+pdkit next 12345 --json       # the step, what the issue waits on, whether its work is over
+```
+
+The two are the read model, a contract versioned by their `schema` field: within a
+version fields are only added. What each field holds, and what raises the version, is
+[section 3](../../specification/03-commands.md#the-read-model). No other `--json` makes
+that promise.
+
 Almost every entry is written by whatever produced the fact. The exception is a
 conflict, because nothing can observe one:
 
@@ -35,6 +47,6 @@ the T1 after one is a different task from the T1 before it.
 
 ---
 
-**The design** — [2.2 · State, outside the repository](../../specification/02-plugin-structure.md#22-state-outside-the-repository), [architecture · The constraint](../../architecture/01-constraint.md)
+**The design** — [2.2 · State, outside the repository](../../specification/02-plugin-structure.md#22-state-outside-the-repository), [3 · The read model](../../specification/03-commands.md#the-read-model), [architecture · The constraint](../../architecture/01-constraint.md)
 
 ← [Revising what the plugin thinks it knows](knowledge.md) · [Reference](README.md) · [Where a session works](trees.md) →

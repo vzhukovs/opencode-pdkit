@@ -17,7 +17,7 @@ rules for sessions. Each page stands on its own.
 | [Measuring what a cycle costs](cost.md) | `pdkit cost`, cost units, and the caveats it prints |
 | [Decision points that stay yours](decision-points.md) | the nine places the plugin waits, and the three it refuses |
 | [Revising what the plugin thinks it knows](knowledge.md) | `/pd:knowledge` and `pdkit knowledge check` |
-| [Where the state lives](state.md) | `$PDKIT_HOME`, `state.json` and the append-only journal |
+| [Where the state lives](state.md) | `$PDKIT_HOME`, `state.json` and the append-only journal; what a program reads instead |
 | [Where a session works](trees.md) | the fork and the issue trees, how the hook moves a session, the commands that refuse in the wrong tree, `pnpm install`, and what to do when something looks wrong |
 
 ---

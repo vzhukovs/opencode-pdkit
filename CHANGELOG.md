@@ -14,6 +14,19 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+### Added
+
+- **A read model, for a program that only reads pdkit.** `pdkit state <n>
+  --json` and `pdkit next <n> --json` are a contract, versioned by a `schema`
+  field, now `1`: within a version fields are only added, and removing,
+  renaming or changing one raises it. `state --json` prints the record as
+  before, `schema` first; `state.json` on disk is unchanged. `next --json`,
+  which ignored the flag and printed its lines, prints `schema`, `issue` and
+  `state`; `step`, the line `pdkit next` prints, or null; `waits`, the blocks
+  still open, as `{by, reason}`; and `terminal`, whether the machine has no
+  move out of the state. Section 3 of the specification lists the fields and
+  what a version promises; no other `--json` is versioned.
+
 ### Fixed
 
 - **A session start revokes only its own issue's consent tokens.** It revoked
