@@ -1628,6 +1628,13 @@ describe("upstream's review skill on a pull request", () => {
     let onHead;
     let offHead;
 
+    // A commit as a reply cites it: its first `length` characters, more when
+    // those are digits alone. citesOffHead reads a word of digits as a number,
+    // never as a commit, and a fresh hash starts with seven digits about once
+    // in 27 runs, with ten about once in 110: the test then failed on the
+    // hash, not on the code.
+    const cite = (sha, length) => sha.slice(0, Math.max(length, sha.search(/[a-f]/) + 1));
+
     before(async () => {
       repo = await initRepo('pdkit-pr-cites-');
       await writeFiles(repo, { 'a.ts': 'export const a = 1;\n' });
@@ -1643,9 +1650,9 @@ describe("upstream's review skill on a pull request", () => {
     });
 
     test('names the ones the head does not contain, and leaves alone a hex word that is no commit', async () => {
-      const body = `Fixed in ${onHead.slice(0, 7)} and ${offHead.slice(0, 10)}; the color is #deadbeef, and cafe123 is no commit.`;
+      const body = `Fixed in ${cite(onHead, 7)} and ${cite(offHead, 10)}; the color is #deadbeef, and cafe123 is no commit.`;
       const found = await pr.citesOffHead({ body, head: onHead, cwd: repo });
-      assert.deepEqual(found, { stale: [offHead.slice(0, 10)], unchecked: null });
+      assert.deepEqual(found, { stale: [cite(offHead, 10)], unchecked: null });
     });
 
     test('a reply that names no commit has nothing to check', async () => {
@@ -1653,9 +1660,9 @@ describe("upstream's review skill on a pull request", () => {
     });
 
     test('a head this clone does not have, or none: said, not guessed about', async () => {
-      const missing = await pr.citesOffHead({ body: `Fixed in ${onHead.slice(0, 7)}.`, head: 'abcdef0123456789abcdef0123456789abcdef01', cwd: repo });
+      const missing = await pr.citesOffHead({ body: `Fixed in ${cite(onHead, 7)}.`, head: 'abcdef0123456789abcdef0123456789abcdef01', cwd: repo });
       assert.deepEqual(missing, { stale: [], unchecked: 'the commits it names were not checked: the head abcdef01 is not in this clone' });
-      const none = await pr.citesOffHead({ body: `Fixed in ${onHead.slice(0, 7)}.`, head: null, cwd: repo });
+      const none = await pr.citesOffHead({ body: `Fixed in ${cite(onHead, 7)}.`, head: null, cwd: repo });
       assert.equal(none.unchecked, 'the commits it names were not checked: the head of the pull request was not read');
     });
   });
