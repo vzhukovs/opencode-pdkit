@@ -14,6 +14,8 @@ and their links go into the repository they were released from.
 
 ## [Unreleased]
 
+## [0.19.3] - 2026-12-19
+
 ### Added
 
 - **A read model, for a program that only reads pdkit.** `pdkit state <n>
@@ -5365,7 +5367,8 @@ found by a unit test.
   gate strips wrapper programs because hooks on the Bash tool are global, not
   because any particular tool exists.
 
-[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.2...HEAD
+[Unreleased]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.3...HEAD
+[0.19.3]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/vzhukovs/opencode-pdkit/compare/v0.18.0...v0.19.0
