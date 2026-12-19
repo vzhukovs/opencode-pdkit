@@ -44,7 +44,9 @@ code and report, and what they find goes back to the phase that writes it.
   route that plans; or `answered`, when the answer implied product work. With
   no issue number, it shortlists the backlog and writes nothing.
 - **Steps**
-  - the prior context: every line after the invocation, kept verbatim;
+  - the prior context: every line after the invocation, kept verbatim; from
+    a `--- from <tool> ---` line on, a tool's block, whose requirements are
+    asked as questions, never tagged `[operator]` as they came;
   - a record already there: continuing, a rework, an escalation, a quickfix
     to be planned instead, an answer that implied product work, no R-ID
     allocated, or starting over, asked as one question. A quickfix to be

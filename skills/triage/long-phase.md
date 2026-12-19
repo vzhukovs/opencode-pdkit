@@ -7,4 +7,6 @@ settled and what is not, and ask for a restart. Whatever you would have carried
 over goes into the first message of the new triage, below the issue number,
 where section 0a puts it into `## Prior context` verbatim — each question the
 person has already answered among it, with the answer. There it is the
-person's own word, and the new triage does not ask it again.
+person's own word, and the new triage does not ask it again. A tool's block
+that came with this triage goes last, as it came, its `--- from <tool> ---`
+line first: what of it the person has not answered is still nobody's word.

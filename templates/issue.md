@@ -9,8 +9,8 @@
 {{summary}}
 
 ## Prior context
-<!-- What arrived with the command, verbatim: anything typed after the first
-     line of `/pd:triage <n>` is recorded here as it was written.
+<!-- What arrived with the command, verbatim: anything after the first line
+     of `/pd:triage <n>` is recorded here as it was written.
 
      Verbatim and not summarized. A summary is the plugin's reading of it, and
      a wrong reading does not stay in one place — it reaches the plan, the
@@ -20,6 +20,12 @@
      What belongs here: work already related to this one, an approach to repeat
      or to avoid, a trap somebody hit last time, pull requests worth reading
      first. What does not: anything the issue itself says — that is Summary.
+
+     A line `--- from <tool> ---` starts a block a tool sent when it started
+     the triage itself, and the block runs to the end. It stays here as it
+     came, marker included. Nobody typed it for this triage: a requirement
+     drawn from it is [inferred], put to the person under Decisions, and never
+     [operator] without that question's number.
 
      `none given` when nothing came with the command. Most triages will say
      that, and it is an answer; an empty section reads as forgotten rather than
@@ -54,17 +60,19 @@
 
      Two sources beyond the issue itself. A rework brings `[review]` — a
      requirement stated by a reviewer rather than by the issue. The person
-     brings `[operator]` — one they stated in the same message as the command,
-     or as their own answer to a question of the triage. Both belong in the
-     table for the same reason the first three do: where a requirement came
-     from decides how much argument it takes to change it. Neither may be
+     brings `[operator]` — one they typed with the command, above any tool's
+     block, or as their own answer to a question of the triage. Both belong
+     in the table for the same reason the first three do: where a requirement
+     came from decides how much argument it takes to change it. Neither may be
      folded into `[issue]`, which means the issue text says it and a maintainer
      can be pointed at the line. -->
 <!-- [issue] stated in the issue · [paraphrase] reworded · [inferred] concluded
-     by the plugin, and put to the person as a question before this file was
-     written · [review] stated by a reviewer on a pull request · [operator]
-     stated by the person: with the command that started this triage, recorded
-     under Prior context, or as their own answer to a question under Decisions -->
+     by the plugin or drawn from a tool's block, and put to the person as a
+     question before this file was written · [review] stated by a reviewer on
+     a pull request · [operator] stated by the person: with the command that
+     started this triage, recorded under Prior context above any
+     `--- from <tool> ---` line, or as their own answer to a question under
+     Decisions -->
 
 
 ## Decisions

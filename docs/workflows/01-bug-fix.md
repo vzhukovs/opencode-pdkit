@@ -57,7 +57,10 @@ throwing converter drops the whole update rather than one screen.
 That reaches `## Prior context` in `issue.md` and stays there. Said in a chat
 message instead, it would be gone by the time `/pd:plan` runs in a new session
 — and a requirement drawn from it is tagged `[operator]`, so later readers can
-tell what the issue asked for from what you brought to it.
+tell what the issue asked for from what you brought to it. A tool that starts
+the triage for you puts what it gathered under a line `--- from <tool> ---`.
+That part is kept as well, but you did not type it, so what is drawn from it
+comes to you as a question instead of being recorded as your own word.
 
 **Then triage asks.** What the issue and the code leave open — how to read the
 issue, what is in scope, whether upstream should be asked before any code, the

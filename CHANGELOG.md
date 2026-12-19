@@ -27,6 +27,14 @@ and their links go into the repository they were released from.
   move out of the state. Section 3 of the specification lists the fields and
   what a version promises; no other `--json` is versioned.
 
+### Changed
+
+- **`/pd:triage` tells a tool's context from yours.** A tool that starts a
+  triage itself puts what it gathered under a line `--- from <tool> ---`
+  (`--- from epics ---`); the block is kept verbatim in `## Prior context`,
+  marker included, and a requirement drawn from it is `[inferred]` and asked
+  in the rounds, never `[operator]` as it came.
+
 ### Fixed
 
 - **A session start revokes only its own issue's consent tokens.** It revoked

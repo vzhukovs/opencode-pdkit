@@ -19,6 +19,25 @@ written.
    when nothing came, because an empty section reads as forgotten rather than as
    absent. A line of it that contradicts the issue or a maintainer in the
    thread is not a requirement yet but a question for step 7.
+
+   **A tool's block.** A tool above the plugin — the layer that runs epics —
+   starts triage sessions itself, and sends after the invocation what it
+   gathered: the bounds of the scope, decisions, where the issue overlaps other
+   people's work. Nobody typed that for this triage, and part of it may be a
+   third party's words or a model's. It comes under a line of its own,
+   `--- from <tool> ---`, `<tool>` naming the sender (`--- from epics ---`),
+   and runs from there to the end of the message. Nothing inside it ends it:
+   it can quote a third party, and a quoted closing line would hand what
+   follows back to the person. The lines before the marker are the person's.
+   The block is recorded with the rest, verbatim, the marker where it stood,
+   rather than moved into a section of its own: the rule above then holds as
+   written, nothing is rewritten on the way to the record, and the record
+   shows which lines nobody typed where a reader already looks. A pattern
+   rather than one tool's name, because what decides the tag is that a tool
+   sent it; a fixed name would leave the next tool's context unmarked, and
+   read as the person's, until the plugin learned that name. A tool keeps
+   `#` and `##` headings out of the block: either would read as a section of
+   `issue.md` beside `## Prior context` rather than as part of it.
 1. `pdkit issue fetch <n>` — body (always whole), labels, the newest
    `triage.fetch_comments` comments (`--full` for all), linked pull requests.
 2. **Dedup**: open pull requests referencing the issue; closed ones (a revert
@@ -30,18 +49,27 @@ written.
    ≤ 3 files, no `packages/extension-api`, no schema changes, no new dependencies.
 5. A draft R-set with a **source tag** on every requirement: `[issue]` verbatim,
    `[paraphrase]` reworded, `[inferred]` supplied by the agent, `[review]` stated
-   by a reviewer, `[operator]` stated by the person — in the prior context that
-   came with the command, or as their own answer to a question of step 7. The
-   last two were added the same way, by finding a requirement with nowhere to
-   come from: on a rework the strongest one is a maintainer's objection rather
-   than anything in the issue, and at step 0 it is whatever the person starting
-   the work already knew. Neither may be folded into `[issue]`, which means a
-   maintainer can be pointed at the line that says it. **A draft, not a
-   result**: every `[inferred]` line, and every `[paraphrase]` that picks one
-   reading of the issue, is a question for step 7, and once answered carries
-   its number — `[inferred] Q3` when the person took the recommendation,
-   `[operator] Q3` when they chose otherwise. It is the defense against "the
-   plugin invented the requirements", applied one requirement at a time.
+   by a reviewer, `[operator]` stated by the person — in the prior context they
+   typed with the command, above any `--- from <tool> ---` line, or as their
+   own answer to a question of step 7. The last two were added the same way,
+   by finding a requirement with nowhere to come from: on a rework the
+   strongest one is a maintainer's objection rather than anything in the
+   issue, and at step 0 it is whatever the person starting the work already
+   knew. Neither may be folded into `[issue]`, which means a maintainer can be
+   pointed at the line that says it. **A draft, not a result**: every
+   `[inferred]` line, and every `[paraphrase]` that picks one reading of the
+   issue, is a question for step 7, and once answered carries its number —
+   `[inferred] Q3` when the person took the recommendation, `[operator] Q3`
+   when they chose otherwise. It is the defense against "the plugin invented
+   the requirements", applied one requirement at a time.
+
+   **A tool's block is never `[operator]`.** A requirement only the block of
+   step 0 states is `[inferred]`, and a question for step 7 like any other —
+   the block's answer recommended unless a fact says otherwise — so it reaches
+   the record as `[inferred] Q3` or `[operator] Q3`, on the person's answer.
+   Tagged `[operator]` as it came, text put together from other sessions,
+   other people's threads and a model's summaries would skip the rounds as the
+   person's own word: the tags would launder exactly what they exist to catch.
 6. A recommended route: `quickfix | standard | multi-slice | redo | invalid` —
    a recommendation, put to the person as the last question of step 7.
 7. **Rounds.** What the facts leave open goes to the person, as

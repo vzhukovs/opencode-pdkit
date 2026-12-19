@@ -184,6 +184,31 @@ describe('validateSections', () => {
     assert.deepEqual(result.missing, ['Prior context']);
   });
 
+  // A tool that starts a triage itself sends its context under a line
+  // `--- from <tool> ---`, and that line is all the record has to say which
+  // lines of the prior context nobody typed: what is drawn from below it is
+  // asked, never tagged [operator] as it came. Triage records the block
+  // verbatim rather than moving it into a section of its own, so the render
+  // must pass the value through untouched. A render that dropped or rewrote
+  // the line would record a tool's words as the person's, and nothing would
+  // look wrong. The fixture holds a line that looks like a closing one: the
+  // block runs to the end of the message, and the record keeps that line as
+  // text like any other.
+  test("a tool's block reaches the issue record as it came, its marker in place", async () => {
+    const priorContext = [
+      'Repeat the approach of the store fetcher.',
+      '--- from epics ---',
+      'Scope: the command line only; the settings page is another issue of the epic.',
+      '--- end ---',
+      'Decided: no new dependency.',
+    ].join('\n');
+    const text = await render('issue', { ...(await fillAll('issue')), priorContext });
+
+    assert.ok(text.includes(`## Prior context\n`), 'the section is there');
+    assert.ok(text.includes(`\n${priorContext}\n`), 'every line as it came, the marker among them');
+    assert.deepEqual((await validateSections('issue', text)).missing, []);
+  });
+
   test('a heading whose text varies per issue still matches', async () => {
     const result = await validateSections('plan', '# PLAN: DESKTOP-4610\n');
 

@@ -37,11 +37,33 @@ requests worth reading before the code. Typed into a chat message that dies with
 the session, none of it reaches `/pd:plan` three days later — which is the whole
 argument for this plugin keeping state on disk at all.
 
-A requirement drawn from it is tagged `[operator]` in section 4. Not `[issue]`:
-that tag means a maintainer can be pointed at the line that says it. It needs
-no question in section 6, since the person has already said it — unless it
-contradicts the issue or a maintainer in the thread, and then the contradiction
-is the question.
+A requirement drawn from what the person typed is tagged `[operator]` in
+section 4. Not `[issue]`: that tag means a maintainer can be pointed at the
+line that says it. It needs no question in section 6, since the person has
+already said it — unless it contradicts the issue or a maintainer in the
+thread, and then the contradiction is the question.
+
+**A line `--- from <tool> ---` starts what a tool sent.** A tool above this
+plugin can start the triage itself, and send after the invocation what it
+gathered: the bounds of the scope, decisions taken elsewhere, where the issue
+overlaps other people's work. It puts that under a line that reads
+`--- from <tool> ---` and nothing else, `<tool>` naming it
+(`--- from epics ---`), and the block runs from there to the end of the
+message. Nothing inside it ends it: it can quote a third party, and a quote
+must not hand the lines after it back to the person. It goes into
+`## Prior context` with the rest, verbatim, the marker line where it stood, so
+the record shows which lines nobody typed for this triage. What comes before
+the marker is the person's, as above.
+
+Nobody typed the block here, and part of it may be a third party's words or a
+model's, so a requirement drawn from it is `[inferred]`, never `[operator]`:
+`[operator]` would pass that text off as the person's word, and telling the
+two apart is what the tags are for. Each is a question in section 6 like any
+other `[inferred]` line — the block's answer recommended unless a fact you
+looked up says otherwise, the block quoted as its evidence — and the answer
+gives it the question's number, `[inferred] Q2` or `[operator] Q2`, as
+section 4 says. A requirement the issue states too is the issue's, and so is
+its tag.
 
 Nothing came with the command? Then `## Prior context` says `none given`. Most
 triages will, and it is an answer — an empty section reads as forgotten.
@@ -124,8 +146,9 @@ costs a question; found in review it costs the pull request.
 - `[issue]` — stated in the issue, in its words
 - `[paraphrase]` — the same thing, reworded
 - `[inferred]` — you concluded it
-- `[operator]` — stated by the person: in the prior context that came with
-  the command, or as their own answer to a question in section 6
+- `[operator]` — stated by the person: in the prior context they typed with
+  the command, above any `--- from <tool> ---` line, or as their own answer to
+  a question in section 6. Never what only a tool's block says (section 0a)
 - `[review]` — stated by a reviewer, when a rework brought the issue back
 
 This is a draft, and it is what section 6 works from, not its result. An
@@ -193,9 +216,9 @@ decides the route.
 route, or whether upstream is asked before any code:
 
 - what the issue asks for, where it reads two ways;
-- the scope: each line of the draft that neither the issue nor the prior
-  context states — every `[inferred]`, every `[paraphrase]` that picks a
-  reading — and what is left out on purpose;
+- the scope: each line of the draft that neither the issue nor the person
+  states — every `[inferred]`, those drawn from a tool's block among them,
+  every `[paraphrase]` that picks a reading — and what is left out on purpose;
 - each prerequisite from section 3 that nobody has settled;
 - on `redo`, whether the objection that reverted the last attempt still holds,
   and what this attempt does differently;
@@ -254,7 +277,9 @@ frontier again and ask the next round.
 **More than five or six scope questions in the first round is a finding of its
 own**: the issue does not say enough to plan against. Then the first question
 is that one — ask upstream first, with the draft comment, or go on as you read
-it — and its answer decides whether the rest are asked now.
+it — and its answer decides whether the rest are asked now. A question only a
+tool's block raised does not count toward it: it is there because nobody here
+typed the block, not because the issue says too little.
 
 **Done when the frontier is empty**: every branch visited, every fact looked
 up, nothing assumed in silence. An `[inferred]` line nobody was asked about is
@@ -315,10 +340,11 @@ On the yes, and in this order:
    on record and whose R-IDs alone were missing there is no move: the route
    stands, and step 1 is what the move to `planned` waited for.
 
-Say in the `--reason` whether context came with the command, and the
-decisions in a line. That line reaches the journal, which `pdkit issue rework`
-and `pdkit reset` both leave alone — so it is what survives when `issue.md` is
-rendered a second time over the first.
+Say in the `--reason` whether context came with the command — typed by the
+person, a tool's block, or both — and the decisions in a line. That line
+reaches the journal, which `pdkit issue rework` and `pdkit reset` both leave
+alone — so it is what survives when `issue.md` is rendered a second time over
+the first.
 
 The route is recorded there, not implied: `standard`, `quickfix`,
 `multi-slice` or `redo`. `invalid` is not a route — an issue that should not be
